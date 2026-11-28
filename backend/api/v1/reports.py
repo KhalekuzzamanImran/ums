@@ -2,8 +2,8 @@
 
 from api.organization_scope import resolve_organization_scope
 from api.release import ReleaseControlledView
-from apps.reports.models import ReportDefinition
-from apps.reports.services.access import open_artifact
+from apps.reports.models import ReportDefinition, ReportFormat, ReportRun, ReportRunStatus
+from apps.reports.services.access import open_artifact, report_run_status
 from apps.reports.services.interactive import request_report
 from apps.reports.tasks import generate_report
 from django.db import transaction
@@ -53,6 +53,28 @@ class ReportRequestView(ReleaseControlledView):
         return Response({"id": run.public_id}, status=202)
 
 
+class ReportRunProgress(ReportReceipt):
+    run_state = serializers.ChoiceField(choices=ReportRunStatus.values)
+    output_format = serializers.ChoiceField(choices=ReportFormat.values)
+    artifact_id = serializers.UUIDField(allow_null=True)
+
+
+class ReportRunStatusView(ReleaseControlledView):
+    release_setting = "REPORT_API_ENABLED"
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=ReportRunProgress)
+    def get(self, request, run_id):
+        organization, site = resolve_organization_scope(request)
+        if site is not None:
+            raise PermissionDenied("Organization-wide report context is required.")
+        try:
+            progress = report_run_status(request.user, organization, run_id)
+        except ReportRun.DoesNotExist as exc:
+            raise NotFound from exc
+        return Response(progress, headers={"Cache-Control": "private, no-store"})
+
+
 class ReportDownloadView(ReleaseControlledView):
     release_setting = "REPORT_API_ENABLED"
     permission_classes = [IsAuthenticated]
@@ -77,5 +99,6 @@ class ReportDownloadView(ReleaseControlledView):
 
 urlpatterns = [
     path("reports/runs/", ReportRequestView.as_view()),
+    path("reports/runs/<uuid:run_id>/", ReportRunStatusView.as_view()),
     path("reports/artifacts/<uuid:artifact_id>/", ReportDownloadView.as_view()),
 ]

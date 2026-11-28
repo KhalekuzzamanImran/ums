@@ -8,6 +8,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from django.conf import settings
 from django.utils import timezone
 
+LICENSE_STATES = ("VALID", "GRACE", "EXPIRED", "UNAVAILABLE", "INVALID", "REVOKED")
+
 
 @dataclass(frozen=True)
 class LicenseEvaluation:

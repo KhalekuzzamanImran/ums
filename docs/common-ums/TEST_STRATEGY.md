@@ -68,22 +68,28 @@ This run verified streaming response cleanup, the subsequent 403, tenant
 provenance migration telemetry.0003, and concurrent collector capacity. The
 expanded BMS scenario still ran against the previous qualification URLconf.
 
-The next batch runs the BMS and report scenarios against the actual primary
-router and exercises the release switches, TLS requirement, body cap, OpenAPI
-validation, buffered replay, and signed entitlement changes. It also tests
-vendor transport using mocked responses. The latest suite collects 85 tests.
-Retain the warning and migration teardown checks. Qualification of actual
-TimescaleDB telemetry hypertables remains separate.
+The owner then ran the primary-router suite and passed **85 tests and three
+subtests in 90.54 seconds**, with **78% combined statement coverage**
+(4,742 measured, 1,059 missed). No teardown failures or targeted warnings
+were reported. The passing cases covered the mounted BMS and report workflows,
+default-off switches, request limits, OpenAPI, credential rotation and
+revocation, buffered replay and mocked vendor transport. This run used
+ordinary history tables and did not qualify actual hypertables.
+
+The next host batch selects 92 ordinary tests and then two dedicated
+TimescaleDB cases, each invocation using its own fresh pytest database
+lifecycle. Keep a separate result for the actual hypertable run. Both passes
+retain the targeted warning-as-error flags. The supplied host transcript showed the qualification container healthy
+but included no pytest execution output.
 
 ## Local database-independent checks
 
-The latest local run passed 61 tests and three subtests with 24 PostgreSQL
-cases deselected in 5.56 seconds. Local coverage was 56% (4,701 measured,
-2,079 missed). The two mounted BMS/report smoke cases also passed on an
-in-memory SQLite database in 20.91 seconds. SQLite provides only routing and
-behavior feedback. Generate and validate the primary OpenAPI schema with
+The previous two mounted smoke scenarios passed on SQLite before the
+PostgreSQL-specific key migration. The current database-independent run
+passed 66 tests and three subtests in 6.40 seconds, with 28 PostgreSQL cases
+deselected. Local statement coverage was 56% (5,141 measured, 2,269 missed).
+Generate and validate the primary OpenAPI schema with
 `uv run --locked python backend/manage.py spectacular --settings=config.settings.test --file /tmp/common-ums-openapi.yaml --validate --fail-on-warn`.
-
 
 ```bash
 DATABASE_URL=postgresql://unused:unused@127.0.0.1:1/unused \
@@ -95,56 +101,25 @@ uv run --locked --extra dev pytest -m 'not postgres'
 
 ## Isolated PostgreSQL batch
 
-Run from the authorized Bash terminal in the repository root. The batch reuses
-the exact running qualification service if present and verifies loopback.
-It starts the isolated service if absent and leaves it available for diagnosis.
+From the host repository root, run:
 
 ```bash
-(
-  set +x
-  set -e
-  compose=(docker compose -p common-ums-qualification -f infrastructure/docker/compose.qualification.yml)
-  container=$(docker ps -q --filter label=com.docker.compose.project=common-ums-qualification \
-    --filter label=com.docker.compose.service=postgres)
-  if [ -n "$container" ]; then
-    test "$(docker port "$container" 5432/tcp)" = "127.0.0.1:55432"
-    test "$(docker inspect --format '{{.State.Health.Status}}' "$container")" = healthy
-    COMMON_UMS_QUALIFICATION_DB_PASSWORD=$(docker exec "$container" printenv POSTGRES_PASSWORD)
-    export COMMON_UMS_QUALIFICATION_DB_PASSWORD
-  else
-    if [ -n "$(docker ps -aq --filter label=com.docker.compose.project=common-ums-qualification)" ]; then
-      printf '%s\n' 'A stopped qualification container exists. Inspect it before reusing this batch.' >&2
-      exit 1
-    fi
-    export COMMON_UMS_QUALIFICATION_DB_PASSWORD="$(openssl rand -hex 24)"
-    "${compose[@]}" up -d --wait
-  fi
-  test -n "$COMMON_UMS_QUALIFICATION_DB_PASSWORD"
-  export DATABASE_URL="postgresql://common_ums_qualification:${COMMON_UMS_QUALIFICATION_DB_PASSWORD}@127.0.0.1:55432/common_ums_qualification"
-  export REDIS_CACHE_URL=redis://127.0.0.1:1/0
-  export REDIS_BROKER_URL=redis://127.0.0.1:1/1
-  export CELERY_RESULT_BACKEND=redis://127.0.0.1:1/2
-  uv run --locked python backend/manage.py shell --settings=config.settings.test -c '
-from django.db import connection
-with connection.cursor() as cursor:
-    cursor.execute("SELECT current_database(), current_user, current_setting(%s)", ["server_version_num"])
-    name, user, version = cursor.fetchone()
-config = connection.settings_dict
-assert (name, user, config["HOST"], str(config["PORT"])) == (
-    "common_ums_qualification", "common_ums_qualification", "127.0.0.1", "55432"
-)
-assert 170000 <= int(version) < 180000
-assert connection.creation._get_test_db_name() == "test_common_ums_qualification"
-print("Qualification target verified")
-'
-  uv run --locked --extra dev pytest --ds=config.settings.test \
-    -o 'addopts=-q --strict-markers' -ra \
-    -W error::django.core.paginator.UnorderedObjectListWarning \
-    -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning \
-    --cov=apps --cov=api --cov=collectors --cov-report=term
-)
+bash scripts/qualify_common_ums.sh
 ```
 
-The test run creates and destroys only its disposable test database. If a
-command fails, inspect its output first. Clean up the qualification project
-from the same Compose file and project identity after diagnosis.
+The script verifies the isolated Compose project, loopback binding, image,
+PostgreSQL 17, and availability of TimescaleDB 2.32.1. It creates a fresh
+pytest database for each invocation. Both phases show separate coverage and
+warning results. If one phase fails, the script stops. After fixing the issue,
+use the `postgres` or `timescale` argument to run that phase independently.
+The script leaves the qualification container available for diagnosis.
+
+The TimescaleDB tests require PostgreSQL 17 and extension 2.32.1. They test
+schema upgrade with populated numeric and state tables, legacy and additional
+incompatible indexes, conversion and schedule metadata, bounded query plans,
+aggregate queries, and concurrent inserts. The upgrade test compares complete
+synthetic history rows and checks that normal reverse migration fails before
+changing a converted table. The BMS variant repeats the
+primary API scenario on actual hypertables, including receipt retries.
+Keep these results separate from eventual compression, restore, and load
+measurements on a representative dataset.

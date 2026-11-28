@@ -147,7 +147,7 @@ class TelemetryIngestionService:
             device_id=attempted[0].device_id,
             observed_at__gte=min(item.observed_at for item in attempted),
             observed_at__lte=max(item.observed_at for item in attempted),
-        ).order_by("observed_at", "pk")
+        ).order_by("observed_at", "id")
         count = 0
         for row in rows:
             count += 1

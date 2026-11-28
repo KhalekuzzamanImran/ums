@@ -3,6 +3,7 @@
 from api.organization_scope import resolve_organization_scope
 from api.release import ReleaseControlledView
 from api.v1.bms import TelemetryResult
+from api.v1.utility_analytics import PeriodQuery, UtilityPeriodResult
 from apps.organizations.models import Location, OrganizationUnit, Site
 from apps.organizations.services.access import PermissionService, ResourceScope
 from apps.workspace.services import navigation, visible_dashboards, widget_data
@@ -10,16 +11,40 @@ from django.core.exceptions import PermissionDenied as ModelPermissionDenied
 from django.db.models import F, Q
 from django.urls import path
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    PolymorphicProxySerializer,
+    extend_schema,
+    extend_schema_field,
+)
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 
+@extend_schema_field(
+    {"type": "array", "items": {"$ref": "#/components/schemas/WorkspaceNavigationItem"}}
+)
+class WorkspaceNavigationChildren(serializers.ListField):
+    pass
+
+
+class WorkspaceNavigationItem(serializers.Serializer):
+    code = serializers.CharField()
+    label = serializers.CharField()
+    icon = serializers.CharField()
+    route = serializers.CharField(allow_null=True)
+    children = WorkspaceNavigationChildren()
+
+
+class WorkspaceNavigation(serializers.Serializer):
+    items = WorkspaceNavigationItem(many=True)
+
+
 class WorkspaceNavigationView(ReleaseControlledView):
     release_setting = "WORKSPACE_API_ENABLED"
 
-    @extend_schema(responses=OpenApiTypes.OBJECT)
+    @extend_schema(responses=WorkspaceNavigation)
     def get(self, request):
         resolve_organization_scope(request)
         return Response({"items": navigation(request)})
@@ -83,10 +108,32 @@ class WorkspaceOptionsView(ReleaseControlledView):
         return Response(result)
 
 
+class WorkspaceWidgetDefinition(serializers.Serializer):
+    code = serializers.CharField()
+    label = serializers.CharField()
+    kind = serializers.CharField()
+    device = serializers.UUIDField()
+    metric = serializers.UUIDField()
+    x = serializers.IntegerField(min_value=0)
+    y = serializers.IntegerField(min_value=0)
+    width = serializers.IntegerField(min_value=1, max_value=12)
+    height = serializers.IntegerField(min_value=1, max_value=100)
+
+
+class WorkspaceDashboard(serializers.Serializer):
+    code = serializers.CharField()
+    label = serializers.CharField()
+    widgets = WorkspaceWidgetDefinition(many=True)
+
+
+class WorkspaceDashboards(serializers.Serializer):
+    dashboards = WorkspaceDashboard(many=True)
+
+
 class WorkspaceDashboardsView(ReleaseControlledView):
     release_setting = "WORKSPACE_API_ENABLED"
 
-    @extend_schema(responses=OpenApiTypes.OBJECT)
+    @extend_schema(responses=WorkspaceDashboards)
     def get(self, request):
         resolve_organization_scope(request)
         return Response(
@@ -102,13 +149,32 @@ class WorkspaceDashboardsView(ReleaseControlledView):
 class WorkspaceWidgetView(ReleaseControlledView):
     release_setting = "WORKSPACE_API_ENABLED"
 
-    @extend_schema(responses=TelemetryResult)
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name=field, type=OpenApiTypes.DATETIME, description="For utility widgets."
+            )
+            for field in ("start", "end")
+        ],
+        responses=PolymorphicProxySerializer(
+            component_name="WorkspaceWidgetData",
+            serializers=[TelemetryResult, UtilityPeriodResult],
+            resource_type_field_name=None,
+        ),
+    )
     def get(self, request, dashboard, widget):
         resolve_organization_scope(request)
+        period = None
+        if {"start", "end"} & request.query_params.keys():
+            query = PeriodQuery(data=request.query_params)
+            query.is_valid(raise_exception=True)
+            period = query.validated_data
         try:
-            return Response(widget_data(request, dashboard, widget))
+            return Response(widget_data(request, dashboard, widget, period=period))
         except ModelPermissionDenied as exc:
             raise NotFound from exc
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
 
 
 urlpatterns = [

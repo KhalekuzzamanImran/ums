@@ -31,10 +31,16 @@ This plan requires a separate deployment authorization.
    worker binaries only when their schema and task contracts are compatible.
    Escalate any database restore or data rollback for separate approval.
 
-The owner verified the streaming lifecycle fix in the 83-test run. Keep
-release switches off until the expanded primary-router tests and each route
-group's deployment controls pass. Inventory existing edge revisions before
+The owner qualified the primary-router workflow in the 85-test run. Use the
+route-specific enablement in API_INVENTORY only after the corresponding
+deployment controls pass. Inventory existing edge revisions before
 republishing because older revisions lack assignment and scope pins. Plan how
 to drain or retain old queued observations for review. Use the trusted proxy
 configuration to identify TLS and client IPs. Continue qualifying TimescaleDB
 conversion independently from ordinary PostgreSQL.
+
+For a Timescale rollout, verify backup and restore into an isolated copy,
+apply telemetry.0004, then run the conversion preflight and inspect both
+partitioning and job schedules. Measure the maintenance window with actual
+data volume. Reverse the migration only before conversion. Rehearse the
+restore path for a failed post-conversion rollout.

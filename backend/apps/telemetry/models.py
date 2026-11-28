@@ -3,6 +3,7 @@ from apps.devices.models import Device
 from apps.metrics.models import DeviceModelMetric
 from apps.scheduler.models import PollRun
 from django.db import models
+from django.db.models.expressions import RawSQL
 
 
 class QualityCode(models.TextChoices):
@@ -41,6 +42,13 @@ class ObservationOwnership(models.Model):
 
 
 class NumericTelemetry(ObservationOwnership):
+    pk = models.CompositePrimaryKey("observed_at", "id")
+    id = models.BigIntegerField(
+        editable=False,
+        db_default=RawSQL(
+            "nextval(pg_get_serial_sequence('telemetry_numeric', 'id')::regclass)", ()
+        ),
+    )
     observed_at = models.DateTimeField()
     device = models.ForeignKey(Device, on_delete=models.DO_NOTHING, db_constraint=False)
     device_model_metric = models.ForeignKey(
@@ -61,6 +69,11 @@ class NumericTelemetry(ObservationOwnership):
 
 
 class StateTelemetry(ObservationOwnership):
+    pk = models.CompositePrimaryKey("observed_at", "id")
+    id = models.BigIntegerField(
+        editable=False,
+        db_default=RawSQL("nextval(pg_get_serial_sequence('telemetry_state', 'id')::regclass)", ()),
+    )
     observed_at = models.DateTimeField()
     device = models.ForeignKey(Device, on_delete=models.DO_NOTHING, db_constraint=False)
     device_model_metric = models.ForeignKey(

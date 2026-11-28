@@ -49,3 +49,18 @@ scope. Collectors should retain rejected batches for operator diagnosis.
 
 The API limits encoded request bodies to 512 KiB. Per-machine rate limits,
 diagnostics, transfer workflows and load testing remain rollout gates.
+
+Send `Authorization: Edge <token>` on all these operations under
+`/api/v1/edge/v1/<collector UUID>/`. GET `configuration/` returns JSON with
+`version`, `revision`, read settings and `points`. Use each point's `id` in
+observations. POST `acknowledgment/` supplies `{ "revision": N }` and returns
+204. POST `heartbeat/` has no request body and returns 204. POST `batches/`
+supplies `batch_id`, `revision` and `observations`. Each observation supplies
+exactly `point_id`, `observed_at`, `quality` and `value`.
+
+A successful batch returns 200 with `batch_id`, `accepted`, `inserted`,
+`duplicates` and `rejected`. The primary API uses its standard error envelope
+with `status_code`, `details` and `request_id` under `error`. Invalid input
+can return 400 or 409, unverified machine access returns 403, a disabled route
+returns 404, and an oversized body returns 413. Clients can use OpenAPI for
+the versioned configuration, observation and receipt structures.

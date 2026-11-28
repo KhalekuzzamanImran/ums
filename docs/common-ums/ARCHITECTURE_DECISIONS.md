@@ -147,3 +147,11 @@ assignment within the 72-hour window. The database rechecks scope under the devi
 lock. Unverifiable batches are rejected atomically. Identical committed
 retries retain the stored receipt until the machine credential is revoked.
 Historical backfills require independently verified history and approval.
+
+## ADR-014 — Historical composite primary keys
+
+Numeric and state history retain their database-generated IDs and time-qualified
+event constraints. Their ORM primary keys include observed time and ID to
+match TimescaleDB partitioning. Latest rows, ingestion batches and edge receipts
+remain relational. Database and Django state advance in the same migration.
+See DATABASE_STRATEGY for conversion and rollback boundaries.

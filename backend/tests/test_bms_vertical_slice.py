@@ -18,6 +18,8 @@ from apps.users.models import User
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
+from django.core.management import call_command
+from django.db import connection
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -26,7 +28,20 @@ from .test_worker_tenant_scope import resources as resources
 pytestmark = [pytest.mark.postgres, pytest.mark.django_db]
 
 
-def test_bms_collector_to_scoped_telemetry(resources, settings):
+@pytest.mark.parametrize(
+    "hypertables",
+    [
+        pytest.param(False, id="postgres"),
+        pytest.param(True, id="timescale", marks=pytest.mark.timescale),
+    ],
+)
+def test_bms_collector_to_scoped_telemetry(resources, settings, hypertables):
+    if hypertables:
+        assert connection.settings_dict["NAME"] == "test_common_ums_qualification"
+        assert connection.settings_dict["HOST"] == "127.0.0.1"
+        assert str(connection.settings_dict["PORT"]) == "55432"
+        call_command("configure_timescale")
+        call_command("verify_timescale_policies")
     settings.EDGE_API_ENABLED = True
     settings.BMS_TELEMETRY_API_ENABLED = True
     settings.WORKSPACE_API_ENABLED = True
@@ -475,10 +490,23 @@ def _check_workspace_and_report(
             response = client.post("/api/v1/reports/runs/", request, format="json", **user_headers)
         assert response.status_code == 202
         run = ReportRun.objects.get(public_id=response.json()["id"])
+        status_path = f"/api/v1/reports/runs/{run.public_id}/"
+        progress = client.get(status_path, **user_headers)
+        assert progress.status_code == 200
+        assert progress.json()["run_state"] == "QUEUED"
+        assert progress.json()["artifact_id"] is None
         assert generate_report(run.pk, str(org.tenant.public_id)) == str(run.public_id)
         run.refresh_from_db()
         assert run.status == "SUCCEEDED", run.error_message
-        path = f"/api/v1/reports/artifacts/{run.artifacts.get().public_id}/"
+        progress = client.get(status_path, **user_headers)
+        assert progress.status_code == 200
+        assert progress.json() == {
+            "id": str(run.public_id),
+            "run_state": "SUCCEEDED",
+            "output_format": "CSV",
+            "artifact_id": str(run.artifacts.get().public_id),
+        }
+        path = f"/api/v1/reports/artifacts/{progress.json()['artifact_id']}/"
         response = client.get(path, **user_headers)
         assert response.status_code == 200
         content = b"".join(response.streaming_content)
@@ -486,5 +514,14 @@ def _check_workspace_and_report(
         # database cleanup disconnected. Closing it again breaks the test transaction.
         assert response.closed
         assert b"23.5" in content
+        run.artifacts.update(expires_at=timezone.now())
+        assert client.get(status_path, **user_headers).json()["artifact_id"] is None
+        assert client.get(path, **user_headers).status_code == 404
         client.force_authenticate(reader)
         assert client.get(path, **user_headers).status_code == 403
+        assert client.get(status_path, **user_headers).status_code == 403
+        grant = OrganizationMembership.objects.create(
+            user=reader, organization=org, role=report_role
+        )
+        assert client.get(status_path, **user_headers).status_code == 404
+        grant.delete()

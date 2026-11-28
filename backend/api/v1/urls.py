@@ -7,6 +7,7 @@ from api.v1.catalog.views import (
     UtilityViewSet,
 )
 from api.v1.devices.views import DeviceViewSet
+from api.v1.licensing import LicenseStatusView
 from api.v1.organizations.views import (
     LocationViewSet,
     OrganizationUnitViewSet,
@@ -14,6 +15,12 @@ from api.v1.organizations.views import (
     SiteViewSet,
 )
 from api.v1.platform_configuration import CapabilityConfigurationView
+from api.v1.utility_analytics import (
+    UtilityIntervalDemandView,
+    UtilityPeakDemandView,
+    UtilityPeriodView,
+    UtilityProductionView,
+)
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
@@ -39,8 +46,33 @@ urlpatterns = [
         CapabilityConfigurationView.as_view(),
         name="tenant-capabilities",
     ),
+    path(
+        "licenses/tenants/<uuid:tenant_id>/status/",
+        LicenseStatusView.as_view(),
+        name="license-status",
+    ),
     path("", include("api.v1.bms")),
     path("", include("api.v1.workspace")),
     path("", include("api.v1.reports")),
+    path(
+        "analytics/devices/<uuid:device_id>/consumption/",
+        UtilityPeriodView.as_view(),
+        name="utility-consumption",
+    ),
+    path(
+        "analytics/devices/<uuid:device_id>/peak-demand/",
+        UtilityPeakDemandView.as_view(),
+        name="utility-peak-demand",
+    ),
+    path(
+        "analytics/devices/<uuid:device_id>/interval-demand/",
+        UtilityIntervalDemandView.as_view(),
+        name="utility-interval-demand",
+    ),
+    path(
+        "analytics/devices/<uuid:device_id>/production/",
+        UtilityProductionView.as_view(),
+        name="utility-production",
+    ),
     path("", include(router.urls)),
 ]

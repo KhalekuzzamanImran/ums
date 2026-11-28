@@ -25,23 +25,41 @@ applied operationally. TenantMembership is additive and depends on the identity
 migration. The prior tenancy batch passed. Organization migration 0004 adds scoped role
 assignments and awaits isolated qualification.
 
-Numeric/state hypertables use `(observed_at, event_key)` uniqueness; latest values
-use device/metric uniqueness. Current ingestion ignores bulk insert counts and
-latest updates are not timestamp-conditional atomic upserts. Qualify hypertable
-constraints, indexing, compression/columnstore, and retention before changing
-schema or policies.
+Historical numeric and state observations retain `(observed_at, event_key)`
+uniqueness. Ingestion counts rows persisted for each batch and advances latest
+values only for newer observations. Latest tables and edge receipts use
+ordinary relational keys.
 
 Design target (not measured): 500 devices × 80 metrics / 30s = 40,000 points per
 sweep, about 1,333/s and 115.2M/day; edge buffer target 72 hours. Benchmark before
 capacity claims or storage changes.
 
-## Historical hypertable conversion gate
+## Historical hypertable migration
 
-The disposable PostgreSQL suite currently uses ordinary telemetry tables.
-The historical tables declare an id-only primary key, while TimescaleDB
-requires every unique index, including a primary key, to contain the
-partition column `observed_at`. The event identity constraint already uses
-that column. Design and test an incremental key change on existing data
-before running `configure_timescale`. Verify conversion, provenance upgrade,
-duplicate events, time-range access, and retention and compression
-compatibility on disposable hypertables. Operational policies stay unchanged.
+`telemetry.0004` changes the two historical primary keys to
+`(observed_at, id)`. It preserves existing IDs, identity sequences,
+event-identity constraints, measurements and provenance. The historical
+models have no incoming model FKs or admin registration and expose no row
+PK in API responses. Django now represents historical `pk` as a tuple.
+Database DDL and ORM state advance together through
+`SeparateDatabaseAndState`. Extra inbound FK dependencies cause the key
+change to fail without cascading. A new unique index is also checked at
+conversion time, including the difference between key and included columns.
+
+Using the two existing historical tables avoids copying observations to a
+second persistence store. A separate global event registry would add writes
+and change retention semantics. The existing time-qualified event key already
+defines uniqueness, and ordinary edge receipts retain batch idempotency.
+
+Run `configure_timescale --check` after migrating a restored copy to inspect
+unique indexes without converting or changing policies. Conversion uses an
+exclusive lock on both historical tables and the existing 7-day compression
+and 180-day retention settings. Before any operational rollout, rehearse a
+backup and restore with the pinned extension, inventory dependencies and
+historical values, and measure the lock and conversion durations. Reversal
+to the old key is supported on ordinary tables. The migration checks the
+TimescaleDB catalog and refuses reversal after conversion. Use the reviewed
+restore or forward-fix plan. The historical ID sequences remain database
+generated. Direct inserts that override historical IDs across timestamps
+are outside the supported ingestion contract.
+The isolated two-pass qualification is described in TEST_STRATEGY.

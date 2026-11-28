@@ -1,9 +1,9 @@
 # Project state
 
-Worktree checkpoint on `feature/refactoring` at `0b178d9` (generated metadata
-hygiene). The owner's local .gitignore edit is preserved. Git staging failed
-because the execution sandbox could not create .git/index.lock. Scoped host
-commit commands are in HANDOFF.
+The owner committed the qualified primary-router checkpoint at `a0871bc`
+on `feature/refactoring`. The previous ignore change is included there.
+The current changes remain unstaged because the execution environment cannot
+write `.git/index.lock`. HANDOFF covers only the pending milestone.
 
 ## Owner-verified PostgreSQL checkpoint
 
@@ -18,12 +18,11 @@ rejection and the prior tenancy upgrade. TEST_STRATEGY records the exact cases.
 
 ## Latest owner-host evidence
 
-The latest clean owner run passed 83 tests and three subtests in 87.24 seconds
-with 77% combined coverage (4,598 statements, 1,070 missed). No teardown or
-targeted warning failures were reported. This qualified telemetry.0003,
-the candidate BMS flow with the corrected streaming download, and concurrent
-collector capacity. TEST_STRATEGY retains the 75-test clean run and the
-intervening run with one streaming test failure.
+The latest owner run passed 85 tests and three subtests in 90.54 seconds
+with 78% combined coverage (4,742 statements, 1,059 missed). The mounted
+primary workflow and warning-as-error gate passed. TEST_STRATEGY preserves
+the 83-test checkpoint and earlier evidence. The 85-test run used ordinary
+PostgreSQL history tables.
 
 ## Current implementation
 
@@ -95,27 +94,26 @@ Operational migrations and mappings remain unapplied.
 - Added a PostgreSQL concurrent collector capacity test using the tenant row
   lock and two independent worker sessions.
 
-No additional primary routes are mounted. Git staging still fails on the
-read-only index and Docker access is denied. Follow TEST_STRATEGY for the next
-isolated PostgreSQL batch and HANDOFF for the reviewed commit sequence.
+## Current release and Timescale work
 
-Current local verification passed 59 database-independent tests and three
-subtests with 24 PostgreSQL cases deselected. Coverage was 53% (4,539
-statements, 2,142 missed). Eight targeted SQLite smoke tests passed,
-including the corrected BMS stream and subsequent forbidden request.
-Ruff checked 238 files, lock verification resolved 67 packages, Django
-checks passed, and migration autodetection found no changes.
+- The primary route switches remain default-off. Workspace and private local
+  reports are application-qualified on the owner's ordinary-table checkpoint.
+  API_INVENTORY records operational prerequisites and a release configuration.
+- Migration telemetry.0004 preserves historical IDs and event uniqueness
+  and switches historical primary keys to observed time plus ID.
+  A separate TimescaleDB qualification pass is ready for the host.
+- Platform license status and scoped utility analytics are wired behind
+  independent switches. Consumption supports cumulative and interval
+  increments. Observed peak demand uses a configured gauge. The utility
+  workspace template binds these same authorized handlers.
+- The latest host transcript confirmed a healthy pinned qualification container
+  and provided no database test output. The pending source adds a
+  choices-only metrics.0002 migration and a guarded historical rollback
+  path. The ordinary and actual hypertable passes remain open.
+- No live equipment, operational migrations, retention changes or
+  deployment commands were executed. Docker access remains denied.
 
-## Primary release changes awaiting PostgreSQL
-
-- The primary v1 URLconf serves the edge, BMS reads, workspace, and report
-  route groups when their independent release switches are enabled. Each
-  switch defaults off. The BMS and report tests use the primary router.
-- Buffered edge data may use an acknowledged prior revision for the same
-  continuously active assignment. Accepted timestamps must fall between that
-  revision's acknowledgment and the next acknowledgment within the 72-hour
-  window. Snapshot scope is compared against the locked device at ingestion.
-- Vendor activation and renewal can use a trusted HTTPS endpoint through the
-  platform command. Signed import, sequence checks and audit remain shared.
-- No new Django migrations in this slice. Actual TimescaleDB hypertable
-  conversion is blocked by historical tables' id-only primary keys.
+- Requesters can now poll private report progress and discover authorized
+  artifact UUIDs. The frontend contract and typed workspace schemas document
+  the mounted flow. Utility period APIs support production and aligned
+  interval-demand results. The host batch covers these additions.

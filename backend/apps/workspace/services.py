@@ -1,14 +1,23 @@
+from datetime import timedelta
 from uuid import UUID
 
 from apps.audit.services.writer import AuditWriter
+from apps.business.services.utility_analytics import (
+    READ_NUMERIC_HISTORY,
+    UTILITY_CONSUMPTION,
+    UTILITY_PEAK_DEMAND,
+    measurement_policy,
+    scoped_utility_period,
+)
 from apps.capabilities.effective import BMS_TELEMETRY, effective_capabilities, feature_allows_device
 from apps.capabilities.registry import CODE
 from apps.devices.models import Device
-from apps.metrics.models import DeviceModelMetric
+from apps.metrics.models import DeviceModelMetric, MetricValueType
 from apps.organizations.models import Organization
 from apps.organizations.services.access import PermissionService, ResourceScope
 from apps.telemetry.services.bms_read import read_bms
 from apps.workspace.models import WorkspaceRevision
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
@@ -37,6 +46,18 @@ WIDGETS = {
     "area": "history",
     "table": "history",
 }
+UTILITY_WIDGETS = {"consumption": UTILITY_CONSUMPTION, "peak_demand": UTILITY_PEAK_DEMAND}
+
+
+def _validate_utility_binding(binding, feature):
+    metric = binding.metric
+    if (
+        metric.value_type != MetricValueType.NUMERIC
+        or metric.canonical_unit is None
+        or not metric.canonical_unit.is_active
+    ):
+        raise ValueError("A utility widget needs an active numeric measurement and unit.")
+    measurement_policy(binding, feature)
 
 
 def _label(value):
@@ -122,7 +143,7 @@ def validate_definition(definition):
                 or widget["code"] in widget_codes
                 or not _label(widget["label"])
                 or not isinstance(widget["kind"], str)
-                or widget["kind"] not in WIDGETS
+                or widget["kind"] not in WIDGETS.keys() | UTILITY_WIDGETS.keys()
             ):
                 raise ValueError("Invalid widget.")
             widget_codes.add(widget["code"])
@@ -159,15 +180,23 @@ def save_workspace(organization_id, definition, *, actor, publish=False):
                 public_id=widget["device"],
                 is_active=True,
             ).first()
-            if (
-                device is None
-                or not DeviceModelMetric.objects.filter(
-                    public_id=widget["metric"],
-                    device_model_id=device.device_model_id,
-                    is_active=True,
-                ).exists()
-            ):
+            binding = None
+            if device is not None:
+                binding = (
+                    DeviceModelMetric.objects.filter(
+                        public_id=widget["metric"],
+                        device_model_id=device.device_model_id,
+                        is_active=True,
+                    )
+                    .select_related("metric__canonical_unit")
+                    .first()
+                )
+            if binding is None:
                 raise ValueError("Widget binding is outside the organization or device model.")
+            if feature := UTILITY_WIDGETS.get(widget["kind"]):
+                if not binding.metric.is_active:
+                    raise ValueError("The utility widget measurement must be active.")
+                _validate_utility_binding(binding, feature)
     latest = (
         WorkspaceRevision.objects.filter(organization=organization).order_by("-version").first()
     )
@@ -206,7 +235,9 @@ def navigation(request):
 
     def allowed(node):
         feature = node["feature"]
-        if feature not in features:
+        if feature not in features or (
+            feature in UTILITY_WIDGETS.values() and not settings.UTILITY_ANALYTICS_API_ENABLED
+        ):
             return False
         for permission in {node["permission"], *features[feature]}:
             scope = ResourceScope.from_grants(
@@ -273,39 +304,56 @@ def visible_dashboards(request):
                     is_active=True,
                     metric__is_active=True,
                 )
-                .select_related("metric")
+                .select_related("metric__canonical_unit")
                 .first()
             )
             if metric is None:
                 continue
-            model = (
-                "numerictelemetry" if metric.metric.value_type == "NUMERIC" else "statetelemetry"
-            )
-            if WIDGETS[widget["kind"]] == "latest":
-                model = "latest" + model
-            if feature_allows_device(
-                request.user,
-                organization,
-                device,
-                BMS_TELEMETRY,
-                f"telemetry.view_{model}",
-            ):
+            feature = UTILITY_WIDGETS.get(widget["kind"])
+            if feature:
+                if not settings.UTILITY_ANALYTICS_API_ENABLED:
+                    continue
+                try:
+                    _validate_utility_binding(metric, feature)
+                except ValueError:
+                    continue
+                permission = READ_NUMERIC_HISTORY
+            else:
+                feature = BMS_TELEMETRY
+                model = (
+                    "numerictelemetry"
+                    if metric.metric.value_type == "NUMERIC"
+                    else "statetelemetry"
+                )
+                if WIDGETS[widget["kind"]] == "latest":
+                    model = "latest" + model
+                permission = f"telemetry.view_{model}"
+            if feature_allows_device(request.user, organization, device, feature, permission):
                 widgets.append((widget, device))
         if widgets:
             result.append((dashboard["code"], dashboard["label"], widgets))
     return result
 
 
-def widget_data(request, dashboard_code, widget_code):
+def widget_data(request, dashboard_code, widget_code, *, period=None):
     for code, _, widgets in visible_dashboards(request):
         if code != dashboard_code:
             continue
         for widget, device in widgets:
             if widget["code"] == widget_code:
+                if feature := UTILITY_WIDGETS.get(widget["kind"]):
+                    if period is None:
+                        raise ValueError("Utility widgets require start and end timestamps.")
+                    return scoped_utility_period(
+                        request.user,
+                        request.organization,
+                        device,
+                        widget["metric"],
+                        feature=feature,
+                        **period,
+                    )
                 series = WIDGETS[widget["kind"]]
                 now = timezone.now()
-                from datetime import timedelta
-
                 return read_bms(
                     request.user,
                     request.organization,

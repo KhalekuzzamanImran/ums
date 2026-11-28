@@ -1,7 +1,8 @@
 from uuid import UUID
 
+from apps.business.services.utility_analytics import READ_NUMERIC_HISTORY
 from apps.capabilities.effective import BMS_TELEMETRY
-from apps.workspace.services import validate_definition
+from apps.workspace.services import UTILITY_WIDGETS, validate_definition
 
 # Roles in this template describe measurement bindings, independent of controller addresses.
 MEASUREMENTS = {
@@ -76,6 +77,50 @@ def environmental_workspace(device_id: UUID, bindings):
         "dashboards": [
             {"code": "environment", "label": "Environmental monitoring", "widgets": widgets}
         ],
+    }
+    validate_definition(definition)
+    return definition
+
+
+def utility_workspace(document):
+    if (
+        not isinstance(document, dict)
+        or document.keys() != {"label", "measurements"}
+        or not isinstance(document["measurements"], list)
+        or not 1 <= len(document["measurements"]) <= 30
+    ):
+        raise ValueError("Provide a label and between 1 and 30 utility measurement bindings.")
+    widgets = []
+    for index, binding in enumerate(document["measurements"]):
+        if (
+            not isinstance(binding, dict)
+            or binding.keys() != {"code", "label", "kind", "device", "metric"}
+            or not isinstance(binding["kind"], str)
+            or binding["kind"] not in UTILITY_WIDGETS
+        ):
+            raise ValueError("Provide consumption or peak_demand widget bindings.")
+        widgets.append(
+            {**binding, "x": 4 * (index % 3), "y": 2 * (index // 3), "width": 4, "height": 2}
+        )
+    navigation = [
+        {
+            "code": UTILITY_WIDGETS[kind],
+            "label": label,
+            "icon": "utility",
+            "route": "utility_overview",
+            "feature": UTILITY_WIDGETS[kind],
+            "permission": READ_NUMERIC_HISTORY,
+            "children": [],
+            "order": 100 + index,
+        }
+        for index, (kind, label) in enumerate(
+            (("consumption", "Utility consumption"), ("peak_demand", "Peak demand"))
+        )
+        if any(widget["kind"] == kind for widget in widgets)
+    ]
+    definition = {
+        "navigation": navigation,
+        "dashboards": [{"code": "utility", "label": document["label"], "widgets": widgets}],
     }
     validate_definition(definition)
     return definition

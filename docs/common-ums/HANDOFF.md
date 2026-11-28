@@ -1,11 +1,10 @@
 # Common UMS handoff
 
-Continue on `feature/refactoring` at `0b178d9`. The owner passed all 83
-tests and three subtests against isolated PostgreSQL in 87.24 seconds at
-77% combined statement coverage. The primary router now wires edge,
-telemetry, workspace, and reports. Each group defaults off pending
-route-specific PostgreSQL qualification. Run the expanded batch in
-TEST_STRATEGY with its test-level release settings.
+The owner committed the previous release work as `a0871bc` on
+`feature/refactoring`. The 85-test isolated PostgreSQL run passed with
+three subtests and 78% coverage. The work below extends that checkpoint
+with historical composite keys, dedicated hypertable tests, platform
+license status, and utility period APIs and widgets. Run `bash scripts/qualify_common_ums.sh` from the host before changing release settings.
 
 ## Organization mapping workflow
 
@@ -25,54 +24,31 @@ membership provisioning before operational activation.
 
 ## Scoped commits from the host terminal
 
-The session cannot create `.git/index.lock`. From the repository root,
-inspect `git status --short` and `git diff --cached` first. These commands
-assume an empty index and the current branch. The first commit preserves the
-owner-qualified identity checkpoint. Commit the remaining source and
-documentation after running the expanded qualification.
-The owner's local `.gitignore` edit remains outside these commits.
+The execution environment cannot write `.git/index.lock`. Run these commands
+from the repository root after the two qualification passes. They stage only
+this milestone and preserve the owner's committed ignore changes.
 
 ```bash
 (
   set -e
   test "$(git branch --show-current)" = feature/refactoring
+  test "$(git rev-parse --short HEAD)" = a0871bc
   git diff --cached --quiet
-  git add -- backend/apps/users/models.py backend/apps/users/admin.py backend/apps/users/managers.py \
-    backend/apps/users/migrations/0002_common_user_manager_and_normalized_email_constraint.py \
-    backend/tests/test_user_admin.py backend/tests/test_user_identity.py \
-    backend/tests/test_identity_postgres.py infrastructure/docker/compose.qualification.yml pyproject.toml
-  git commit -m "refactor(identity): normalize email and qualify identity constraints"
-
-  git add -- backend/api/tenant.py backend/api/organization_scope.py backend/api/permissions.py \
-    backend/api/bounded_json.py backend/api/release.py \
-    backend/api/ordering.py backend/api/v1/auth/views.py backend/api/v1/devices/{views,serializers}.py \
-    backend/api/v1/organizations/{views,serializers}.py backend/config/admin.py backend/config/settings/base.py \
-    backend/apps/organizations/{models.py,admin.py,services/access.py} \
-    backend/apps/organizations/migrations/{0003_organization_tenant,0004_organizationmembership_location_and_more}.py \
-    backend/apps/tenancy backend/apps/notifications/{tasks.py,services} \
-    backend/apps/capabilities backend/apps/licensing backend/apps/edge backend/apps/workspace \
-    backend/api/v1/urls.py backend/api/v1/platform_configuration.py backend/api/v1/workspace.py \
-    backend/tests/test_workspace.py backend/tests/test_delivery_extensions.py \
-    backend/tests/test_primary_release.py backend/tests/test_license_transport.py \
-    backend/tests/test_edge_capacity_postgres.py backend/apps/business/services/counters.py \
-    backend/api/v1/{reports,bms}.py backend/tests/test_bms_vertical_slice.py \
-    backend/apps/devices/{admin.py,models.py,inventory.py,management} \
-    backend/apps/devices/migrations/0003_alter_deviceendpoint_protocol_bacnetcontroller_and_more.py \
-    backend/apps/protocols/models.py backend/apps/protocols/migrations/0002_alter_protocolcapability_protocol.py \
-    backend/apps/reports/services/{access,interactive}.py \
-    backend/tests/test_capability_registry.py backend/tests/test_delivery_configuration.py \
-    backend/apps/reports/{tasks.py,services/core.py} backend/apps/scheduler/{tasks.py,services/runtime.py} \
-    backend/apps/telemetry/services/{ingestion,bms_read}.py backend/apps/telemetry/models.py \
-    backend/apps/telemetry/migrations/0002_latestnumerictelemetry_observed_location_id_and_more.py \
-    backend/apps/telemetry/migrations/0003_latestnumerictelemetry_observed_tenant_id_and_more.py \
-    backend/apps/reports/services/bms.py backend/collectors/common/execution.py \
-    backend/collectors/{snmp,modbus}/{tasks,adapter}.py backend/collectors/mqtt/consumer.py \
-    backend/collectors/trap_receiver/processor.py \
-    backend/tests/test_{notification_delivery,organization_access,permissions,tenancy_models,tenancy_migration,tenant_scope,worker_tenant_scope}.py
-  git commit -m "feat(ums): add scoped workers, capability administration and BMS configuration"
-
-  git add -- README.md docs/common-ums
-  git commit -m "docs(architecture): record qualification and scoped rollout"
+  git add -- backend/apps/telemetry/{models.py,migrations/0004_historical_composite_keys.py} \
+    backend/apps/telemetry/management/commands/{configure_timescale,verify_timescale_policies}.py \
+    backend/apps/telemetry/services/{ingestion,bms_read}.py \
+    backend/apps/business/services/{counters,utility_analytics}.py \
+    backend/apps/metrics/{models.py,migrations/0002_alter_metric_semantic.py} \
+    backend/apps/workspace/{services.py,templates.py,management/commands/configure_workspace.py} \
+    backend/api/v1/{bms,licensing,reports,utility_analytics,urls,workspace}.py \
+    backend/apps/reports/services/access.py backend/config/settings/base.py \
+    backend/apps/licensing/entitlements.py \
+    backend/tests/{test_bms_vertical_slice,test_primary_release,test_primary_analytics_and_license,test_timescale_hypertables,test_utility_periods}.py \
+    pyproject.toml scripts/qualify_common_ums.sh docs/common-ums
+  git diff --cached --check
+  git diff --cached --stat
+  git commit -m "feat(ums): prepare Timescale history and scoped utility analytics"
+  git status --short
 )
 ```
 
@@ -91,7 +67,9 @@ The owner's local `.gitignore` edit remains outside these commits.
   Each row has integer `object_type`, `object_instance`, `property_identifier`
   and string `name`. Existing point bindings survive imports.
 - The gated `POST /api/v1/reports/runs/` accepts `definition_id`, `output_format`
-  and `parameters`. `GET /api/v1/reports/artifacts/<artifact UUID>/` streams an
+  and `parameters`. Poll the requester-owned `GET /api/v1/reports/runs/<run UUID>/`
+  for the report state and authorized artifact UUID.
+  `GET /api/v1/reports/artifacts/<artifact UUID>/` streams an
   authorized local artifact and audits access. Both require tenant and
   organization headers and an organization-wide grant. Keep
   `REPORT_STORAGE_ROOT` private and shared by web and report workers.
@@ -101,7 +79,7 @@ The owner's local `.gitignore` edit remains outside these commits.
   stable vendor enrollment UUID. The import service accepts client-configured
   Ed25519 public keys, a canonical signed payload and the expected tenant.
   Use `license_exchange --sync` for vendor HTTPS activation or renewal. The
-  installation sets `LICENSE_VENDOR_ENDPOINT`. The status API remains pending.
+  installation sets `LICENSE_VENDOR_ENDPOINT`. The platform-only status route remains behind its qualification switch.
 
 - Save a workspace draft or publish a new immutable organization revision with
   `python backend/manage.py configure_workspace workspace.json --actor ADMIN_UUID --organization ORGANIZATION_UUID`.
@@ -125,3 +103,9 @@ The owner's local `.gitignore` edit remains outside these commits.
   Bind supported environmental roles to device-model metric UUIDs. Add
   `--publish` only to replace the currently published workspace definition
   with the generated environmental workspace. The default saves a draft.
+
+- Use `configure_workspace utility.json --utility-template --actor ADMIN_UUID --organization ORGANIZATION_UUID`
+  to render a draft utility dashboard. The JSON object has `label` and
+  `measurements`, with `code`, `label`, `kind`, `device` and `metric` in each
+  binding. Supported kinds are `consumption` and `peak_demand`. Use
+  `--publish` to replace the currently published workspace definition.

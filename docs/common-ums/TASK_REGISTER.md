@@ -17,12 +17,12 @@
 | TEN-04 | Tenant scoped ownership, querysets, FK constraints, API/admin enforcement | Partial | Organization/site grants host-qualified. Extended grants and worker checks await the next batch |
 | AUTH-01 | Deny unknown actions/object-level scope | Partial; qualification pending | Action grants constrain both queries and write relationships. Admin is platform-only |
 | CAP-01 | Module/feature registry | Partial | Persistent catalog and tenant configuration implemented. Primary platform configuration owner-qualified |
-| LIC-01 | Signed client license/entitlements | Partial | Verified import and rollback protection implemented. Offline and HTTPS exchange implemented, with mock tests. Status API, revocation and continuity remain |
-| NAV-01 | Dynamic navigation API | Partial | Primary navigation and workspace reads wired behind a switch. Mounted PostgreSQL pending |
-| EDGE-01 | Edge identity/config/health/batch APIs | Partial | Prior candidates owner-qualified. Primary machine routes wired. Buffered replay, mounted PostgreSQL and operational gates remain |
+| LIC-01 | Signed client license/entitlements | Partial | Verified import and rollback protection implemented. Offline and HTTPS exchange implemented, with mock tests. Platform status wired, PostgreSQL pending. Revocation and continuity remain |
+| NAV-01 | Dynamic navigation API | Partial | Primary navigation and workspace reads wired behind a switch. Owner-qualified on ordinary PostgreSQL |
+| EDGE-01 | Edge identity/config/health/batch APIs | Partial | Prior candidates owner-qualified. Primary machine routes wired. Primary PostgreSQL and buffered replay passed. Hypertable and operational gates remain |
 | TEL-01 | Accurate idempotency and atomic latest values | Partial | Prior PostgreSQL tests pass. Locked scope validation and supersession replay await PostgreSQL |
-| DASH-01 | Configurable dashboards/widget registry | Partial | Primary dashboard/widget reads wired behind a switch. Environmental template available. Broader widget handlers remain |
+| DASH-01 | Configurable dashboards/widget registry | Partial | Primary dashboard/widget reads wired behind a switch. Environmental and utility templates available. Utility widget PostgreSQL acceptance and broader widget types remain |
 | OPS-01 | Confirmed notification delivery | Partial | False success removed; provider integrations and retry/recovery remain |
-| QUAL-01 | Isolated PG/Timescale/security/load qualification | Partial | Owner passed 83 tests and three subtests. Updated primary batch pending. Hypertable conversion blocked by id-only primary keys |
+| QUAL-01 | Isolated PG/Timescale/security/load qualification | Partial | Owner passed 85 tests and three subtests. Composite-key migration and two actual-hypertable cases await host execution |
 | QUAL-02 | PostgreSQL warning cleanup | Host-qualified | Latest run passed with warnings promoted to errors |
-| UTIL-01 | Cumulative interval calculator | Partial | Scoped, bounded counter read and explicit quality and rollover handling. Counter calculation cases passed in the owner batch. API and integration checks pending |
+| UTIL-01 | Cumulative interval calculator | Partial | Scoped, bounded counter read and explicit quality and rollover handling. Counter calculation cases passed in the owner batch. Gated cumulative, incremental, production, observed peak and interval-demand APIs and utility period widgets implemented. PostgreSQL acceptance pending |

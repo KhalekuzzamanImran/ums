@@ -11,7 +11,6 @@ from apps.telemetry.models import QualityCode
 from apps.telemetry.services.bms_read import read_bms
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.urls import path
-from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied
@@ -28,10 +27,27 @@ class RevisionInput(serializers.Serializer):
     revision = serializers.IntegerField(min_value=1)
 
 
+@extend_schema_field({"oneOf": [{"type": "number"}, {"type": "string"}]})
+class ObservationValue(serializers.Field):
+    pass
+
+
+class EdgeObservationContract(serializers.Serializer):
+    point_id = serializers.UUIDField()
+    observed_at = serializers.DateTimeField()
+    quality = serializers.ChoiceField(choices=QualityCode.values)
+    value = ObservationValue()
+
+
+@extend_schema_field(EdgeObservationContract)
+class EdgeObservationPayload(serializers.DictField):
+    """Keep the raw observation for revision-aware validation and receipt hashing."""
+
+
 class BatchInput(RevisionInput):
     batch_id = serializers.UUIDField()
     observations = serializers.ListField(
-        child=serializers.DictField(), min_length=1, max_length=500
+        child=EdgeObservationPayload(), min_length=1, max_length=500
     )
 
 
@@ -75,8 +91,47 @@ class BatchReceipt(serializers.Serializer):
     rejected = serializers.IntegerField()
 
 
+class EdgeOwnershipContract(serializers.Serializer):
+    tenant = serializers.UUIDField()
+    organization = serializers.UUIDField()
+    site = serializers.UUIDField()
+    device = serializers.UUIDField()
+    location = serializers.UUIDField(allow_null=True)
+
+
+class EdgePointContract(serializers.Serializer):
+    id = serializers.UUIDField()
+    metric_id = serializers.IntegerField()
+    object_type = serializers.IntegerField()
+    object_instance = serializers.IntegerField()
+    property_identifier = serializers.IntegerField()
+    name = serializers.CharField()
+    kind = serializers.ChoiceField(choices=("NUMERIC", "STATE"))
+    scale = serializers.CharField()
+    offset = serializers.CharField()
+
+
+class EdgeConfigurationContract(serializers.Serializer):
+    revision = serializers.IntegerField()
+    version = serializers.IntegerField()
+    controller_id = serializers.UUIDField()
+    device_location_id = serializers.IntegerField(allow_null=True)
+    ownership = EdgeOwnershipContract(required=False)
+    assignment_id = serializers.UUIDField(required=False)
+    host = serializers.CharField()
+    port = serializers.IntegerField()
+    instance = serializers.IntegerField()
+    network = serializers.IntegerField()
+    timeout_ms = serializers.IntegerField()
+    interval_seconds = serializers.IntegerField()
+    retries = serializers.IntegerField()
+    bulk_read = serializers.BooleanField()
+    read_only = serializers.BooleanField()
+    points = EdgePointContract(many=True)
+
+
 class EdgeConfigurationView(CollectorView):
-    @extend_schema(parameters=[EDGE_HEADER], responses=OpenApiTypes.OBJECT)
+    @extend_schema(parameters=[EDGE_HEADER], responses=EdgeConfigurationContract)
     def get(self, request, collector_id):
         return Response(self.invoke(services.configuration, request, collector_id))
 

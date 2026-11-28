@@ -58,14 +58,14 @@ def read_bms(
         if series == "history":
             rows = rows.filter(observed_at__gte=start, observed_at__lt=end)
         for row in rows.select_related("device_model_metric__metric__canonical_unit").order_by(
-            "-observed_at", "-pk"
+            "-observed_at", "-id"
         )[: limit + 1]:
             metric = row.device_model_metric.metric
             combined.append(
                 (
                     row.observed_at,
                     model._meta.model_name,
-                    row.pk,
+                    row.id,
                     {
                         "metric": row.device_model_metric.public_id,
                         "value": row.value,

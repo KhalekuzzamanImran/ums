@@ -50,3 +50,22 @@ Vendor decisions still required are the authenticated revocation feed and
 state-transition rules, the permitted verification-key distribution and
 revocation process, and the operation-level rules for expired, grace and
 unavailable states. These decisions determine industrial continuity behavior.
+
+## Continuity decision record
+
+The new platform status route separates local license state from vendor
+connectivity. A configured endpoint alone yields `UNKNOWN` connectivity.
+The six-state schema includes Grace and Revoked, which require vendor policy
+and authenticated revocation evidence before they can be evaluated.
+
+| State | Collection and buffered ingestion | Viewing, dashboards and reports | Equipment, changes and capacity | Renewal or recovery |
+| --- | --- | --- | --- | --- |
+| Valid with vendor offline | Confirm local validity remains sufficient for normal collection. | Confirm normal scoped access until the local license changes state. | Confirm the valid local entitlements govern changes and allocation. Equipment control is outside this backend. | Confirm retry cadence and preservation of the last verified license. |
+| Grace | Specify start, duration and whether collection and replay can continue for the full period. | Specify live and historical viewing, dashboard, report generation and download rights. | Specify allowed configuration changes and whether new allocation is paused. Keep equipment operation separate. | Specify which signed renewal ends grace and what happens at its end. |
+| Expired | Specify whether established collection and buffered replay continue, and for how long. | Specify whether historical viewing, dashboards and reports remain available. | Specify which configuration edits, if any, continue and whether any new allocation is allowed. | Specify recovery after expiry and acceptance of a new sequence. |
+| Unavailable | Distinguish unreachable vendor with a valid local license from missing local evidence. Specify behavior in each. | Specify access when local evidence is missing and how to label stale status. | Specify edits and capacity when local evidence cannot be established. | Specify retry versus offline renewal and when to escalate. |
+| Invalid | Specify the response to an invalid replacement independently from corruption of a previously installed license. | Specify which existing data remains visible and exportable. | Specify configuration restrictions and eligibility for new allocation. | Specify signed replacement and recovery steps. |
+| Revoked | Specify whether and when established collection or buffered replay stops for the revoked scope. | Specify historical viewing, dashboards, report generation and access to prior artifacts. | Specify configuration and capacity restrictions. Define any equipment operation process separately. | Confirm revocation document scope, signing trust, monotonic sequence and signed reinstatement. |
+
+The matrix records decisions for the owner and vendor. The current change
+adds no shutdown policy or new continuity entitlements.

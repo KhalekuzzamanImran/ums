@@ -7,6 +7,7 @@ from django.db import models
 class MetricSemantic(models.TextChoices):
     GAUGE = "GAUGE", "Gauge"
     COUNTER = "COUNTER", "Counter"
+    INCREMENTAL = "INCREMENTAL", "Interval increment"
     STATE = "STATE", "State"
 
 

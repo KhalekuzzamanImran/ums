@@ -3,7 +3,7 @@ from pathlib import Path
 
 from apps.audit.services.writer import AuditWriter
 from apps.organizations.services.access import PermissionService
-from apps.reports.models import ReportArtifact, ReportFormat, ReportRunStatus
+from apps.reports.models import ReportArtifact, ReportFormat, ReportRun, ReportRunStatus
 from apps.tenancy.models import TenantMembership
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
@@ -75,29 +75,31 @@ def validate_parameters(definition, supplied):
     return checked
 
 
-def open_artifact(user, organization, artifact_id):
-    if not may_run_organization_report(user, organization, "reports.view_reportartifact"):
-        raise PermissionDenied
-    now = timezone.now()
-    artifact = (
-        ReportArtifact.objects.filter(
-            Q(expires_at__isnull=True) | Q(expires_at__gt=now),
-            public_id=artifact_id,
-            report_run__organization=organization,
-            report_run__status=ReportRunStatus.SUCCEEDED,
-            status="AVAILABLE",
-            deleted_at__isnull=True,
-        )
-        .select_related("report_run__definition")
-        .first()
+def _available_artifacts(organization):
+    return ReportArtifact.objects.filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
+        Q(report_run__definition__organization=organization)
+        | Q(report_run__definition__organization__isnull=True),
+        report_run__organization=organization,
+        report_run__status=ReportRunStatus.SUCCEEDED,
+        status="AVAILABLE",
+        deleted_at__isnull=True,
     )
-    if artifact is None:
-        raise FileNotFoundError
-    run = artifact.report_run
+
+
+def _authorize_report_data(user, organization, run):
     from apps.reports.services.bms import HANDLER_KEY, authorize_bms_report
 
     if run.definition.handler_key == HANDLER_KEY:
-        authorize_bms_report(user, organization, run.parameters)
+        try:
+            authorize_bms_report(user, organization, run.parameters)
+        except ValueError as exc:
+            raise PermissionDenied("Report data scope is unavailable.") from exc
+
+
+def _private_local_path(organization, run, artifact):
+    if run.output_format not in FORMATS:
+        raise FileNotFoundError
     extension, content_type = FORMATS[run.output_format]
     filename = f"{run.public_id}.{extension}"
     relative = f"{organization.tenant.public_id}/{filename}"
@@ -107,6 +109,63 @@ def open_artifact(user, organization, artifact_id):
     path = root / "reports" / relative
     if path.resolve() != path or not path.is_file():
         raise FileNotFoundError
+    return path, filename, content_type
+
+
+def report_run_status(user, organization, run_id):
+    if not may_run_organization_report(user, organization, "reports.add_reportrun"):
+        raise PermissionDenied
+    run = (
+        ReportRun.objects.filter(
+            Q(definition__organization=organization) | Q(definition__organization__isnull=True),
+            public_id=run_id,
+            organization=organization,
+            trigger_type="MANUAL",
+            requested_by=user,
+        )
+        .select_related("definition")
+        .get()
+    )
+    _authorize_report_data(user, organization, run)
+    artifact_id = None
+    if run.status == ReportRunStatus.SUCCEEDED and may_run_organization_report(
+        user, organization, "reports.view_reportartifact"
+    ):
+        artifact = (
+            _available_artifacts(organization)
+            .filter(report_run=run, storage_backend="LOCAL")
+            .order_by("-pk")
+            .first()
+        )
+        if artifact is not None:
+            try:
+                _private_local_path(organization, run, artifact)
+            except FileNotFoundError:
+                pass
+            else:
+                artifact_id = artifact.public_id
+    return {
+        "id": run.public_id,
+        "run_state": run.status,
+        "output_format": run.output_format,
+        "artifact_id": artifact_id,
+    }
+
+
+def open_artifact(user, organization, artifact_id):
+    if not may_run_organization_report(user, organization, "reports.view_reportartifact"):
+        raise PermissionDenied
+    artifact = (
+        _available_artifacts(organization)
+        .filter(public_id=artifact_id)
+        .select_related("report_run__definition")
+        .first()
+    )
+    if artifact is None:
+        raise FileNotFoundError
+    run = artifact.report_run
+    _authorize_report_data(user, organization, run)
+    path, filename, content_type = _private_local_path(organization, run, artifact)
     stream = path.open("rb")
     try:
         AuditWriter.write(
