@@ -1,0 +1,44 @@
+stages: [lint, test, build]
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+lint:
+  image: python:3.13-slim
+  stage: lint
+  script:
+    - pip install -e '.[dev]'
+    - ruff check .
+    - ruff format --check .
+
+unit-test:
+  image: python:3.13-slim
+  stage: test
+  services:
+    - name: timescale/timescaledb:latest-pg17
+      alias: db
+    - name: redis:7-alpine
+      alias: redis
+  variables:
+    POSTGRES_DB: debonair
+    POSTGRES_USER: debonair
+    POSTGRES_PASSWORD: debonair
+    DATABASE_URL: postgresql://debonair:debonair@db:5432/debonair
+    REDIS_BROKER_URL: redis://redis:6379/0
+    REDIS_CACHE_URL: redis://redis:6379/1
+    DJANGO_SETTINGS_MODULE: config.settings.test
+    DJANGO_SECRET_KEY: test-only-secret
+    CREDENTIAL_ENCRYPTION_KEYS: "1:MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
+    CREDENTIAL_ACTIVE_KEY_ID: "1"
+  script:
+    - pip install -e '.[dev]'
+    - python backend/manage.py check
+    - python backend/manage.py migrate --noinput
+    - pytest
+
+build-image:
+  image: docker:27
+  stage: build
+  services: [docker:27-dind]
+  script:
+    - docker build -f infrastructure/docker/Dockerfile -t debonair-backend:$CI_COMMIT_SHA .

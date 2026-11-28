@@ -1,0 +1,29 @@
+Metadata-Version: 2.4
+Name: debonair-utility-management-system
+Version: 0.1.0
+Summary: Production-grade multi-tenant utility/DCIM telemetry backend
+Requires-Python: <3.14,>=3.12
+Requires-Dist: Django<5.3,>=5.2
+Requires-Dist: djangorestframework<3.17,>=3.16
+Requires-Dist: django-filter<26,>=25
+Requires-Dist: django-cors-headers<5,>=4.7
+Requires-Dist: djangorestframework-simplejwt<6,>=5.5
+Requires-Dist: drf-spectacular<0.29,>=0.28
+Requires-Dist: celery<6,>=5.5
+Requires-Dist: redis<7,>=6
+Requires-Dist: psycopg[binary]<4,>=3.2
+Requires-Dist: prometheus-client<1,>=0.22
+Requires-Dist: cryptography<46,>=45
+Requires-Dist: boto3<2,>=1.39
+Requires-Dist: openpyxl<4,>=3.1
+Requires-Dist: reportlab<5,>=4.4
+Requires-Dist: pysnmp<8,>=7.1
+Requires-Dist: pymodbus<4,>=3.11
+Requires-Dist: paho-mqtt<3,>=2.1
+Requires-Dist: gunicorn<24,>=23
+Requires-Dist: croniter<7,>=6
+Provides-Extra: dev
+Requires-Dist: pytest<10,>=8.4; extra == "dev"
+Requires-Dist: pytest-django<5,>=4.11; extra == "dev"
+Requires-Dist: pytest-cov<8,>=6; extra == "dev"
+Requires-Dist: ruff<1,>=0.12; extra == "dev"

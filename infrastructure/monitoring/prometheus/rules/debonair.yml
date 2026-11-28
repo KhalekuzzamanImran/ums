@@ -1,0 +1,10 @@
+groups:
+  - name: debonair
+    rules:
+      - alert: DebonairCollectorFailures
+        expr: sum(rate(debonair_collector_runs_total{status="failed"}[5m])) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Collector failure rate is elevated

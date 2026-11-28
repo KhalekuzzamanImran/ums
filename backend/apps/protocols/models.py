@@ -1,0 +1,25 @@
+from apps.catalog.models import DeviceModel
+from apps.common.models import ActiveModel
+from django.db import models
+
+
+class ProtocolCode(models.TextChoices):
+    SNMP = "SNMP", "SNMP"
+    MODBUS_TCP = "MODBUS_TCP", "Modbus TCP"
+    MQTT = "MQTT", "MQTT"
+
+
+class ProtocolCapability(ActiveModel):
+    device_model = models.ForeignKey(
+        DeviceModel, on_delete=models.CASCADE, related_name="protocol_capabilities"
+    )
+    protocol = models.CharField(max_length=30, choices=ProtocolCode.choices)
+    can_poll = models.BooleanField(default=True)
+    can_subscribe = models.BooleanField(default=False)
+    can_receive_events = models.BooleanField(default=False)
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["device_model", "protocol"], name="uq_model_protocol")
+        ]
