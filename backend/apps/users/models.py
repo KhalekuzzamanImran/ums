@@ -1,36 +1,12 @@
 from apps.common.models import BaseModel
-from django.contrib.auth.models import AbstractUser, UserManager
+from apps.users.managers import CommonUserManager
+from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models.functions import Lower, Trim
 
 
-class DebonairUserManager(UserManager):
-    use_in_migrations = True
-
-    def _create_user(self, email, password, **extra_fields):
-        if not email:
-            raise ValueError("Email is required")
-        email = self.normalize_email(email)
-        extra_fields["username"] = email
-        user = self.model(email=email, **extra_fields)
-        user.set_password(password)
-        user.save(using=self._db)
-        return user
-
-    def create_user(self, email, password=None, **extra_fields):
-        extra_fields.setdefault("is_staff", False)
-        extra_fields.setdefault("is_superuser", False)
-        return self._create_user(email, password, **extra_fields)
-
-    def create_superuser(self, email, password=None, **extra_fields):
-        extra_fields.setdefault("is_staff", True)
-        extra_fields.setdefault("is_superuser", True)
-
-        if extra_fields.get("is_staff") is not True:
-            raise ValueError("Superuser must have is_staff=True.")
-        if extra_fields.get("is_superuser") is not True:
-            raise ValueError("Superuser must have is_superuser=True.")
-
-        return self._create_user(email, password, **extra_fields)
+class DebonairUserManager(CommonUserManager):
+    """Historical migration path retained for compatibility."""
 
 
 class User(AbstractUser, BaseModel):
@@ -38,8 +14,19 @@ class User(AbstractUser, BaseModel):
     username = models.CharField(max_length=254, unique=True)
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
-    objects = DebonairUserManager()
+    objects = CommonUserManager()
+
+    class Meta(AbstractUser.Meta):
+        constraints = [
+            models.UniqueConstraint(
+                Lower(Trim("email")),
+                name="uq_users_normalized_email",
+            )
+        ]
 
     def save(self, *args, **kwargs):
+        self.email = CommonUserManager.normalize_identity_email(self.email)
         self.username = self.email
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {"email", "username"}
         return super().save(*args, **kwargs)

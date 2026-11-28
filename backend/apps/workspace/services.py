@@ -1,0 +1,319 @@
+from uuid import UUID
+
+from apps.audit.services.writer import AuditWriter
+from apps.capabilities.effective import BMS_TELEMETRY, effective_capabilities, feature_allows_device
+from apps.capabilities.registry import CODE
+from apps.devices.models import Device
+from apps.metrics.models import DeviceModelMetric
+from apps.organizations.models import Organization
+from apps.organizations.services.access import PermissionService, ResourceScope
+from apps.telemetry.services.bms_read import read_bms
+from apps.workspace.models import WorkspaceRevision
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.utils import timezone
+
+ROUTES = {
+    "dashboard",
+    "executive_dashboard",
+    "utility_overview",
+    "utility",
+    "utility_system",
+    "industrial_monitoring",
+    "operations",
+    "sustainability",
+    "analytics",
+    "reports",
+    "admin",
+}
+ICONS = {"dashboard", "utility", "equipment", "chart", "alarm", "document", "settings"}
+WIDGETS = {
+    "kpi": "latest",
+    "numeric": "latest",
+    "status": "latest",
+    "gauge": "latest",
+    "line": "history",
+    "bar": "history",
+    "area": "history",
+    "table": "history",
+}
+
+
+def _label(value):
+    return isinstance(value, str) and 1 <= len(value.strip()) <= 120
+
+
+def _code(value):
+    return isinstance(value, str) and len(value) <= 100 and CODE.fullmatch(value)
+
+
+def validate_definition(definition):
+    if not isinstance(definition, dict) or definition.keys() != {"navigation", "dashboards"}:
+        raise ValueError("Expected navigation and dashboards.")
+    node_codes = set()
+
+    def nodes(items, depth):
+        if not isinstance(items, list) or len(items) > 50 or (items and depth > 5):
+            raise ValueError("Navigation exceeds the supported tree size.")
+        for node in items:
+            if not isinstance(node, dict) or node.keys() != {
+                "code",
+                "label",
+                "icon",
+                "route",
+                "feature",
+                "permission",
+                "children",
+                "order",
+            }:
+                raise ValueError("Invalid navigation fields.")
+            code = node["code"]
+            route, icon = node["route"], node["icon"]
+            if (
+                not _code(code)
+                or code in node_codes
+                or len(node_codes) >= 200
+                or not _label(node["label"])
+                or not isinstance(icon, str)
+                or icon not in ICONS
+                or (route is not None and (not isinstance(route, str) or route not in ROUTES))
+                or not _code(node["feature"])
+                or not _code(node["permission"])
+                or node["permission"].count(".") != 1
+                or type(node["order"]) is not int
+            ):
+                raise ValueError("Invalid navigation item.")
+            node_codes.add(code)
+            nodes(node["children"], depth + 1)
+
+    nodes(definition["navigation"], 1)
+    dashboards = definition["dashboards"]
+    if not isinstance(dashboards, list) or len(dashboards) > 25:
+        raise ValueError("Invalid number of dashboards.")
+    dashboard_codes = set()
+    for dashboard in dashboards:
+        if (
+            not isinstance(dashboard, dict)
+            or dashboard.keys() != {"code", "label", "widgets"}
+            or not _code(dashboard["code"])
+            or dashboard["code"] in dashboard_codes
+            or not _label(dashboard["label"])
+            or not isinstance(dashboard["widgets"], list)
+            or len(dashboard["widgets"]) > 30
+        ):
+            raise ValueError("Invalid dashboard definition.")
+        dashboard_codes.add(dashboard["code"])
+        occupied, widget_codes = set(), set()
+        for widget in dashboard["widgets"]:
+            if not isinstance(widget, dict) or widget.keys() != {
+                "code",
+                "label",
+                "kind",
+                "device",
+                "metric",
+                "x",
+                "y",
+                "width",
+                "height",
+            }:
+                raise ValueError("Invalid widget fields.")
+            if (
+                not _code(widget["code"])
+                or widget["code"] in widget_codes
+                or not _label(widget["label"])
+                or not isinstance(widget["kind"], str)
+                or widget["kind"] not in WIDGETS
+            ):
+                raise ValueError("Invalid widget.")
+            widget_codes.add(widget["code"])
+            x, y, w, h = (widget[key] for key in ("x", "y", "width", "height"))
+            if (
+                any(type(value) is not int for value in (x, y, w, h))
+                or min(x, y) < 0
+                or min(w, h) < 1
+                or x + w > 12
+                or y + h > 100
+            ):
+                raise ValueError("Widget is outside the grid.")
+            cells = {(i, j) for i in range(x, x + w) for j in range(y, y + h)}
+            if cells & occupied:
+                raise ValueError("Widgets overlap.")
+            occupied.update(cells)
+            for field in ("device", "metric"):
+                if not isinstance(widget[field], str) or str(UUID(widget[field])) != widget[field]:
+                    raise ValueError("Widget bindings must use canonical UUIDs.")
+
+
+@transaction.atomic
+def save_workspace(organization_id, definition, *, actor, publish=False):
+    if not (actor.is_active and actor.is_superuser):
+        raise PermissionDenied
+    validate_definition(definition)
+    organization = Organization.objects.select_for_update().get(
+        public_id=organization_id, is_active=True, tenant__status="ACTIVE"
+    )
+    for dashboard in definition["dashboards"]:
+        for widget in dashboard["widgets"]:
+            device = Device.objects.filter(
+                organization=organization,
+                public_id=widget["device"],
+                is_active=True,
+            ).first()
+            if (
+                device is None
+                or not DeviceModelMetric.objects.filter(
+                    public_id=widget["metric"],
+                    device_model_id=device.device_model_id,
+                    is_active=True,
+                ).exists()
+            ):
+                raise ValueError("Widget binding is outside the organization or device model.")
+    latest = (
+        WorkspaceRevision.objects.filter(organization=organization).order_by("-version").first()
+    )
+    revision = WorkspaceRevision.objects.create(
+        organization=organization,
+        version=latest.version + 1 if latest else 1,
+        definition=definition,
+        published_at=timezone.now() if publish else None,
+    )
+    AuditWriter.write(
+        category="WORKSPACE",
+        action="PUBLISH" if publish else "DRAFT",
+        actor_user=actor,
+        organization=organization,
+        object_type="WorkspaceRevision",
+        object_id=str(revision.public_id),
+    )
+    return revision
+
+
+def _published(organization):
+    revision = (
+        WorkspaceRevision.objects.filter(
+            organization=organization,
+            published_at__isnull=False,
+        )
+        .order_by("-version")
+        .first()
+    )
+    return revision.definition if revision else {"navigation": [], "dashboards": []}
+
+
+def navigation(request):
+    organization = request.organization
+    features = effective_capabilities(organization.tenant).features
+
+    def allowed(node):
+        feature = node["feature"]
+        if feature not in features:
+            return False
+        for permission in {node["permission"], *features[feature]}:
+            scope = ResourceScope.from_grants(
+                PermissionService.grants(
+                    request.user, organization, permission, site=request.site_context
+                ),
+                organization,
+            )
+            # Organization-wide workspace routes require org-wide grants.
+            if not (request.site_context or request.location_context):
+                if not scope.organization_wide:
+                    return False
+            elif not scope.permits(
+                site=request.site_context.pk if request.site_context else None,
+                location=request.location_context.pk if request.location_context else None,
+            ):
+                return False
+        return True
+
+    def render(nodes):
+        output = []
+        for node in sorted(nodes, key=lambda item: (item["order"], item["code"])):
+            if allowed(node):
+                children = render(node["children"])
+                if node["route"] or children:
+                    output.append(
+                        {key: node[key] for key in ("code", "label", "icon", "route")}
+                        | {"children": children}
+                    )
+        return output
+
+    return render(_published(organization)["navigation"])
+
+
+def visible_dashboards(request):
+    organization = request.organization
+    definition = _published(organization)
+    devices = Device.objects.filter(organization=organization, is_active=True, site__is_active=True)
+    if request.site_context:
+        devices = devices.filter(site=request.site_context)
+    if request.location_context:
+        devices = devices.filter(location=request.location_context)
+    by_id = {
+        str(device.public_id): device
+        for device in devices.filter(
+            public_id__in={
+                widget["device"]
+                for dashboard in definition["dashboards"]
+                for widget in dashboard["widgets"]
+            }
+        ).select_related("site", "location")
+    }
+    result = []
+    for dashboard in definition["dashboards"]:
+        widgets = []
+        for widget in dashboard["widgets"]:
+            device = by_id.get(widget["device"])
+            if device is None:
+                continue
+            metric = (
+                DeviceModelMetric.objects.filter(
+                    public_id=widget["metric"],
+                    device_model_id=device.device_model_id,
+                    is_active=True,
+                    metric__is_active=True,
+                )
+                .select_related("metric")
+                .first()
+            )
+            if metric is None:
+                continue
+            model = (
+                "numerictelemetry" if metric.metric.value_type == "NUMERIC" else "statetelemetry"
+            )
+            if WIDGETS[widget["kind"]] == "latest":
+                model = "latest" + model
+            if feature_allows_device(
+                request.user,
+                organization,
+                device,
+                BMS_TELEMETRY,
+                f"telemetry.view_{model}",
+            ):
+                widgets.append((widget, device))
+        if widgets:
+            result.append((dashboard["code"], dashboard["label"], widgets))
+    return result
+
+
+def widget_data(request, dashboard_code, widget_code):
+    for code, _, widgets in visible_dashboards(request):
+        if code != dashboard_code:
+            continue
+        for widget, device in widgets:
+            if widget["code"] == widget_code:
+                series = WIDGETS[widget["kind"]]
+                now = timezone.now()
+                from datetime import timedelta
+
+                return read_bms(
+                    request.user,
+                    request.organization,
+                    device,
+                    series=series,
+                    metric_id=widget["metric"],
+                    start=now - timedelta(hours=24),
+                    end=now,
+                    limit=200,
+                )
+    raise PermissionDenied

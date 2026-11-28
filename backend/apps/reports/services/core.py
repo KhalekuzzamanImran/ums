@@ -38,13 +38,19 @@ class ReportDataSourceRegistry:
         return handler
 
 
+def spreadsheet_safe(value):
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
 class CsvExporter:
     @staticmethod
     def export(dataset):
         stream = io.StringIO()
         writer = csv.writer(stream)
-        writer.writerow(dataset.columns)
-        writer.writerows(dataset.rows)
+        writer.writerow(map(spreadsheet_safe, dataset.columns))
+        writer.writerows(map(spreadsheet_safe, row) for row in dataset.rows)
         return ExportResult(stream.getvalue().encode("utf-8"), "csv", "text/csv")
 
 
@@ -55,9 +61,9 @@ class XlsxExporter:
 
         workbook = Workbook(write_only=True)
         sheet = workbook.create_sheet("Report")
-        sheet.append(list(dataset.columns))
+        sheet.append(list(map(spreadsheet_safe, dataset.columns)))
         for row in dataset.rows:
-            sheet.append(list(row))
+            sheet.append(list(map(spreadsheet_safe, row)))
         stream = io.BytesIO()
         workbook.save(stream)
         return ExportResult(
@@ -111,11 +117,11 @@ class ArtifactStorage:
                 ContentType=content_type,
             )
             return "S3", settings.OBJECT_STORAGE_BUCKET, key
-        root = Path(settings.MEDIA_ROOT) / "reports"
+        root = Path(settings.REPORT_STORAGE_ROOT) / "reports"
         path = root / key
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
-        return "LOCAL", "", str(path.relative_to(settings.MEDIA_ROOT))
+        return "LOCAL", "", str(path.relative_to(settings.REPORT_STORAGE_ROOT))
 
 
 class ReportGenerationService:
@@ -133,14 +139,21 @@ class ReportGenerationService:
         run.started_at = timezone.now()
         run.save(update_fields=["status", "started_at", "updated_at"])
         try:
-            handler = ReportDataSourceRegistry.get(run.definition.handler_key)
-            dataset = handler(run.organization, run.parameters)
+            from apps.reports.services.bms import HANDLER_KEY, bms_report_dataset
+
+            if run.definition.handler_key == HANDLER_KEY:
+                dataset = bms_report_dataset(run)
+            else:
+                handler = ReportDataSourceRegistry.get(run.definition.handler_key)
+                dataset = handler(run.organization, run.parameters)
             exporter = cls.EXPORTERS[run.output_format]
             exported = exporter.export(dataset)
             checksum = hashlib.sha256(exported.content).hexdigest()
-            file_name = f"{run.definition.code.lower()}-{run.public_id}.{exported.extension}"
+            file_name = f"{run.public_id}.{exported.extension}"
             backend, bucket, storage_key = ArtifactStorage.save(
-                file_name, exported.content, exported.content_type
+                f"{run.organization.tenant.public_id}/{file_name}",
+                exported.content,
+                exported.content_type,
             )
             expires_at = timezone.now() + timedelta(days=run.definition.retention_days)
             ReportArtifact.objects.create(

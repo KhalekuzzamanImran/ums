@@ -9,6 +9,15 @@ from django.utils import timezone
 
 
 class Organization(ActiveModel):
+    # Nullable during staged migration until existing organizations have an
+    # explicit, reviewed tenant mapping. This is not a tenancy boundary by itself.
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="organizations",
+    )
     code = models.CharField(max_length=50, unique=True)
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
@@ -180,11 +189,16 @@ class OrganizationMembership(ActiveModel):
         "users.User", on_delete=models.CASCADE, related_name="organization_memberships"
     )
     organization = models.ForeignKey(
-        Organization, on_delete=models.CASCADE, related_name="memberships"
+        Organization, null=True, blank=True, on_delete=models.CASCADE, related_name="memberships"
     )
     site = models.ForeignKey(
         Site, null=True, blank=True, on_delete=models.CASCADE, related_name="memberships"
     )
+    tenant = models.ForeignKey("tenancy.Tenant", null=True, blank=True, on_delete=models.PROTECT)
+    organization_unit = models.ForeignKey(
+        OrganizationUnit, null=True, blank=True, on_delete=models.PROTECT
+    )
+    location = models.ForeignKey(Location, null=True, blank=True, on_delete=models.PROTECT)
     role = models.ForeignKey(Role, on_delete=models.PROTECT, related_name="memberships")
     valid_from = models.DateTimeField(null=True, blank=True)
     valid_to = models.DateTimeField(null=True, blank=True)
@@ -193,6 +207,49 @@ class OrganizationMembership(ActiveModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["user", "organization", "site", "role"], name="uq_membership_scope_role"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        tenant__isnull=False,
+                        organization__isnull=True,
+                        site__isnull=True,
+                        organization_unit__isnull=True,
+                        location__isnull=True,
+                    )
+                    | (
+                        Q(tenant__isnull=True, organization__isnull=False)
+                        & (
+                            Q(organization_unit__isnull=True, location__isnull=True)
+                            | Q(
+                                site__isnull=True,
+                                organization_unit__isnull=False,
+                                location__isnull=True,
+                            )
+                            | Q(
+                                site__isnull=True,
+                                organization_unit__isnull=True,
+                                location__isnull=False,
+                            )
+                        )
+                    )
+                ),
+                name="ck_membership_scope_shape",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "tenant", "role"],
+                condition=Q(tenant__isnull=False),
+                name="uq_tenant_role_assignment",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "organization_unit", "role"],
+                condition=Q(organization_unit__isnull=False),
+                name="uq_unit_role_assignment",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "location", "role"],
+                condition=Q(location__isnull=False),
+                name="uq_location_role_assignment",
             ),
             models.CheckConstraint(
                 condition=Q(valid_to__isnull=True)
@@ -204,6 +261,15 @@ class OrganizationMembership(ActiveModel):
         indexes = [models.Index(fields=["user", "organization", "site", "is_active"])]
 
     def clean(self):
+        if (
+            self.organization_unit_id
+            and self.organization_unit.organization_id != self.organization_id
+        ):
+            raise ValidationError({"organization_unit": "Unit must belong to the organization."})
+        if self.location_id and self.location.site.organization_id != self.organization_id:
+            raise ValidationError({"location": "Location must belong to the organization."})
+        if self.tenant_id and not (self.role.organization_id is None and self.role.is_system):
+            raise ValidationError({"role": "Tenant grants require a platform role template."})
         if self.site_id and self.site.organization_id != self.organization_id:
             raise ValidationError(
                 {"site": "Membership site must belong to the selected organization."}

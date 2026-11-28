@@ -7,6 +7,7 @@ class ProtocolCode(models.TextChoices):
     SNMP = "SNMP", "SNMP"
     MODBUS_TCP = "MODBUS_TCP", "Modbus TCP"
     MQTT = "MQTT", "MQTT"
+    BACNET_IP = "BACNET_IP", "BACnet/IP"
 
 
 class ProtocolCapability(ActiveModel):

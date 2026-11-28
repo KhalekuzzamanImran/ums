@@ -7,14 +7,18 @@ from celery import shared_task
 def dispatch_due_schedules():
     run_ids = SchedulerService.dispatch_due()
     for run_id in run_ids:
-        run = PollRun.objects.select_related("endpoint").get(id=run_id)
+        run = PollRun.objects.select_related("endpoint", "device__organization__tenant").get(
+            id=run_id
+        )
         if run.endpoint.protocol == "SNMP":
             from collectors.snmp.tasks import execute_poll_run
         elif run.endpoint.protocol == "MODBUS_TCP":
             from collectors.modbus.tasks import execute_poll_run
         else:
             continue
-        execute_poll_run.delay(poll_run_id=run_id)
+        execute_poll_run.delay(
+            poll_run_id=run_id, tenant_id=str(run.device.organization.tenant.public_id)
+        )
     return len(run_ids)
 
 

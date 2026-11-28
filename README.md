@@ -34,7 +34,8 @@ SNMP Trap -> trap receiver -> TrapEvent -> alert lifecycle
 ```bash
 docker compose up -d db redis
 docker compose build
-docker compose run --rm api sh /app/scripts/bootstrap.sh
+docker compose run --rm --workdir /app api python backend/manage.py migrate
+docker compose run --rm api python manage.py configure_timescale
 docker compose up -d
 ```
 
@@ -48,17 +49,24 @@ docker compose exec api python manage.py createsuperuser
 5. Liveness: `http://localhost:8000/health/live/`
 6. Readiness: `http://localhost:8000/health/ready/`
 
-## Important bootstrap note
+## Migration note
 
-This generated distribution intentionally keeps Django migration directories empty and creates the initial migrations during the first bootstrap (`scripts/bootstrap.sh`). In a real Git workflow, run the bootstrap once, review the generated migrations, and commit them before deploying to shared environments. Never generate migrations independently on each production replica.
+Reviewed Django migrations are tracked in this repository. Apply them with
+`manage.py migrate` as a controlled deployment step; do not run
+`makemigrations` independently on production replicas. `scripts/bootstrap.sh`
+currently runs both migration generation and application, so treat it as a
+development helper and do not run it against an operational database.
 
 ## Validation
 
 ```bash
-sh scripts/validate.sh
-python backend/manage.py verify_runtime_dependencies
-python backend/manage.py verify_timescale_policies
-python backend/manage.py validate_collection_runtime
+uv run --locked --extra dev ruff check .
+uv run --locked --extra dev ruff format --check .
+uv run --locked --extra dev pytest
+uv run --locked python backend/manage.py check --settings=config.settings.local
+uv run --locked python backend/manage.py verify_runtime_dependencies --settings=config.settings.local
+uv run --locked python backend/manage.py verify_timescale_policies --settings=config.settings.local
+uv run --locked python backend/manage.py validate_collection_runtime --settings=config.settings.local
 ```
 
 ## Security

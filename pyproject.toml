@@ -48,6 +48,7 @@ include = ["api*", "apps*", "collectors*", "config*", "libs*", "workers*"]
 DJANGO_SETTINGS_MODULE = "config.settings.test"
 python_files = ["test_*.py", "*_tests.py"]
 addopts = "-q --strict-markers --disable-warnings"
+markers = ["postgres: requires an isolated PostgreSQL qualification database"]
 testpaths = ["backend/tests", "backend/apps", "backend/collectors"]
 
 [tool.ruff]

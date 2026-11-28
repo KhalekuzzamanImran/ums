@@ -13,6 +13,7 @@ from api.v1.organizations.views import (
     OrganizationViewSet,
     SiteViewSet,
 )
+from api.v1.platform_configuration import CapabilityConfigurationView
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
@@ -31,4 +32,15 @@ router.register(
     "catalog/protocol-capabilities", ProtocolCapabilityViewSet, basename="protocol-capability"
 )
 
-urlpatterns = [path("auth/", include("api.v1.auth.urls")), path("", include(router.urls))]
+urlpatterns = [
+    path("auth/", include("api.v1.auth.urls")),
+    path(
+        "capabilities/tenants/<uuid:tenant_id>/",
+        CapabilityConfigurationView.as_view(),
+        name="tenant-capabilities",
+    ),
+    path("", include("api.v1.bms")),
+    path("", include("api.v1.workspace")),
+    path("", include("api.v1.reports")),
+    path("", include(router.urls)),
+]

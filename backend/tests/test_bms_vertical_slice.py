@@ -1,0 +1,490 @@
+import base64
+import json
+from datetime import timedelta
+from uuid import uuid4
+
+import pytest
+from apps.capabilities.services import configure_tenant, publish_catalog
+from apps.devices.inventory import import_inventory
+from apps.devices.models import BacnetController
+from apps.edge.services import change_credential, publish_controller, register_collector
+from apps.licensing.models import Installation
+from apps.licensing.services import import_license
+from apps.metrics.models import DeviceModelMetric, Metric
+from apps.organizations.models import Location, OrganizationMembership, Role
+from apps.telemetry.models import NumericTelemetry
+from apps.tenancy.models import MembershipStatus, TenantMembership
+from apps.users.models import User
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from django.contrib.auth.models import Permission
+from django.core.exceptions import PermissionDenied
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from .test_worker_tenant_scope import resources as resources
+
+pytestmark = [pytest.mark.postgres, pytest.mark.django_db]
+
+
+def test_bms_collector_to_scoped_telemetry(resources, settings):
+    settings.EDGE_API_ENABLED = True
+    settings.BMS_TELEMETRY_API_ENABLED = True
+    settings.WORKSPACE_API_ENABLED = True
+    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    (tenant, other), (endpoint, foreign_endpoint) = resources
+    admin = User.objects.create_superuser(email="platform@example.test")
+    reader = User.objects.create_user(email="viewer@example.test")
+    device = endpoint.device
+    site, org = device.site, device.organization
+    building = Location.objects.create(site=site, code="BLD", name="Building")
+    floor = Location.objects.create(site=site, parent_location=building, code="F1", name="Floor")
+    device.location = floor
+    device.save()
+    TenantMembership.objects.create(tenant=tenant, user=reader, status=MembershipStatus.ACTIVE)
+    role = Role.objects.create(organization=org, code="BMS_READ", name="BMS read")
+    role.permissions.set(
+        Permission.objects.filter(
+            content_type__app_label="telemetry",
+            codename__in=("view_latestnumerictelemetry", "view_numerictelemetry"),
+        )
+        | Permission.objects.filter(
+            content_type__app_label="organizations", codename="view_location"
+        )
+    )
+    OrganizationMembership.objects.create(
+        user=reader, organization=org, location=building, role=role
+    )
+    publish_catalog(
+        {
+            "modules": [{"code": "bms", "label": "Monitoring"}],
+            "features": [
+                {"code": "bms.edge", "label": "Collectors", "module": "bms"},
+                {
+                    "code": "bms.telemetry",
+                    "label": "Readings",
+                    "module": "bms",
+                    "dependencies": ["bms.edge"],
+                },
+            ],
+        },
+        actor=admin,
+    )
+    configure_tenant(
+        tenant.public_id, actor=admin, modules=["bms"], features=["bms.edge", "bms.telemetry"]
+    )
+    installation = Installation.objects.create()
+    vendor = Ed25519PrivateKey.generate()
+    settings.LICENSE_VERIFICATION_KEYS = json.dumps(
+        {"test": base64.b64encode(vendor.public_key().public_bytes_raw()).decode()}
+    )
+    now = int(timezone.now().timestamp())
+    payload = json.dumps(
+        {
+            "version": 1,
+            "algorithm": "Ed25519",
+            "key_id": "test",
+            "license_id": str(uuid4()),
+            "installation_id": str(installation.public_id),
+            "tenant_id": str(tenant.public_id),
+            "sequence": 1,
+            "issued_at": now - 60,
+            "not_before": now - 60,
+            "expires_at": now + 3600,
+            "modules": ["bms"],
+            "features": ["bms.edge", "bms.telemetry"],
+            "device_capacity": 1,
+            "collector_capacity": 1,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    import_license(
+        payload,
+        vendor.sign(payload),
+        actor=admin,
+        tenant_id=tenant.public_id,
+        trusted_keys={"test": vendor.public_key()},
+    )
+    endpoint.protocol = "BACNET_IP"
+    endpoint.save(update_fields=["protocol"])
+    controller = BacnetController.objects.create(
+        endpoint=endpoint, host="192.0.2.10", device_instance=50
+    )
+    rows = [
+        {"object_type": 0, "object_instance": i, "property_identifier": 85, "name": name}
+        for i, name in enumerate(("Temperature", "Humidity", "CO2", "Equipment state"))
+    ]
+    assert (
+        import_inventory(
+            actor=admin, tenant_id=tenant.public_id, controller_id=controller.public_id, rows=rows
+        )
+        == 4
+    )
+    for point in controller.points.all():
+        numeric = point.object_instance != 3
+        point.metric = DeviceModelMetric.objects.create(
+            device_model=device.device_model,
+            metric=Metric.objects.create(
+                code=f"bms_{point.object_instance}",
+                name=point.name,
+                semantic="GAUGE" if numeric else "STATE",
+                value_type="NUMERIC" if numeric else "STATE",
+            ),
+        )
+        point.location = floor
+        point.full_clean()
+        point.save()
+    collector, secret = register_collector(
+        actor=admin, tenant_id=tenant.public_id, site_id=site.public_id, name="Floor gateway"
+    )
+    with pytest.raises(PermissionDenied):
+        register_collector(
+            actor=admin, tenant_id=tenant.public_id, site_id=site.public_id, name="Over capacity"
+        )
+    revision = publish_controller(
+        actor=admin,
+        tenant_id=tenant.public_id,
+        collector_id=collector.public_id,
+        controller_id=controller.public_id,
+    )
+
+    client = APIClient()
+    headers = {"HTTP_AUTHORIZATION": f"Edge {secret}", "secure": True}
+    root = f"/api/v1/edge/v1/{collector.public_id}"
+    assert (
+        client.get(f"{root}/configuration/", HTTP_AUTHORIZATION="Bearer user-token").status_code
+        == 403
+    )
+    assert client.post(f"{root}/heartbeat/", **headers).status_code == 204
+    collector.refresh_from_db()
+    assert collector.last_heartbeat_at is not None
+    assert client.get(f"{root}/configuration/", **headers).json()["read_only"] is True
+    point = controller.points.get(object_instance=0)
+    measured = timezone.now()
+    observation = {
+        "point_id": str(point.public_id),
+        "observed_at": measured.isoformat(),
+        "quality": "GOOD",
+        "value": 23.5,
+    }
+    batch = {"batch_id": str(uuid4()), "revision": revision.number, "observations": [observation]}
+
+    def submit(data):
+        return client.post(f"{root}/batches/", data, format="json", **headers)
+
+    assert submit(batch).status_code == 409
+    assert (
+        client.post(
+            f"{root}/acknowledgment/", {"revision": revision.number}, format="json", **headers
+        ).status_code
+        == 204
+    )
+    revision.refresh_from_db()
+    measured = timezone.now()
+    observation["observed_at"] = measured.isoformat()
+    accepted = submit(batch)
+    assert accepted.status_code == 200
+    assert accepted.json()["inserted"] == 1
+    assert submit(batch).json() == accepted.json()
+    assert submit({**batch, "observations": [{**observation, "value": 500}]}).status_code == 409
+    assert (
+        submit(
+            {
+                **batch,
+                "batch_id": str(uuid4()),
+                "observations": [{**observation, "point_id": str(uuid4())}],
+            }
+        ).status_code
+        == 409
+    )
+    predates_configuration = (revision.created_at - timedelta(seconds=1)).isoformat()
+    assert (
+        submit(
+            {
+                **batch,
+                "batch_id": str(uuid4()),
+                "observations": [{**observation, "observed_at": predates_configuration}],
+            }
+        ).status_code
+        == 409
+    )
+    older = revision.acknowledged_at + (measured - revision.acknowledged_at) / 2
+    assert (
+        submit(
+            {
+                **batch,
+                "batch_id": str(uuid4()),
+                "observations": [{**observation, "observed_at": older.isoformat(), "value": 20}],
+            }
+        ).json()["inserted"]
+        == 1
+    )
+
+    user_headers = {
+        "HTTP_X_TENANT_ID": str(tenant.public_id),
+        "HTTP_X_ORGANIZATION_ID": str(org.public_id),
+    }
+    latest = f"/api/v1/bms/devices/{device.public_id}/latest/"
+    assert client.get(latest, **headers, **user_headers).status_code == 401
+    client.force_authenticate(reader)
+    assert client.get(latest, **user_headers).json()["results"][0]["value"] == 23.5
+    persisted = NumericTelemetry.objects.get(device=device, observed_at=measured)
+    assert persisted.observed_tenant_id == tenant.public_id
+    assert persisted.observed_location_id == floor.public_id
+    NumericTelemetry.objects.create(
+        device=device,
+        device_model_metric=point.metric,
+        observed_at=measured + timedelta(seconds=1),
+        value=99,
+        source_protocol="BACNET_IP",
+        event_key="prior-unverified-observation",
+        ingestion_batch_id=persisted.ingestion_batch_id,
+    )
+    historical = client.get(
+        f"/api/v1/bms/devices/{device.public_id}/history/",
+        {
+            "metric": str(point.metric.public_id),
+            "start": older.isoformat(),
+            "end": (measured + timedelta(minutes=1)).isoformat(),
+        },
+        **user_headers,
+    )
+    assert [row["value"] for row in historical.json()["results"]] == [23.5, 20]
+    assert (
+        client.get(
+            f"/api/v1/bms/devices/{foreign_endpoint.device.public_id}/latest/", **user_headers
+        ).status_code
+        == 404
+    )
+    assert (
+        client.get(latest, **{**user_headers, "HTTP_X_TENANT_ID": str(other.public_id)}).status_code
+        == 403
+    )
+    _check_workspace_and_report(
+        client, settings, admin, reader, org, site, floor, device, point, user_headers, older
+    )
+    client.force_authenticate(None)
+    buffered_at = timezone.now()
+    new_revision = publish_controller(
+        actor=admin,
+        tenant_id=tenant.public_id,
+        collector_id=collector.public_id,
+        controller_id=controller.public_id,
+    )
+    assert (
+        client.post(
+            f"{root}/acknowledgment/", {"revision": new_revision.number}, format="json", **headers
+        ).status_code
+        == 204
+    )
+    delayed = {
+        **batch,
+        "batch_id": str(uuid4()),
+        "observations": [{**observation, "observed_at": buffered_at.isoformat(), "value": 22}],
+    }
+    delayed_result = submit(delayed)
+    assert delayed_result.status_code == 200
+    assert delayed_result.json()["inserted"] == 1
+    assert submit(delayed).json() == delayed_result.json()
+    assert (
+        submit(
+            {
+                **delayed,
+                "batch_id": str(uuid4()),
+                "observations": [{**observation, "observed_at": timezone.now().isoformat()}],
+            }
+        ).status_code
+        == 409
+    )
+    unentitled = json.loads(payload)
+    unentitled.update(sequence=2, features=[])
+    denied_payload = json.dumps(unentitled, sort_keys=True, separators=(",", ":")).encode()
+    import_license(
+        denied_payload,
+        vendor.sign(denied_payload),
+        actor=admin,
+        tenant_id=tenant.public_id,
+        trusted_keys={"test": vendor.public_key()},
+    )
+    assert client.get(f"{root}/configuration/", **headers).status_code == 403
+    restored = json.loads(payload)
+    restored["sequence"] = 3
+    restored_payload = json.dumps(restored, sort_keys=True, separators=(",", ":")).encode()
+    import_license(
+        restored_payload,
+        vendor.sign(restored_payload),
+        actor=admin,
+        tenant_id=tenant.public_id,
+        trusted_keys={"test": vendor.public_key()},
+    )
+
+    client.force_authenticate(reader)
+    relocated = Location.objects.create(site=site, code="NEW", name="New floor")
+    OrganizationMembership.objects.create(
+        user=reader, organization=org, role=role, location=relocated
+    )
+    device.location = relocated
+    device.save()
+    assert client.get(latest, **user_headers).json()["results"] == []
+    client.force_authenticate(None)
+    assert submit({**delayed, "batch_id": str(uuid4())}).status_code == 403
+    client.force_authenticate(reader)
+    with pytest.raises(ValueError, match="reviewed location transfer"):
+        publish_controller(
+            actor=admin,
+            tenant_id=tenant.public_id,
+            collector_id=collector.public_id,
+            controller_id=controller.public_id,
+        )
+    configure_tenant(tenant.public_id, actor=admin, modules=["bms"], features=["bms.edge"])
+    assert client.get(latest, **user_headers).status_code == 404
+    client.force_authenticate(None)
+    new_secret = change_credential(
+        actor=admin, tenant_id=tenant.public_id, collector_id=collector.public_id
+    )
+    assert client.post(f"{root}/heartbeat/", **headers).status_code == 403
+    headers["HTTP_AUTHORIZATION"] = f"Edge {new_secret}"
+    assert client.post(f"{root}/heartbeat/", **headers).status_code == 204
+    change_credential(
+        actor=admin, tenant_id=tenant.public_id, collector_id=collector.public_id, revoke=True
+    )
+    assert client.get(f"{root}/configuration/", **headers).status_code == 403
+    assert submit(delayed).status_code == 403
+
+
+def _check_workspace_and_report(
+    client, settings, admin, reader, org, site, floor, device, point, user_headers, older
+):
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+
+    from apps.reports.models import ReportDefinition, ReportParameter, ReportRun
+    from apps.reports.tasks import generate_report
+    from apps.workspace.services import save_workspace
+
+    nav = {
+        "code": "monitoring",
+        "label": "Monitoring",
+        "icon": "chart",
+        "route": "dashboard",
+        "feature": "bms.telemetry",
+        "permission": "telemetry.view_latestnumerictelemetry",
+        "children": [],
+        "order": 10,
+    }
+    widget = {
+        "code": "temperature",
+        "label": "Temperature",
+        "kind": "numeric",
+        "device": str(device.public_id),
+        "metric": str(point.metric.public_id),
+        "x": 0,
+        "y": 0,
+        "width": 3,
+        "height": 2,
+    }
+    save_workspace(
+        org.public_id,
+        {
+            "navigation": [nav],
+            "dashboards": [{"code": "monitoring", "label": "Monitoring", "widgets": [widget]}],
+        },
+        actor=admin,
+        publish=True,
+    )
+    scoped_headers = {
+        **user_headers,
+        "HTTP_X_SITE_ID": str(site.public_id),
+        "HTTP_X_LOCATION_ID": str(floor.public_id),
+    }
+    hidden_location = Location.objects.create(site=site, code="PRIVATE", name="Private floor")
+    options = client.get("/api/v1/workspace/options/", **user_headers).json()
+    choices = {item["public_id"] for item in options["locations"]["results"]}
+    assert str(floor.public_id) in choices
+    assert str(hidden_location.public_id) not in choices
+    assert options["sites"]["results"] == []
+    assert client.get("/api/v1/workspace/navigation/", **user_headers).json() == {"items": []}
+    assert (
+        client.get("/api/v1/workspace/navigation/", **scoped_headers).json()["items"][0]["code"]
+        == "monitoring"
+    )
+    dashboards = client.get("/api/v1/workspace/dashboards/", **scoped_headers).json()["dashboards"]
+    assert dashboards[0]["widgets"][0]["code"] == "temperature"
+    response = client.get(
+        "/api/v1/workspace/dashboards/monitoring/widgets/temperature/", **scoped_headers
+    )
+    assert response.json()["results"][0]["value"] == 23.5
+    assert (
+        client.get(
+            "/api/v1/workspace/dashboards/monitoring/widgets/unknown/", **scoped_headers
+        ).status_code
+        == 404
+    )
+
+    definition = ReportDefinition.objects.create(
+        organization=org,
+        code="HISTORY",
+        name="Controller history",
+        handler_key="bms.device_history.v1",
+        allowed_formats=["CSV"],
+    )
+    for field, kind in (
+        ("device", "STRING"),
+        ("metric", "STRING"),
+        ("start", "DATETIME"),
+        ("end", "DATETIME"),
+    ):
+        ReportParameter.objects.create(
+            definition=definition,
+            key=field,
+            label=field,
+            data_type=kind,
+            is_required=True,
+        )
+    request = {
+        "definition_id": str(definition.public_id),
+        "output_format": "CSV",
+        "parameters": {
+            "device": str(device.public_id),
+            "metric": str(point.metric.public_id),
+            "start": older.isoformat(),
+            "end": (timezone.now() + timedelta(minutes=1)).isoformat(),
+        },
+    }
+    settings.REPORT_API_ENABLED = True
+    assert (
+        client.post("/api/v1/reports/runs/", request, format="json", **user_headers).status_code
+        == 403
+    )
+    reporter = User.objects.create_user(email="history-reporter@example.test")
+    TenantMembership.objects.create(
+        tenant=org.tenant, user=reporter, status=MembershipStatus.ACTIVE
+    )
+    report_role = Role.objects.create(organization=org, code="HISTORY", name="Report operator")
+    report_role.permissions.set(
+        Permission.objects.filter(
+            codename__in=("add_reportrun", "view_reportartifact", "view_numerictelemetry")
+        )
+    )
+    OrganizationMembership.objects.create(user=reporter, organization=org, role=report_role)
+    client.force_authenticate(reporter)
+    with TemporaryDirectory() as directory:
+        settings.REPORT_STORAGE_ROOT = directory
+        settings.OBJECT_STORAGE_BACKEND = "local"
+        with patch("api.v1.reports.transaction.on_commit"):
+            response = client.post("/api/v1/reports/runs/", request, format="json", **user_headers)
+        assert response.status_code == 202
+        run = ReportRun.objects.get(public_id=response.json()["id"])
+        assert generate_report(run.pk, str(org.tenant.public_id)) == str(run.public_id)
+        run.refresh_from_db()
+        assert run.status == "SUCCEEDED", run.error_message
+        path = f"/api/v1/reports/artifacts/{run.artifacts.get().public_id}/"
+        response = client.get(path, **user_headers)
+        assert response.status_code == 200
+        content = b"".join(response.streaming_content)
+        # Django's test client closes an exhausted stream with request-finished
+        # database cleanup disconnected. Closing it again breaks the test transaction.
+        assert response.closed
+        assert b"23.5" in content
+        client.force_authenticate(reader)
+        assert client.get(path, **user_headers).status_code == 403

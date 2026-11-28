@@ -1,10 +1,14 @@
+from decimal import Decimal
+
 from apps.catalog.models import DeviceModel
-from apps.common.models import ActiveModel
+from apps.common.models import ActiveModel, BaseModel
 from apps.credentials.models import CredentialProfile
 from apps.organizations.models import Location, Organization, Site
 from apps.protocols.models import ProtocolCode
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models import Q
 
 
 class DeviceStatus(models.TextChoices):
@@ -127,3 +131,92 @@ class MqttEndpointConfig(models.Model):
     tls_enabled = models.BooleanField(default=False)
     keepalive_seconds = models.PositiveIntegerField(default=60)
     clean_session = models.BooleanField(default=False)
+
+
+MAX_INSTANCE = 4194302
+
+
+class BacnetController(BaseModel):
+    endpoint = models.OneToOneField("devices.DeviceEndpoint", on_delete=models.CASCADE)
+    host = models.GenericIPAddressField(protocol="IPv4")
+    port = models.PositiveIntegerField(
+        default=47808, validators=[MinValueValidator(1), MaxValueValidator(65535)]
+    )
+    device_instance = models.PositiveIntegerField(validators=[MaxValueValidator(MAX_INSTANCE)])
+    network_number = models.PositiveSmallIntegerField(
+        default=0, validators=[MaxValueValidator(65534)]
+    )
+    timeout_ms = models.PositiveIntegerField(default=3000, validators=[MinValueValidator(1)])
+    interval_seconds = models.PositiveIntegerField(default=60, validators=[MinValueValidator(1)])
+    retries = models.PositiveSmallIntegerField(default=1)
+    bulk_read = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    port__range=(1, 65535),
+                    device_instance__lte=MAX_INSTANCE,
+                    network_number__lte=65534,
+                    timeout_ms__gt=0,
+                    interval_seconds__gt=0,
+                ),
+                name="ck_bacnet_controller_ranges",
+            )
+        ]
+
+    def clean(self):
+        if self.endpoint_id and (
+            self.endpoint.protocol != "BACNET_IP"
+            or not self.endpoint.device.organization.tenant_id
+            or self.endpoint.device.site.organization_id != self.endpoint.device.organization_id
+        ):
+            raise ValidationError({"endpoint": "A tenant-owned BACnet/IP endpoint is required."})
+
+
+class BacnetPoint(ActiveModel):
+    controller = models.ForeignKey(
+        BacnetController, on_delete=models.CASCADE, related_name="points"
+    )
+    object_type = models.PositiveSmallIntegerField(validators=[MaxValueValidator(1023)])
+    object_instance = models.PositiveIntegerField(validators=[MaxValueValidator(MAX_INSTANCE)])
+    property_identifier = models.PositiveIntegerField(validators=[MaxValueValidator(4194303)])
+    name = models.CharField(max_length=200)
+    unit = models.ForeignKey("catalog.Unit", null=True, blank=True, on_delete=models.PROTECT)
+    metric = models.ForeignKey(
+        "metrics.DeviceModelMetric", null=True, blank=True, on_delete=models.PROTECT
+    )
+    location = models.ForeignKey(
+        "organizations.Location", null=True, blank=True, on_delete=models.PROTECT
+    )
+    scale = models.DecimalField(max_digits=16, decimal_places=8, default=Decimal("1"))
+    offset = models.DecimalField(max_digits=16, decimal_places=8, default=Decimal("0"))
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["controller", "object_type", "object_instance", "property_identifier"],
+                name="uq_bacnet_point_identifier",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    object_type__lte=1023,
+                    object_instance__lte=MAX_INSTANCE,
+                    property_identifier__lte=4194303,
+                ),
+                name="ck_bacnet_point_ranges",
+            ),
+        ]
+
+    def clean(self):
+        if not self.controller_id:
+            return
+        device = self.controller.endpoint.device
+        if self.metric_id and self.metric.device_model_id != device.device_model_id:
+            raise ValidationError(
+                {"metric": "Metric must be defined for the controller's device model."}
+            )
+        if self.location_id and self.location.site_id != device.site_id:
+            raise ValidationError(
+                {"location": "Point location must belong to the controller's site."}
+            )

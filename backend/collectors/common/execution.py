@@ -2,6 +2,7 @@ from time import monotonic
 
 from apps.scheduler.services.runtime import PollRunService
 from apps.telemetry.services.ingestion import TelemetryIngestionService
+from apps.tenancy.worker_scope import WorkerScopeError
 from collectors.common.base import CollectorError, CollectorRuntimeContext, ProtocolAdapterRegistry
 from collectors.common.security import sanitize_error_message
 from libs.metrics import COLLECTOR_DURATION, COLLECTOR_ERRORS, COLLECTOR_POINTS, COLLECTOR_RUNS
@@ -9,8 +10,10 @@ from libs.metrics import COLLECTOR_DURATION, COLLECTOR_ERRORS, COLLECTOR_POINTS,
 
 class CollectorExecutionService:
     @classmethod
-    def execute(cls, poll_run_id, worker_id=""):
-        claimed = PollRunService.claim(poll_run_id, worker_id=worker_id)
+    def execute(cls, poll_run_id, *, tenant_id, protocol, worker_id=""):
+        claimed = PollRunService.claim(
+            poll_run_id, tenant_id=tenant_id, protocol=protocol, worker_id=worker_id
+        )
         if claimed is None:
             return None
         run, attempt = claimed
@@ -23,7 +26,11 @@ class CollectorExecutionService:
                 CollectorRuntimeContext(run, run.device, run.endpoint, timeout)
             )
             ingestion = TelemetryIngestionService.ingest(
-                result.envelopes, source_protocol=run.endpoint.protocol, poll_run=run
+                result.envelopes,
+                source_protocol=protocol,
+                tenant_id=tenant_id,
+                endpoint_id=run.endpoint_id,
+                poll_run=run,
             )
             status = "success" if not result.errors else "partial" if result.envelopes else "failed"
             COLLECTOR_RUNS.labels(protocol=protocol, status=status).inc()
@@ -36,6 +43,11 @@ class CollectorExecutionService:
                 failed=len(result.errors),
                 metadata={"ingestion_batch_id": ingestion.batch_id, **result.metadata},
             )
+        except WorkerScopeError:
+            PollRunService.fail(
+                run, attempt, "INGESTION_SCOPE_REJECTED", "Ingestion ownership check rejected."
+            )
+            return run
         except CollectorError as exc:
             COLLECTOR_RUNS.labels(protocol=protocol, status="failed").inc()
             COLLECTOR_ERRORS.labels(protocol=protocol, error_code=exc.code).inc()

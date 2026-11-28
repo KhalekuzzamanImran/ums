@@ -30,7 +30,17 @@ class IngestionBatch(BaseModel):
     completed_at = models.DateTimeField(null=True, blank=True)
 
 
-class NumericTelemetry(models.Model):
+class ObservationOwnership(models.Model):
+    observed_tenant_id = models.UUIDField(null=True, editable=False)
+    observed_organization_id = models.UUIDField(null=True, editable=False)
+    observed_site_id = models.UUIDField(null=True, editable=False)
+    observed_location_id = models.UUIDField(null=True, editable=False)
+
+    class Meta:
+        abstract = True
+
+
+class NumericTelemetry(ObservationOwnership):
     observed_at = models.DateTimeField()
     device = models.ForeignKey(Device, on_delete=models.DO_NOTHING, db_constraint=False)
     device_model_metric = models.ForeignKey(
@@ -50,7 +60,7 @@ class NumericTelemetry(models.Model):
         indexes = [models.Index(fields=["device", "device_model_metric", "-observed_at"])]
 
 
-class StateTelemetry(models.Model):
+class StateTelemetry(ObservationOwnership):
     observed_at = models.DateTimeField()
     device = models.ForeignKey(Device, on_delete=models.DO_NOTHING, db_constraint=False)
     device_model_metric = models.ForeignKey(
@@ -70,7 +80,7 @@ class StateTelemetry(models.Model):
         indexes = [models.Index(fields=["device", "device_model_metric", "-observed_at"])]
 
 
-class LatestNumericTelemetry(models.Model):
+class LatestNumericTelemetry(ObservationOwnership):
     device = models.ForeignKey(Device, on_delete=models.CASCADE, related_name="latest_numeric")
     device_model_metric = models.ForeignKey(
         DeviceModelMetric, on_delete=models.CASCADE, related_name="latest_numeric"
@@ -88,7 +98,7 @@ class LatestNumericTelemetry(models.Model):
         ]
 
 
-class LatestStateTelemetry(models.Model):
+class LatestStateTelemetry(ObservationOwnership):
     device = models.ForeignKey(Device, on_delete=models.CASCADE, related_name="latest_state")
     device_model_metric = models.ForeignKey(
         DeviceModelMetric, on_delete=models.CASCADE, related_name="latest_state"

@@ -43,7 +43,7 @@ DEBUG = env_bool("DJANGO_DEBUG", False)
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 DJANGO_APPS = [
-    "django.contrib.admin",
+    "config.admin.PlatformAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -61,6 +61,11 @@ LOCAL_APPS = [
     "apps.core",
     "apps.common",
     "apps.users",
+    "apps.tenancy",
+    "apps.capabilities",
+    "apps.licensing",
+    "apps.edge",
+    "apps.workspace",
     "apps.organizations",
     "apps.catalog",
     "apps.credentials",
@@ -125,8 +130,14 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+REPORT_STORAGE_ROOT = Path(env("REPORT_STORAGE_ROOT", str(BASE_DIR / "report-artifacts")))
 
 CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS")
+
+EDGE_API_ENABLED = env_bool("EDGE_API_ENABLED", False)
+BMS_TELEMETRY_API_ENABLED = env_bool("BMS_TELEMETRY_API_ENABLED", False)
+WORKSPACE_API_ENABLED = env_bool("WORKSPACE_API_ENABLED", False)
+REPORT_API_ENABLED = env_bool("REPORT_API_ENABLED", False)
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
@@ -134,7 +145,7 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
         "rest_framework.filters.SearchFilter",
-        "rest_framework.filters.OrderingFilter",
+        "api.ordering.StableOrderingFilter",
     ],
     "DEFAULT_PAGINATION_CLASS": "api.pagination.StandardPagination",
     "PAGE_SIZE": 50,
@@ -198,6 +209,8 @@ CACHES = {
     }
 }
 
+LICENSE_VERIFICATION_KEYS = env("LICENSE_VERIFICATION_KEYS", "{}")
+LICENSE_VENDOR_ENDPOINT = env("LICENSE_VENDOR_ENDPOINT", "")
 OBJECT_STORAGE_BACKEND = os.getenv("OBJECT_STORAGE_BACKEND", "local")
 OBJECT_STORAGE_BUCKET = os.getenv("OBJECT_STORAGE_BUCKET", "debonair-reports")
 OBJECT_STORAGE_ENDPOINT = os.getenv("OBJECT_STORAGE_ENDPOINT", "")

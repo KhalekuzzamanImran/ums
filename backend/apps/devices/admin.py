@@ -1,6 +1,8 @@
 from django.contrib import admin
 
 from .models import (
+    BacnetController,
+    BacnetPoint,
     Device,
     DeviceEndpoint,
     Gateway,
@@ -10,6 +12,8 @@ from .models import (
 )
 
 for model in (
+    BacnetController,
+    BacnetPoint,
     Device,
     DeviceEndpoint,
     Gateway,

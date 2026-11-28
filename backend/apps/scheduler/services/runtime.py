@@ -8,15 +8,32 @@ from apps.scheduler.models import (
     PollRunMetric,
     PollRunStatus,
 )
+from apps.tenancy.worker_scope import endpoint_relationships, scoped_organizations
 from django.db import transaction
+from django.db.models import F, Q
 from django.utils import timezone
 
 
 class PollRunService:
     @staticmethod
     @transaction.atomic
-    def claim(run_id, worker_id=""):
-        run = PollRun.objects.select_for_update().filter(id=run_id).first()
+    def claim(run_id, *, tenant_id, protocol, worker_id=""):
+        run = (
+            PollRun.objects.select_for_update(of=("self",))
+            .filter(
+                scoped_organizations("device__organization"),
+                endpoint_relationships("endpoint"),
+                Q(schedule__isnull=True)
+                | Q(schedule__device_id=F("device_id"), schedule__endpoint_id=F("endpoint_id")),
+                id=run_id,
+                device__organization__tenant__public_id=tenant_id,
+                endpoint__protocol=protocol,
+                endpoint__device_id=F("device_id"),
+                configuration_revision__device_id=F("device_id"),
+                status=PollRunStatus.QUEUED,
+            )
+            .first()
+        )
         if run is None or run.status != PollRunStatus.QUEUED:
             return None
         run.status = PollRunStatus.RUNNING
@@ -92,8 +109,16 @@ class SchedulerService:
         created = []
         with transaction.atomic():
             schedules = list(
-                CollectionSchedule.objects.select_for_update(skip_locked=True)
-                .filter(is_active=True, next_run_at__lte=now)
+                CollectionSchedule.objects.select_for_update(skip_locked=True, of=("self",))
+                .filter(
+                    scoped_organizations("device__organization"),
+                    endpoint_relationships("endpoint"),
+                    endpoint__device_id=F("device_id"),
+                    configuration_revision__device_id=F("device_id"),
+                    endpoint__protocol__in=["SNMP", "MODBUS_TCP"],
+                    is_active=True,
+                    next_run_at__lte=now,
+                )
                 .select_related("device", "endpoint", "configuration_revision")
                 .order_by("next_run_at")[:batch_size]
             )

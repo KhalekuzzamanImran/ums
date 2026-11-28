@@ -26,7 +26,11 @@ class ModbusTcpAdapter(ProtocolAdapter):
             "device_model_metric__metric"
         ).order_by("sort_order"):
             mapping = ModbusMetricMapping.objects.filter(
-                public_id=rm.mapping_public_id, is_active=True
+                public_id=rm.mapping_public_id,
+                device_model_metric_id=rm.device_model_metric_id,
+                device_model_metric__device_model_id=context.device.device_model_id,
+                device_model_metric__is_active=True,
+                is_active=True,
             ).first()
             if mapping is None:
                 raise CollectorConfigurationError(
