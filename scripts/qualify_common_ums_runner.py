@@ -39,6 +39,11 @@ STAGES = {
         "timescale",
         "backend/tests/test_bms_vertical_slice.py::test_bms_collector_to_scoped_telemetry[timescale]",
     ],
+    "indicator-alert": [
+        "-m",
+        "not timescale",
+        "backend/tests/test_indicators.py::test_indicator_publication_execution_history_and_worker_scope",
+    ],
 }
 
 

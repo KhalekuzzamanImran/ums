@@ -75,6 +75,16 @@ class AlertRule(ActiveModel):
     )
     duration_seconds = models.PositiveIntegerField(default=0)
     clear_duration_seconds = models.PositiveIntegerField(default=0)
+    max_age_seconds = models.PositiveIntegerField(null=True, blank=True)
+    evaluation_actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="derived_alert_rules",
+    )
+    evaluation_interval_seconds = models.PositiveSmallIntegerField(default=30)
+    next_evaluation_at = models.DateTimeField(null=True, blank=True, db_index=True)
     repeat_notification_seconds = models.PositiveIntegerField(null=True, blank=True)
     trap_oid = models.CharField(max_length=255, blank=True)
     trap_clear_oid = models.CharField(max_length=255, blank=True)

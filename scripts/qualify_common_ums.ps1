@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('all', 'postgres', 'timescale', 'bms-timescale')]
+    [ValidateSet('all', 'postgres', 'timescale', 'bms-timescale', 'indicator-alert')]
     [string]$Stage = 'all'
 )
 

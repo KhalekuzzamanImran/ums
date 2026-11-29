@@ -225,6 +225,10 @@ CELERY_BEAT_SCHEDULE = {
     "scheduler-dispatch": {"task": "apps.scheduler.tasks.dispatch_due_schedules", "schedule": 1.0},
     "stale-poll-runs": {"task": "apps.scheduler.tasks.recover_stale_runs", "schedule": 60.0},
     "alert-monitors": {"task": "apps.alerts.tasks.dispatch_measurement_monitors", "schedule": 15.0},
+    "derived-alerts": {
+        "task": "apps.alerts.tasks.dispatch_derived_indicator_alerts",
+        "schedule": 15.0,
+    },
     "notification-routing": {
         "task": "apps.notifications.tasks.route_recent_occurrences",
         "schedule": 5.0,

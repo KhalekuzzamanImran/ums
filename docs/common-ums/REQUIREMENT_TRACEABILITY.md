@@ -15,7 +15,7 @@ qualification.
 | Edge contract | Collection profiles/revisions and poll runtime | Partial; BACnet edge identity, configuration, heartbeat and batch candidate APIs implemented. Prior candidate flow PostgreSQL-qualified. Mounted replay passed. Actual hypertable flow qualified at `57803cf`. Operator commands passed the BMS hypertable scenario. Operational controls remain |
 | Telemetry | Numeric/state tables, latest tables, ingestion/query services | Partial; persisted counts and serialized latest updates implemented. Candidate edge ingestion and bounded read APIs implemented. Owner qualified tenant/site/location provenance. Assignment-pinned offline replay implemented. Mounted PostgreSQL passed. Composite keys, historical preservation and ingestion qualified on actual hypertables |
 | Analytics/ESG | Tariffs, formulas, factors and calculations | Partial; bounded cumulative counter service uses authorized provenance. Gated cumulative, incremental, production, observed peak and interval-demand handlers require configured units and quality. Consumption and production trend handlers added. Broader analytics and ESG remain |
-| Alerts/notifications | Rule lifecycle and confirmed provider acceptance | Partial. Measurement conditions, notification routing, retries and claim recovery passed candidate PostgreSQL qualification. Derived and protocol-event rules and final external receipts remain |
+| Alerts/notifications | Rule lifecycle and confirmed provider acceptance | Partial. Measurement conditions, versioned derived-indicator rules, scoped evaluation identity, source-grant revalidation, cooldown, routing, retries and claim recovery passed PostgreSQL qualification. Broader protocol-event rules, escalation completeness and final provider receipts remain |
 | Maintenance | Maintenance windows and scoped work orders | Partial. Time-based plans, work orders, history and suppression windows passed candidate PostgreSQL qualification. Runtime triggers and document workflows remain |
 | Reporting | Exporters, report models, storage, tasks | Partial; no built-in data handlers verified; scheduled ownership checks and tenant-prefixed storage implemented. Interactive jobs and local downloads implemented for qualification. Device history source and local scoped downloads implemented. BMS candidate flow owner-qualified. Primary local-report workflow passed PostgreSQL. Requester status and artifact discovery qualified in the mounted BMS scenario. S3 and broader report sources remain |
 | Audit/admin | Audit middleware/writer and app admins | Partial; tenant scope and onboarding workflow need review |
@@ -52,5 +52,35 @@ focused TimescaleDB BMS workflow passed. Live integration remains open.
 | Customer onboarding | Existing domain commands plus candidate publishers and admin | Partial. Unified import, readiness checks and two complete synthetic customer scenarios remain |
 | Operations qualification | Established workload and recovery objectives | Windows Docker qualification is available. Distributed workers, performance and recovery evidence remain pending |
 | Legacy poll recovery | Poll run and attempt watchdog, current-attempt check before ingestion, synthetic scheduler tests | Implemented. Distributed worker restart qualification remains |
+
+## Derived-indicator alert checkpoint
+
+`alerts.0006` adds bounded maximum result age and `alerts.0007` adds the
+persisted scoped evaluation identity and scheduling cursor. The audited
+`configure_derived_alert` command validates the evaluation identity against
+the active formula's source grants. Beat claims due rules with row locks and
+enqueues after commit. Each evaluation rechecks every recorded indicator
+source grant, formula version and provenance, including when a result is stale
+or incomplete. Results must be recent, complete, good-quality and within the
+active formula version. Duration requires contiguous periods; invalid or
+historical results cannot open real-time alerts. Thresholds, complementary
+equality, hysteresis, cooldown, deduplication, acknowledgement, resolution,
+maintenance suppression and automatic recovery reuse the existing lifecycle.
+
+The ordinary PostgreSQL qualification at the current worktree passed 129 tests
+and three subtests, with two TimescaleDB cases deselected, on PostgreSQL
+17.12; TimescaleDB 2.32.1 was available. Coverage was 85.77% (9,593 measured
+statements, 1,365 missed); execution was 319.25 seconds and exit code 0.
+The focused `indicator-alert` stage passed its end-to-end publication,
+dispatch, trigger, duplicate-evaluation and source-revocation test. The focused
+BMS TimescaleDB stage was not rerun because this change does not modify its
+hypertable ingestion or BMS read paths. This does not qualify distributed
+Celery/Redis execution; Beat dispatch behavior was tested under PostgreSQL,
+while production-like workers remain open.
+
+No public alert-rule API was added. Configuration uses the audited platform
+management command; the evaluator is an internal Celery task. A versioned
+external contract is required if a tenant-facing alert administration route is
+approved later.
 
 [Candidate implementation and API details](ESG_AND_OPERATIONS_CANDIDATE.md)

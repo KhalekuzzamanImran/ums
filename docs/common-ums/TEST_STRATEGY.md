@@ -325,3 +325,20 @@ three subtests with two TimescaleDB cases deselected in 252.28 seconds.
 It covered 8,050 of 9,380 statements, or 85.82%. Both stages exited zero
 and reported no targeted warning or teardown failures. The ordinary and
 focused coverage data were recorded separately.
+
+## Derived-indicator alert qualification
+
+The focused PowerShell stage `indicator-alert` runs the PostgreSQL integration
+case for audited alert-rule preview/publication, due-rule claim and enqueue,
+derived-result evaluation, duplicate suppression, and immediate denial after
+an underlying telemetry grant is revoked. The standard `postgres` stage
+remains the release regression and does not change meaning.
+
+On the current derived-alert worktree, PostgreSQL 17.12 passed 129 tests and
+three subtests; two TimescaleDB cases were deselected. Ordinary statement
+coverage was 85.77% (9,593 statements, 1,365 missed), runtime 319.25 seconds,
+exit 0. No targeted warning or test-database teardown failures were reported.
+The focused `indicator-alert` stage passed one test in 118.38 seconds. Its
+51% focused coverage is diagnostic and separate from the ordinary result.
+The additive schema changes are `alerts.0006` and `alerts.0007`. No public API
+contract changed. Actual Celery worker/Redis execution remains unqualified.

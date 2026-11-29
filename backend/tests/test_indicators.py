@@ -1,8 +1,19 @@
+import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from io import StringIO
+from types import SimpleNamespace
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
+from apps.alerts.models import AlertInstance, AlertRule
+from apps.alerts.services.derived_evaluation import (
+    _continuous,
+    _validate_rule,
+    evaluate_derived_alert,
+)
+from apps.alerts.tasks import dispatch_derived_indicator_alerts
 from apps.business.models import CalculationRun, DerivedMetricFormula, DerivedMetricValue
 from apps.business.services.formula_units import validate_formula_units
 from apps.business.services.formulas import FormulaEvaluationError
@@ -24,6 +35,7 @@ from apps.users.models import User
 from apps.workspace.services import save_workspace
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
+from django.core.management import call_command
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -56,6 +68,7 @@ def test_indicator_publication_execution_history_and_worker_scope(
     resources, settings, monkeypatch, tmp_path
 ):
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    settings.ALERT_MONITORING_ENABLED = True
     settings.UTILITY_ANALYTICS_API_ENABLED = True
     settings.WORKSPACE_API_ENABLED = True
     settings.OBJECT_STORAGE_BACKEND = "local"
@@ -75,12 +88,13 @@ def test_indicator_publication_execution_history_and_worker_scope(
     OrganizationMembership.objects.create(
         user=reader, organization=org, role=role, site=device.site
     )
-    features = [FEATURE, "utility.consumption", "utility.production"]
+    features = [FEATURE, "utility.consumption", "utility.production", "alerts.monitoring"]
     publish_catalog(
         {
             "modules": [
                 {"code": "utility", "label": "Utility"},
                 {"code": "business", "label": "Business"},
+                {"code": "alerts", "label": "Alerts"},
             ],
             "features": [
                 {"code": code, "label": code, "module": code.split(".")[0]} for code in features
@@ -89,7 +103,10 @@ def test_indicator_publication_execution_history_and_worker_scope(
         actor=admin,
     )
     configure_tenant(
-        tenant.public_id, actor=admin, modules=["utility", "business"], features=features
+        tenant.public_id,
+        actor=admin,
+        modules=["utility", "business", "alerts"],
+        features=features,
     )
     active = VerifiedLicense(
         license_id=uuid4(),
@@ -98,7 +115,7 @@ def test_indicator_publication_execution_history_and_worker_scope(
         issued_at=0,
         not_before=0,
         expires_at=3600,
-        modules=frozenset({"utility", "business"}),
+        modules=frozenset({"utility", "business", "alerts"}),
         features=frozenset(features),
         device_capacity=2,
         collector_capacity=0,
@@ -176,6 +193,46 @@ def test_indicator_publication_execution_history_and_worker_scope(
     assert api.post(url, period, format="json", **headers).json()["id"] == result.json()["id"]
     assert api.get(url, period, **headers).json()["results"] == [result.json()]
     assert CalculationRun.objects.count() == 1
+    calculated = DerivedMetricValue.objects.get(public_id=result.json()["id"])
+    alert_manifest = {
+        "code": "HIGH_INTENSITY",
+        "name": "High intensity",
+        "derived_metric": str(calculated.derived_metric.public_id),
+        "site": str(device.site.public_id),
+        "evaluation_actor": str(reader.public_id),
+        "evaluation_interval_seconds": 30,
+        "severity": "WARNING",
+        "operator": "GT",
+        "threshold": "7",
+        "clear_operator": "LT",
+        "clear_threshold": "5",
+        "duration_seconds": 0,
+        "clear_duration_seconds": 0,
+        "max_age_seconds": 7200,
+    }
+    manifest_path = tmp_path / "derived-alert.json"
+    manifest_path.write_text(json.dumps(alert_manifest), encoding="utf-8")
+    command_args = (
+        str(manifest_path),
+        "--actor",
+        str(admin.public_id),
+        "--organization",
+        str(org.public_id),
+    )
+    call_command("configure_derived_alert", *command_args, stdout=StringIO())
+    call_command("configure_derived_alert", *command_args, "--publish", stdout=StringIO())
+    alert_rule = AlertRule.objects.get(organization=org, code="HIGH_INTENSITY")
+    with patch("django.db.transaction.on_commit") as enqueue:
+        assert dispatch_derived_indicator_alerts() == 1
+        assert enqueue.call_count == 1
+    alert_rule.refresh_from_db()
+    assert alert_rule.next_evaluation_at is not None
+    now = end + timedelta(minutes=5)
+    assert evaluate_derived_alert(tenant.public_id, alert_rule.public_id, now=now) == "OPENED"
+    assert evaluate_derived_alert(tenant.public_id, alert_rule.public_id, now=now) == "UNCHANGED"
+    assert AlertInstance.objects.get(rule=alert_rule).context["last_result"] == str(
+        calculated.public_id
+    )
     task_args = [
         str(tenant.public_id),
         str(org.public_id),
@@ -258,6 +315,10 @@ def test_indicator_publication_execution_history_and_worker_scope(
         with stream:
             assert stream.read().startswith(magic)
     role.permissions.remove(Permission.objects.get(codename="view_numerictelemetry"))
+    with pytest.raises(PermissionDenied):
+        evaluate_derived_alert(
+            tenant.public_id, alert_rule.public_id, now=now + timedelta(seconds=1)
+        )
     assert api.get(dashboard_url, period, **headers).json()["dashboards"] == []
     assert api.get(widget_url, period, **headers).status_code == 404
     with pytest.raises(PermissionDenied):
@@ -270,3 +331,35 @@ def test_indicator_publication_execution_history_and_worker_scope(
 def test_indicator_arithmetic_marks_unavailable_results():
     assert _calculate("value / count", {"value": "2", "count": "0"}) == (None, "CALCULATION_ERROR")
     assert _calculate("a * factor", {"a": None, "factor": "2"}) == (None, "INSUFFICIENT_DATA")
+
+
+def test_derived_alert_conditions_require_bounded_hysteresis_and_contiguous_periods():
+    rule = AlertRule(
+        source_type="DERIVED_METRIC",
+        derived_metric_id=1,
+        evaluation_actor_id=1,
+        operator="GT",
+        threshold_value=Decimal("10"),
+        clear_operator="LT",
+        clear_threshold_value=Decimal("8"),
+        max_age_seconds=300,
+        duration_seconds=120,
+        clear_duration_seconds=0,
+    )
+    _validate_rule(rule)
+    start = datetime(2025, 1, 1, tzinfo=UTC)
+    rows = [
+        SimpleNamespace(
+            period_start=start + timedelta(seconds=offset),
+            period_end=start + timedelta(seconds=offset + 60),
+            value=Decimal("11"),
+            quality="GOOD",
+        )
+        for offset in (0, 60)
+    ]
+    assert _continuous(rows, comparison="GT", boundary=Decimal("10"), duration=120)
+    rows[1].period_start += timedelta(seconds=1)
+    assert not _continuous(rows, comparison="GT", boundary=Decimal("10"), duration=120)
+    rule.max_age_seconds = 0
+    with pytest.raises(ValueError):
+        _validate_rule(rule)

@@ -127,3 +127,19 @@ cooldown and protection against late poll results. The `alerts.0005`
 migration adds the optional clear-event OID. The task register tracks
 derived-indicator alerts, distributed execution and the other open
 Milestone B requirements.
+
+## Derived-indicator alert worktree
+
+This worktree adds audited configuration, active formula/source authorization,
+a persisted evaluation identity and cadence, due-rule row-lock claims, and
+Celery Beat dispatch after commit. It checks freshness and quality, rejects
+incomplete inputs, enforces contiguous result periods for duration, uses
+operator hysteresis, preserves incident history, and revalidates source grants
+on every evaluation. `alerts.0006` and `alerts.0007` are additive migrations.
+The focused PostgreSQL alert test and full ordinary regression passed. The
+latest ordinary run passed 129 cases and three subtests, at 85.77% measured
+statement coverage (9,593 statements, 1,365 missed), PostgreSQL 17.12, in
+319.25 seconds. Two TimescaleDB cases were deselected. Ruff lint and format
+checks and the locked dependency check passed. This checkpoint does not qualify
+actual distributed Celery/Redis workers, runtime maintenance, final provider
+receipts, or the full Milestone B release criteria.

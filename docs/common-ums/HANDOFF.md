@@ -213,3 +213,26 @@ at 85.82% coverage, and the focused BMS TimescaleDB test passed. See the
 Continue with derived-indicator alert rules and validate every underlying
 source at evaluation and delivery. The [task register](TASK_REGISTER.md)
 tracks the remaining implementation and acceptance work.
+
+## Derived-indicator alert qualification
+
+The current worktree adds versioned derived-indicator alert evaluation.
+`alerts.0006` bounds result age and `alerts.0007` stores the authorized
+evaluation user, cadence and next evaluation time. Configure a rule with
+`python backend/manage.py configure_derived_alert alert.json --actor PLATFORM_ADMIN_UUID --organization ORGANIZATION_UUID --publish`.
+The manifest includes `code`, `name`, `derived_metric`, nullable `site`,
+`evaluation_actor`, `evaluation_interval_seconds`, `severity`, `operator`,
+`threshold`, `clear_operator`, `clear_threshold`, `duration_seconds`,
+`clear_duration_seconds` and `max_age_seconds`. Publication checks the active
+formula's current source grants for the configured evaluation user. Revoking
+one of those grants denies further evaluation.
+
+Beat claims due rules under row locks and enqueues after commit. The standard
+PowerShell command remains `.\scripts\qualify_common_ums.ps1 -Stage postgres`;
+the narrow diagnostic stage is
+`.\scripts\qualify_common_ums.ps1 -Stage indicator-alert`.
+The tested worktree passed 129 PostgreSQL cases and three subtests (two
+TimescaleDB cases deselected), at 85.77% coverage, in 319.25 seconds, exit 0.
+The focused alert test passed. This does not establish distributed worker
+acceptance. Runtime maintenance, authenticated delivery receipts, complete
+protocol-event mappings, and other open Milestone B requirements remain.
