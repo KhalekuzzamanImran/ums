@@ -1,7 +1,12 @@
 from datetime import timedelta
 from uuid import uuid4
 
-from apps.notifications.models import DeliveryStatus, NotificationAttempt, NotificationDelivery
+from apps.notifications.models import (
+    DeliveryStatus,
+    NotificationAttempt,
+    NotificationDelivery,
+    ProviderDeliveryState,
+)
 from apps.notifications.services.delivery import (
     DeliveryProviderError,
     NotificationProviderRegistry,
@@ -75,7 +80,12 @@ def finish_delivery(delivery, status, outcome, *, now, reference="", recovery=Fa
         "updated_at": now,
     }
     if status == DeliveryStatus.SENT:
-        updates.update(sent_at=now, provider_reference=reference)
+        updates.update(
+            sent_at=now,
+            provider_reference=reference,
+            provider_state=ProviderDeliveryState.ACCEPTED,
+            provider_state_at=now,
+        )
     elif status == DeliveryStatus.PENDING:
         updates["scheduled_for"] = now + timedelta(
             seconds=RETRY_DELAY * 2 ** (delivery.attempt_count - 1)

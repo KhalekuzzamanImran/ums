@@ -236,3 +236,37 @@ TimescaleDB cases deselected), at 85.77% coverage, in 319.25 seconds, exit 0.
 The focused alert test passed. This does not establish distributed worker
 acceptance. Runtime maintenance, authenticated delivery receipts, complete
 protocol-event mappings, and other open Milestone B requirements remain.
+
+## Runtime maintenance and provider receipt qualification
+
+The current uncommitted Gate 1 work adds `maintenance.0002_runtime_maintenance`
+and `notifications.0006_provider_delivery_receipts`. Runtime maintenance uses
+an explicitly configured evaluation user, a role-bound canonical time
+counter, a fresh good commissioning baseline, bounded history and the shared
+conservative counter-period service. The focused runtime stage passed its
+synthetic due, duplicate, finish/reset, stale and reset checks.
+
+The provider callback is channel-scoped and HMAC authenticated using an active
+same-organization TOKEN credential, a five-minute signed timestamp window and
+the exact bounded request body. The callback records idempotent provider
+states and audit evidence. Conflicting final states become `UNKNOWN`; stale
+events are retained without rolling back delivery state. A focused fake
+provider receipt test passed. Vendor-specific callback and state-mapping
+contracts remain external dependencies. OpenAPI `1.4.0-rc.1` was generated
+and strictly validated; all earlier artifacts remain frozen.
+
+The latest complete ordinary PostgreSQL regression for this worktree passed
+131 tests and three subtests; two TimescaleDB tests were deselected; statement
+coverage was 86%; execution took 463.07 seconds; exit code was 0. The focused
+receipt stage passed one test. Ruff, formatting, locked dependency, Django
+system and diff whitespace checks passed. This does not qualify the focused
+BMS path on this exact worktree or establish distributed worker, performance,
+recovery or Milestone B acceptance. The worktree is not yet committed.
+
+The running Compose stack reported that `scheduler_collectionschedule` is
+missing. Its `schema-check` runs `migrate --check`; it does not apply
+migrations. Confirm the Compose database is the intended development database
+and that a backup exists, then apply the tracked migrations with
+`docker compose run --rm --no-deps api python manage.py migrate` while the
+database service is running. Do not run this against an operational database
+without the required approval.

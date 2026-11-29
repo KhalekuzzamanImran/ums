@@ -8,18 +8,25 @@ from uuid import uuid4
 import pytest
 from apps.alerts.services.numeric_evaluation import _suppressed
 from apps.capabilities.services import configure_tenant, publish_catalog
-from apps.catalog.models import Utility
-from apps.configuration.models import EquipmentAsset, EquipmentTemplate, UtilitySystem
+from apps.catalog.models import Unit, Utility
+from apps.configuration.models import (
+    EquipmentAsset,
+    EquipmentMeasurementBinding,
+    EquipmentTemplate,
+    UtilitySystem,
+)
 from apps.licensing.entitlements import LicenseEvaluation
 from apps.licensing.verification import VerifiedLicense
 from apps.maintenance.models import MaintenancePlan, WorkOrder
-from apps.maintenance.services.orders import schedule_due_plan
+from apps.maintenance.services.orders import change_work_order, schedule_due_plan
 from apps.maintenance.tasks import dispatch_due_maintenance
+from apps.metrics.models import DeviceModelMetric, Metric
 from apps.organizations.models import OrganizationMembership, Role
 from apps.reports.models import ReportDefinition, ReportParameter
 from apps.reports.services.access import open_artifact, report_run_status
 from apps.reports.services.interactive import request_report
 from apps.reports.tasks import generate_report
+from apps.telemetry.models import LatestNumericTelemetry, NumericTelemetry
 from apps.tenancy.models import TenantMembership
 from apps.users.models import User
 from django.contrib.auth.models import Permission
@@ -216,3 +223,195 @@ def test_recurring_and_corrective_orders_enforce_scope_and_checklists(
     assert client.get(url, **headers).status_code == 404
     with pytest.raises(PermissionDenied):
         open_artifact(technician, org, artifact)
+
+
+@pytest.mark.postgres
+@pytest.mark.django_db
+def test_runtime_plan_accumulates_counter_and_rejects_stale_or_reset_data(
+    resources, monkeypatch, tmp_path
+):
+    (tenant, _), (endpoint, _) = resources
+    device, org = endpoint.device, endpoint.device.organization
+    admin = User.objects.create_superuser(email="runtime-maint-admin@example.test")
+    operator = User.objects.create_user(email="runtime-maint-operator@example.test")
+    TenantMembership.objects.create(tenant=tenant, user=operator, status="ACTIVE")
+    role = Role.objects.create(organization=org, code="RUNTIME", name="Runtime operator")
+    role.permissions.add(
+        Permission.objects.get(codename="view_numerictelemetry"),
+        Permission.objects.get(codename="view_workorder"),
+        Permission.objects.get(codename="change_workorder"),
+    )
+    OrganizationMembership.objects.create(
+        user=operator, organization=org, role=role, site=device.site
+    )
+    feature = "maintenance.work_orders"
+    publish_catalog(
+        {
+            "modules": [{"code": "maintenance", "label": "Maintenance"}],
+            "features": [{"code": feature, "label": "Work orders", "module": "maintenance"}],
+        },
+        actor=admin,
+    )
+    configure_tenant(tenant.public_id, actor=admin, modules=["maintenance"], features=[feature])
+    license = VerifiedLicense(
+        license_id=uuid4(),
+        tenant_id=tenant.public_id,
+        sequence=1,
+        issued_at=0,
+        not_before=0,
+        expires_at=3600,
+        modules=frozenset({"maintenance"}),
+        features=frozenset({feature}),
+        device_capacity=2,
+        collector_capacity=0,
+    )
+    monkeypatch.setattr(
+        "apps.capabilities.effective.evaluate_license",
+        lambda _: LicenseEvaluation("VALID", license),
+    )
+    now = datetime(2025, 3, 1, tzinfo=UTC)
+    baseline_at = now - timedelta(seconds=30)
+    unit = Unit.objects.create(code="h", name="Hour", symbol="h", dimension="time")
+    metric = Metric.objects.create(
+        code="runtime_hours",
+        name="Runtime hours",
+        value_type="NUMERIC",
+        semantic="COUNTER",
+        canonical_unit=unit,
+    )
+    measurement = DeviceModelMetric.objects.create(device_model=device.device_model, metric=metric)
+    asset = EquipmentAsset.objects.create(
+        device=device,
+        system=UtilitySystem.objects.create(
+            site=device.site,
+            utility=Utility.objects.create(code="RUNTIME", name="Runtime"),
+            code="runtime-system",
+            name="Runtime system",
+        ),
+        template=EquipmentTemplate.objects.create(
+            code="RUNTIME_ASSET",
+            name="Runtime asset",
+            kind="OTHER",
+            device_model=device.device_model,
+            measurement_roles={
+                "operating_hours": {"required": True, "semantic": "COUNTER", "unit": "h"}
+            },
+        ),
+    )
+    EquipmentMeasurementBinding.objects.create(
+        asset=asset, device=device, measurement=measurement, role="operating_hours"
+    )
+    ownership = {
+        "observed_tenant_id": tenant.public_id,
+        "observed_organization_id": org.public_id,
+        "observed_site_id": device.site.public_id,
+        "observed_location_id": device.location.public_id if device.location_id else None,
+    }
+
+    def reading(at, value, event_key):
+        NumericTelemetry.objects.create(
+            device=device,
+            device_model_metric=measurement,
+            observed_at=at,
+            value=value,
+            quality="GOOD",
+            source_protocol="SYNTHETIC",
+            event_key=event_key,
+            ingestion_batch_id=1,
+            **ownership,
+        )
+        LatestNumericTelemetry.objects.update_or_create(
+            device=device,
+            device_model_metric=measurement,
+            defaults={
+                **ownership,
+                "observed_at": at,
+                "value": value,
+                "quality": "GOOD",
+                "source_protocol": "SYNTHETIC",
+            },
+        )
+
+    reading(baseline_at, 10, "runtime-baseline")
+    monkeypatch.setattr(
+        "apps.maintenance.management.commands.configure_runtime_maintenance.timezone.now",
+        lambda: now,
+    )
+    manifest = {
+        "asset": str(asset.public_id),
+        "code": "RUNTIME_SERVICE",
+        "title": "Runtime service",
+        "runtime_role": "operating_hours",
+        "runtime_threshold": "1.5",
+        "max_age_seconds": 600,
+        "max_gap_seconds": 3600,
+        "modulus": None,
+        "wrap_band": None,
+        "evaluation_actor": str(operator.public_id),
+        "checklist": [],
+    }
+    source = tmp_path / "runtime-plan.json"
+    source.write_text(json.dumps(manifest), encoding="utf-8")
+    args = (str(source), "--actor", str(admin.public_id), "--organization", str(org.public_id))
+    call_command("configure_runtime_maintenance", *args, stdout=StringIO())
+    call_command("configure_runtime_maintenance", *args, "--publish", stdout=StringIO())
+    plan = MaintenancePlan.objects.get(code="RUNTIME_SERVICE")
+
+    first_sample = now + timedelta(minutes=5)
+    reading(first_sample, 12, "runtime-due")
+    order = schedule_due_plan(
+        tenant.public_id, plan.public_id, now=first_sample + timedelta(seconds=10)
+    )
+    assert order is not None and order.priority == "HIGH"
+    assert plan.__class__.objects.get(pk=plan.pk).runtime_accumulated == 2
+    assert (
+        schedule_due_plan(
+            tenant.public_id, plan.public_id, now=first_sample + timedelta(seconds=70)
+        )
+        is None
+    )
+    assert WorkOrder.objects.filter(plan=plan).count() == 1
+
+    service_now = first_sample + timedelta(seconds=40)
+    monkeypatch.setattr("apps.maintenance.services.orders.timezone.now", lambda: service_now)
+    change_work_order(
+        operator,
+        org,
+        order.public_id,
+        site=device.site,
+        location=None,
+        action="assign",
+        assignee=operator.public_id,
+    )
+    change_work_order(
+        operator, org, order.public_id, site=device.site, location=None, action="start"
+    )
+    change_work_order(
+        operator,
+        org,
+        order.public_id,
+        site=device.site,
+        location=None,
+        action="finish",
+        note="Service completed with a fresh counter.",
+    )
+    plan.refresh_from_db()
+    assert plan.runtime_baseline_at == first_sample
+    assert plan.runtime_accumulated == 0
+
+    next_sample = first_sample + timedelta(minutes=5)
+    reading(next_sample, 12.4, "runtime-below-threshold")
+    assert (
+        schedule_due_plan(tenant.public_id, plan.public_id, now=next_sample + timedelta(seconds=5))
+        is None
+    )
+    assert WorkOrder.objects.filter(plan=plan).count() == 1
+    stale_check = next_sample + timedelta(seconds=601)
+    assert schedule_due_plan(tenant.public_id, plan.public_id, now=stale_check) is None
+    reset_sample = next_sample + timedelta(seconds=700)
+    reading(reset_sample, 1, "runtime-counter-reset")
+    assert (
+        schedule_due_plan(tenant.public_id, plan.public_id, now=reset_sample + timedelta(seconds=5))
+        is None
+    )
+    assert WorkOrder.objects.filter(plan=plan).count() == 1

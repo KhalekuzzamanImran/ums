@@ -44,6 +44,16 @@ STAGES = {
         "not timescale",
         "backend/tests/test_indicators.py::test_indicator_publication_execution_history_and_worker_scope",
     ],
+    "runtime-maintenance": [
+        "-m",
+        "postgres",
+        "backend/tests/test_maintenance_orders.py::test_runtime_plan_accumulates_counter_and_rejects_stale_or_reset_data",
+    ],
+    "provider-receipt": [
+        "-m",
+        "postgres",
+        "backend/tests/test_provider_receipts.py::test_provider_receipts_authenticate_are_idempotent_and_reject_stale_or_conflicting",
+    ],
 }
 
 

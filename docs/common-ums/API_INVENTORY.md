@@ -89,3 +89,5 @@ emissions histories, aggregate dashboards, scoped alert occurrences, a
 recipient inbox and work orders. Default-off switches and source-specific
 permissions apply. See the
 [OpenAPI v1.3.0-rc.1 candidate](openapi/v1.3.0-rc.1-esg-operations.yaml).
+The authenticated provider receipt callback is added in the strictly validated
+[OpenAPI v1.4.0-rc.1 candidate](openapi/v1.4.0-rc.1-provider-receipts.yaml).

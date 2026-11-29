@@ -23,6 +23,15 @@ class DeliveryStatus(models.TextChoices):
     SUPPRESSED = "SUPPRESSED", "Suppressed"
 
 
+class ProviderDeliveryState(models.TextChoices):
+    QUEUED = "QUEUED", "Queued"
+    SUBMITTED = "SUBMITTED", "Submitted"
+    ACCEPTED = "ACCEPTED", "Provider accepted"
+    DELIVERED = "DELIVERED", "Delivered"
+    FAILED = "FAILED", "Failed"
+    UNKNOWN = "UNKNOWN", "Unknown"
+
+
 class NotificationChannel(ActiveModel):
     organization = models.ForeignKey(
         Organization, on_delete=models.CASCADE, related_name="notification_channels"
@@ -111,6 +120,10 @@ class NotificationDelivery(BaseModel):
     claim_id = models.UUIDField(null=True, blank=True)
     claim_expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
     provider_reference = models.CharField(max_length=160, blank=True)
+    provider_state = models.CharField(
+        max_length=16, choices=ProviderDeliveryState.choices, default=ProviderDeliveryState.QUEUED
+    )
+    provider_state_at = models.DateTimeField(null=True, blank=True)
     suppress_if_acknowledged = models.BooleanField(default=False)
     subject = models.TextField(blank=True)
     body = models.TextField(blank=True)
@@ -214,3 +227,24 @@ class NotificationOccurrenceRouting(BaseModel):
     )
     deliveries_created = models.PositiveIntegerField(default=0)
     outcome = models.CharField(max_length=20, default="ROUTED")
+
+
+class NotificationProviderReceipt(BaseModel):
+    channel = models.ForeignKey(NotificationChannel, on_delete=models.PROTECT)
+    delivery = models.ForeignKey(
+        NotificationDelivery, on_delete=models.PROTECT, related_name="provider_receipts"
+    )
+    receipt_id = models.CharField(max_length=160)
+    payload_digest = models.CharField(max_length=64)
+    provider_state = models.CharField(max_length=16, choices=ProviderDeliveryState.choices)
+    occurred_at = models.DateTimeField()
+    received_at = models.DateTimeField()
+    applied = models.BooleanField(default=False)
+    outcome = models.CharField(max_length=24)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("channel", "receipt_id"), name="uq_provider_receipt_channel_id"
+            )
+        ]

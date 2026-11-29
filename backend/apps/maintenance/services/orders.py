@@ -1,9 +1,11 @@
 from datetime import timedelta
+from decimal import Decimal
 
 from apps.alerts.models import MaintenanceScope, MaintenanceWindow
 from apps.audit.services.writer import AuditWriter
+from apps.business.services.counters import CounterSample, counter_period, finite_decimal
 from apps.capabilities.effective import effective_capabilities, feature_allows_device
-from apps.configuration.models import EquipmentAsset
+from apps.configuration.models import EquipmentAsset, EquipmentMeasurementBinding
 from apps.devices.protocol_setup import commissioning_scope
 from apps.maintenance.models import (
     MaintenancePlan,
@@ -12,6 +14,7 @@ from apps.maintenance.models import (
     WorkOrderStatus,
     WorkOrderTask,
 )
+from apps.telemetry.models import LatestNumericTelemetry, NumericTelemetry, QualityCode
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -69,6 +72,7 @@ def _resolved_order(user, organization, order_id, *, site, location, write):
         "asset__device__location",
         "asset__system__site",
         "asset__template",
+        "plan",
         "assignee",
         "maintenance_window",
     ).get(organization=organization, public_id=order_id)
@@ -222,6 +226,12 @@ def change_work_order(user, organization, order_id, *, site, location, action, n
         _assign_window(order, user, values.get("start"), values.get("end"), site, location)
     elif action != "log" or not note:
         raise InvalidTransition("The requested work order action is unavailable.")
+    if (
+        action == "finish"
+        and order.plan_id
+        and order.plan.trigger_type == MaintenancePlan.TriggerType.RUNTIME
+    ):
+        reset_runtime_baseline(order.plan, user, timezone.now())
     order.save(update_fields=["status", "updated_at"])
     _record(order, user, action.upper(), note)
     return order
@@ -254,6 +264,8 @@ def schedule_due_plan(tenant_id, plan_id, *, now=None):
     plan.clean()
     if plan.next_due_at > now:
         return None
+    if plan.trigger_type == MaintenancePlan.TriggerType.RUNTIME:
+        return _schedule_runtime_plan(plan, now)
     order, created = WorkOrder.objects.get_or_create(
         plan=plan,
         due_at=plan.next_due_at,
@@ -275,3 +287,167 @@ def schedule_due_plan(tenant_id, plan_id, *, now=None):
     plan.next_due_at += timedelta(days=plan.interval_days)
     plan.save(update_fields=["next_due_at", "updated_at"])
     return order
+
+
+def _runtime_binding(plan):
+    binding = (
+        EquipmentMeasurementBinding.objects.select_related(
+            "device__site",
+            "device__location",
+            "device__organization__tenant",
+            "measurement__metric__canonical_unit",
+        )
+        .filter(asset=plan.asset, role=plan.runtime_role)
+        .first()
+    )
+    if binding is None:
+        raise PermissionDenied("The configured runtime equipment role is unavailable.")
+    try:
+        binding.validate_for(plan.asset)
+    except ValidationError as exc:
+        raise PermissionDenied("The runtime role no longer matches the equipment.") from exc
+    metric = binding.measurement.metric
+    if (
+        metric.semantic != "COUNTER"
+        or metric.value_type != "NUMERIC"
+        or metric.canonical_unit is None
+        or not metric.canonical_unit.is_active
+        or metric.canonical_unit.dimension not in {"time", "duration"}
+    ):
+        raise PermissionDenied("Runtime roles must be active numeric time counters.")
+    return binding
+
+
+def _runtime_samples(plan, binding, now):
+    actor = plan.evaluation_actor
+    device = binding.device
+    organization = device.organization
+    if (
+        actor is None
+        or not actor.is_active
+        or not feature_allows_device(
+            actor, organization, device, FEATURE, "telemetry.view_numerictelemetry"
+        )
+    ):
+        raise PermissionDenied("Runtime evaluation identity lacks current source access.")
+    scope = {
+        "observed_tenant_id": organization.tenant.public_id,
+        "observed_organization_id": organization.public_id,
+        "observed_site_id": device.site.public_id,
+        "observed_location_id": device.location.public_id if device.location_id else None,
+    }
+    latest = LatestNumericTelemetry.objects.filter(
+        device=device, device_model_metric=binding.measurement, **scope
+    ).first()
+    if (
+        latest is None
+        or latest.quality != QualityCode.GOOD
+        or latest.observed_at > now
+        or now - latest.observed_at > timedelta(seconds=plan.runtime_max_age_seconds)
+    ):
+        return None, None
+    if latest.observed_at <= plan.runtime_baseline_at:
+        return latest, None
+    history = list(
+        NumericTelemetry.objects.filter(
+            device=device,
+            device_model_metric=binding.measurement,
+            observed_at__gt=plan.runtime_baseline_at,
+            observed_at__lte=latest.observed_at,
+            **scope,
+        ).order_by("observed_at", "id")[:5001]
+    )
+    if not history or len(history) > 5000 or history[-1].observed_at != latest.observed_at:
+        return latest, None
+    samples = [
+        CounterSample(plan.runtime_baseline_at, plan.runtime_baseline_value, QualityCode.GOOD),
+        *(CounterSample(row.observed_at, row.value, row.quality) for row in history),
+    ]
+    result = counter_period(
+        samples,
+        start=plan.runtime_baseline_at,
+        end=latest.observed_at,
+        max_gap=timedelta(seconds=plan.runtime_max_gap_seconds),
+        modulus=plan.runtime_modulus,
+        wrap_band=plan.runtime_wrap_band,
+    )
+    return latest, result
+
+
+def _schedule_runtime_plan(plan, now):
+    if WorkOrder.objects.filter(plan=plan, status__in=ACTIVE).exists():
+        plan.next_due_at = now + timedelta(seconds=60)
+        plan.save(update_fields=["next_due_at", "updated_at"])
+        return None
+    binding = _runtime_binding(plan)
+    latest, result = _runtime_samples(plan, binding, now)
+    plan.next_due_at = now + timedelta(seconds=60)
+    if latest is None or result is None or result.quantity is None:
+        plan.save(update_fields=["next_due_at", "updated_at"])
+        return None
+    plan.runtime_accumulated = result.quantity
+    plan.runtime_last_observed_at = latest.observed_at
+    plan.save(
+        update_fields=[
+            "runtime_accumulated",
+            "runtime_last_observed_at",
+            "next_due_at",
+            "updated_at",
+        ]
+    )
+    if result.quantity < plan.runtime_threshold:
+        return None
+    order = WorkOrder.objects.create(
+        plan=plan,
+        asset=plan.asset,
+        organization=binding.device.organization,
+        title=plan.title,
+        scope=commissioning_scope(binding.device),
+        priority="HIGH",
+        due_at=latest.observed_at,
+    )
+    WorkOrderTask.objects.bulk_create(
+        [
+            WorkOrderTask(work_order=order, number=index, label=label)
+            for index, label in enumerate(plan.checklist, 1)
+        ]
+    )
+    _record(
+        order,
+        None,
+        "RUNTIME_DUE",
+        f"{result.quantity} {binding.measurement.metric.canonical_unit.code} accumulated",
+    )
+    return order
+
+
+def reset_runtime_baseline(plan, user, now):
+    binding = _runtime_binding(plan)
+    latest, _ = _runtime_samples(plan, binding, now)
+    if latest is None:
+        raise InvalidTransition("A fresh, valid runtime counter is required to close maintenance.")
+    if latest.observed_at < plan.runtime_baseline_at:
+        raise InvalidTransition("The runtime counter is older than the maintenance baseline.")
+    if not feature_allows_device(
+        user,
+        binding.device.organization,
+        binding.device,
+        FEATURE,
+        "telemetry.view_numerictelemetry",
+    ):
+        raise PermissionDenied
+    plan.runtime_baseline_at = latest.observed_at
+    plan.runtime_baseline_value = finite_decimal(latest.value)
+    plan.runtime_accumulated = Decimal(0)
+    plan.runtime_last_observed_at = latest.observed_at
+    plan.next_due_at = now + timedelta(seconds=60)
+    plan.save(
+        update_fields=[
+            "runtime_baseline_at",
+            "runtime_baseline_value",
+            "runtime_accumulated",
+            "runtime_last_observed_at",
+            "next_due_at",
+            "updated_at",
+        ]
+    )

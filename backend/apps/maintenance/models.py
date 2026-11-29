@@ -8,13 +8,37 @@ from django.db import models
 
 
 class MaintenancePlan(ActiveModel):
+    class TriggerType(models.TextChoices):
+        TIME = "TIME", "Time"
+        RUNTIME = "RUNTIME", "Runtime"
+
     asset = models.ForeignKey(EquipmentAsset, on_delete=models.PROTECT)
     code = models.CharField(max_length=64)
     title = models.CharField(max_length=180)
-    interval_days = models.PositiveSmallIntegerField()
+    trigger_type = models.CharField(max_length=10, choices=TriggerType.choices, default="TIME")
+    interval_days = models.PositiveSmallIntegerField(null=True, blank=True)
     anchor = models.DateTimeField()
     next_due_at = models.DateTimeField(db_index=True)
     checklist = models.JSONField(default=list, blank=True)
+    runtime_role = models.CharField(max_length=64, blank=True)
+    runtime_threshold = models.DecimalField(max_digits=20, decimal_places=6, null=True, blank=True)
+    runtime_max_age_seconds = models.PositiveIntegerField(null=True, blank=True)
+    runtime_max_gap_seconds = models.PositiveIntegerField(null=True, blank=True)
+    runtime_modulus = models.DecimalField(max_digits=24, decimal_places=8, null=True, blank=True)
+    runtime_wrap_band = models.DecimalField(max_digits=24, decimal_places=8, null=True, blank=True)
+    runtime_baseline_at = models.DateTimeField(null=True, blank=True)
+    runtime_baseline_value = models.DecimalField(
+        max_digits=30, decimal_places=12, null=True, blank=True
+    )
+    runtime_accumulated = models.DecimalField(max_digits=20, decimal_places=6, default=0)
+    runtime_last_observed_at = models.DateTimeField(null=True, blank=True)
+    evaluation_actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="runtime_maintenance_plans",
+    )
 
     def clean(self):
         if (
@@ -26,12 +50,40 @@ class MaintenancePlan(ActiveModel):
             )
         ):
             raise ValidationError({"checklist": "Use up to twenty nonempty task labels."})
+        if self.trigger_type == self.TriggerType.TIME:
+            if not (self.interval_days and 1 <= self.interval_days <= 365):
+                raise ValidationError({"interval_days": "Time plans need a 1 to 365 day interval."})
+            if self.runtime_role or self.runtime_threshold is not None or self.evaluation_actor_id:
+                raise ValidationError("Time plans cannot declare runtime settings.")
+        elif self.trigger_type == self.TriggerType.RUNTIME:
+            if (
+                self.interval_days is not None
+                or not self.runtime_role
+                or self.runtime_threshold is None
+                or self.runtime_threshold <= 0
+                or not self.runtime_max_age_seconds
+                or not 1 <= self.runtime_max_age_seconds <= 86400
+                or not self.runtime_max_gap_seconds
+                or not 1 <= self.runtime_max_gap_seconds <= 86400
+                or self.runtime_baseline_at is None
+                or self.runtime_baseline_value is None
+                or self.evaluation_actor_id is None
+            ):
+                raise ValidationError(
+                    "Runtime plans need a scoped role, baseline, actor and limits."
+                )
+        else:
+            raise ValidationError({"trigger_type": "Choose TIME or RUNTIME."})
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("asset", "code"), name="uq_maintenance_plan_code"),
             models.CheckConstraint(
-                condition=models.Q(interval_days__range=(1, 365)), name="ck_maintenance_interval"
+                condition=(
+                    models.Q(trigger_type="TIME", interval_days__range=(1, 365))
+                    | models.Q(trigger_type="RUNTIME", interval_days__isnull=True)
+                ),
+                name="ck_maintenance_interval",
             ),
         ]
 
