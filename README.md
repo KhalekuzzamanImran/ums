@@ -43,6 +43,25 @@ The development stack runs a read-only migration check before starting the API,
 scheduler, and workers. Run the migration step against your intended development
 database before starting the full stack.
 
+For updates to an existing development stack, inspect the migration plan
+against the intended development database before applying it. Confirm the
+database identity and backup readiness before running `migrate`.
+
+```powershell
+docker compose run --rm --no-deps api python manage.py migrate --plan
+# After confirming the target and backup:
+docker compose run --rm --no-deps api python manage.py migrate
+if ($LASTEXITCODE -ne 0) { throw "Development migration failed." }
+docker compose up -d
+if ($LASTEXITCODE -ne 0) { throw "Development startup failed." }
+docker compose ps -a
+docker compose logs --tail 50 schema-check scheduler-worker celery-beat
+```
+
+`schema-check` is a one-shot service. Exit code 0 means the migration check
+passed. `celery-beat` publishes scheduled tasks and `scheduler-worker` executes
+them.
+
 3. Create a Django superuser:
 
 ```bash
