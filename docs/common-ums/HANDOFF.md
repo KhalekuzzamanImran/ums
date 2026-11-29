@@ -1,10 +1,14 @@
 # Common UMS handoff
 
-The owner qualified and committed `57803cf` on `feature/refactoring` and
-then passed BMS onboarding on actual TimescaleDB and 96 ordinary
-PostgreSQL tests for the subsequent measurement-role and trends revision.
-Milestone A's functional acceptance is satisfied and its durable checkpoint
-awaits the first host commit below. The release switches remain off.
+Milestone A closed at the owner's combined commit `4642582` on
+`feature/refactoring`. The same commit passed 104 ordinary PostgreSQL tests
+and three subtests at 81% coverage. The earlier successful TimescaleDB
+qualification remains the storage evidence for BMS. See
+[qualification evidence](TEST_STRATEGY.md). The 112-case PostgreSQL run
+qualified the subsequent protocol and rollup working tree. The latest
+durable qualified commit remains `4642582`. Apply the
+[master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
+phase prompts.
 
 ## Organization mapping workflow
 
@@ -22,110 +26,36 @@ requests require `X-Tenant-ID`, and resource routes also require
 `X-Location-ID` headers where applicable. Plan client rollout and initial
 membership provisioning before operational activation.
 
-## Scoped commits from the host terminal
+## Host commit for the qualified working tree
 
-The owner already ran the database qualification needed for the first
-commit. The execution environment has read-only Git metadata. From the
-host repository root, stage the qualified router patch against the index
-so the new Milestone B routes stay in the working tree.
+The protocol and rollup working tree passed the owner’s 112-case ordinary
+PostgreSQL run. Git metadata is read-only in the execution environment.
+Run the scoped commit from the host repository root. A new qualification
+run is required if runtime source, migrations or tests have changed since
+the owner’s run.
 
 ```bash
 (
   set -e
   test "$(git branch --show-current)" = feature/refactoring
-  test "$(git rev-parse --short HEAD)" = 57803cf
+  test "$(git rev-parse --short HEAD)" = 4642582
   git diff --cached --quiet
-  git apply --cached <<'QUALIFIED_ROUTER'
-diff --git a/backend/api/v1/urls.py b/backend/api/v1/urls.py
-index 6fc6e55..776f69c 100644
---- a/backend/api/v1/urls.py
-+++ b/backend/api/v1/urls.py
-@@ -7,6 +7,7 @@ from api.v1.catalog.views import (
-     UtilityViewSet,
- )
- from api.v1.devices.views import DeviceViewSet
-+from api.v1.equipment import EquipmentDetailView, EquipmentRolesView
- from api.v1.licensing import LicenseStatusView
- from api.v1.organizations.views import (
-     LocationViewSet,
-@@ -19,7 +20,9 @@ from api.v1.utility_analytics import (
-     UtilityIntervalDemandView,
-     UtilityPeakDemandView,
-     UtilityPeriodView,
-+    UtilityProductionTrendView,
-     UtilityProductionView,
-+    UtilityTrendView,
- )
- from django.urls import include, path
- from rest_framework.routers import DefaultRouter
-@@ -74,5 +77,23 @@ urlpatterns = [
-         UtilityProductionView.as_view(),
-         name="utility-production",
-     ),
-+    path(
-+        "equipment/assets/<uuid:asset_id>/", EquipmentDetailView.as_view(), name="equipment-detail"
-+    ),
-+    path(
-+        "equipment/assets/<uuid:asset_id>/roles/",
-+        EquipmentRolesView.as_view(),
-+        name="equipment-roles",
-+    ),
-+    path(
-+        "analytics/devices/<uuid:device_id>/consumption-trend/",
-+        UtilityTrendView.as_view(),
-+        name="utility-consumption-trend",
-+    ),
-+    path(
-+        "analytics/devices/<uuid:device_id>/production-trend/",
-+        UtilityProductionTrendView.as_view(),
-+        name="utility-production-trend",
-+    ),
-     path("", include(router.urls)),
- ]
-QUALIFIED_ROUTER
-  git add -- backend/api/v1/{equipment,utility_analytics}.py backend/config/settings/base.py \
-    backend/apps/business/services/utility_analytics.py \
-    backend/apps/configuration/{admin,models,measurement_roles}.py \
-    backend/apps/configuration/management/commands/configure_equipment.py \
-    backend/apps/configuration/migrations/{0003_equipmenttemplate_utilitysystem_equipmentasset_and_more,0004_equipmenttemplate_measurement_roles_and_more}.py \
-    backend/apps/configuration/services/equipment.py \
-    backend/apps/devices/bacnet_setup.py backend/apps/devices/management/commands/configure_bacnet.py \
-    backend/apps/edge/management/{__init__.py,commands/__init__.py,commands/configure_edge.py} \
-    backend/tests/{test_utility_periods,test_primary_analytics_and_license,test_bms_vertical_slice,test_equipment_configuration}.py \
-    scripts/qualify_common_ums.sh \
-    docs/common-ums/{API_INVENTORY,EDGE_INTEGRATION_CONTRACT,FRONTEND_INTEGRATION_CONTRACT,HANDOFF,LICENSING_ARCHITECTURE,PROJECT_STATE,REQUIREMENT_TRACEABILITY,RESOURCE_OWNERSHIP,ROLLOUT,TASK_REGISTER,TEST_STRATEGY}.md \
-    docs/common-ums/openapi/{v1-57803cf,v1-bms-onboarding-qualified,v1-roles-trends-qualified}.yaml
+  git add -- backend/api/v1/{catalog/serializers,catalog/views,urls,utility_rollups}.py \
+    backend/apps/alerts/{models.py,migrations/0003_trapevent_receiver_event_digest_and_more.py} \
+    backend/apps/business/{models.py,migrations/0004_utilityrolluprevision.py,services/utility_rollups.py} \
+    backend/apps/business/management/{__init__.py,commands/__init__.py,commands/configure_utility_rollup.py} \
+    backend/apps/devices/{models,protocol_setup}.py \
+    backend/apps/devices/migrations/{0004_alter_deviceendpoint_protocol_and_more,0005_mqttendpointconfig_delivery,0006_snmptrapendpointconfig_alter_deviceendpoint_protocol}.py \
+    backend/apps/protocols/{models.py,migrations/0003_alter_protocolcapability_protocol.py,migrations/0004_alter_protocolcapability_protocol.py} \
+    backend/apps/tenancy/worker_scope.py backend/collectors/mqtt/consumer.py \
+    backend/collectors/trap_receiver/{commissioned,processor}.py \
+    backend/tests/{test_protocol_extensions,test_utility_rollups}.py \
+    docs/common-ums/{API_INVENTORY,FRONTEND_INTEGRATION_CONTRACT,HANDOFF,IMPLEMENTATION_ROADMAP,MILESTONE_B_COMMISSIONING,PROJECT_STATE,PROTOCOL_AND_ROLLUP_CANDIDATE,REQUIREMENT_TRACEABILITY,TASK_REGISTER,TEST_STRATEGY}.md \
+    docs/common-ums/openapi/v1.1.0-rc.1-rollups.yaml
   git diff --cached --check
   git diff --cached --stat
-  git commit -m "feat(ums): checkpoint qualified BMS onboarding and equipment trends"
+  git commit -m "feat(ums): commission RTU and event protocols and publish utility rollups"
   git log -1 --oneline
-)
-```
-
-The next block qualifies and commits the independent commissioning and
-equipment analytics changes. It expects 104 ordinary tests. The previous
-TimescaleDB evidence covers the unchanged history, BMS and edge paths.
-
-```bash
-(
-  set -e
-  test "$(git branch --show-current)" = feature/refactoring
-  test "$(git log -1 --format=%s)" = "feat(ums): checkpoint qualified BMS onboarding and equipment trends"
-  git diff --cached --quiet
-  bash scripts/qualify_common_ums.sh postgres
-  git add -- backend/api/v1/{urls,equipment_analytics}.py \
-    backend/apps/business/services/equipment_analytics.py \
-    backend/apps/configuration/services/{equipment_catalog,resolver}.py \
-    backend/apps/configuration/management/commands/configure_equipment_catalog.py \
-    backend/apps/devices/protocol_setup.py backend/apps/devices/management/commands/configure_protocol.py \
-    backend/apps/workspace/{services,templates}.py \
-    backend/apps/workspace/management/commands/configure_workspace.py \
-    backend/tests/{test_milestone_b_commissioning,test_equipment_analytics_and_dashboard}.py \
-    docs/common-ums/MILESTONE_B_COMMISSIONING.md \
-    docs/common-ums/openapi/v1-equipment-analytics-candidate.yaml
-  git diff --cached --check
-  git diff --cached --stat
-  git commit -m "feat(ums): stage protocols and serve equipment role analytics"
   git status --short
 )
 ```

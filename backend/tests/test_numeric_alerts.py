@@ -1,0 +1,166 @@
+import json
+from datetime import UTC, datetime, timedelta
+from io import StringIO
+from uuid import uuid4
+
+import pytest
+from apps.alerts.models import AlertInstance, AlertOccurrence, AlertRule, MaintenanceWindow
+from apps.alerts.tasks import evaluate_numeric_rule
+from apps.capabilities.services import configure_tenant, publish_catalog
+from apps.licensing.entitlements import LicenseEvaluation
+from apps.licensing.verification import VerifiedLicense
+from apps.metrics.models import DeviceModelMetric, Metric
+from apps.organizations.models import OrganizationMembership, Role
+from apps.telemetry.models import LatestNumericTelemetry, NumericTelemetry
+from apps.tenancy.models import TenantMembership
+from apps.users.models import User
+from django.contrib.auth.models import Permission
+from django.core.management import call_command
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from .test_worker_tenant_scope import resources as resources
+
+
+@pytest.mark.postgres
+@pytest.mark.django_db
+def test_threshold_duration_recovery_maintenance_and_operator_scope(
+    resources, monkeypatch, settings, tmp_path
+):
+    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    settings.ALERT_API_ENABLED = True
+    (tenant, other), (endpoint, _) = resources
+    device, org = endpoint.device, endpoint.device.organization
+    admin = User.objects.create_superuser(email="alerts-admin@example.test")
+    reader = User.objects.create_user(email="alerts-reader@example.test")
+    TenantMembership.objects.create(tenant=tenant, user=reader, status="ACTIVE")
+    access = Role.objects.create(organization=org, code="ALERTS", name="Read alerts")
+    access.permissions.add(Permission.objects.get(codename="view_alertinstance"))
+    OrganizationMembership.objects.create(
+        user=reader, organization=org, site=device.site, role=access
+    )
+    publish_catalog(
+        {
+            "modules": [{"code": "alerts", "label": "Alerts"}],
+            "features": [{"code": "alerts.monitoring", "label": "Monitor", "module": "alerts"}],
+        },
+        actor=admin,
+    )
+    configure_tenant(
+        tenant.public_id, actor=admin, modules=["alerts"], features=["alerts.monitoring"]
+    )
+    license = VerifiedLicense(
+        license_id=uuid4(),
+        tenant_id=tenant.public_id,
+        sequence=1,
+        issued_at=0,
+        not_before=0,
+        expires_at=3600,
+        modules=frozenset({"alerts"}),
+        features=frozenset({"alerts.monitoring"}),
+        device_capacity=1,
+        collector_capacity=0,
+    )
+    monkeypatch.setattr(
+        "apps.capabilities.effective.evaluate_license",
+        lambda _: LicenseEvaluation("VALID", license),
+    )
+    now = datetime(2025, 2, 1, 12, tzinfo=UTC)
+    monkeypatch.setattr("apps.alerts.services.numeric_evaluation.timezone.now", lambda: now)
+    metric = DeviceModelMetric.objects.create(
+        device_model=device.device_model,
+        metric=Metric.objects.create(
+            code="pressure", name="Pressure", semantic="GAUGE", value_type="NUMERIC"
+        ),
+        metadata={"alert_max_age_seconds": 60, "alert_max_gap_seconds": 30},
+    )
+    document = tmp_path / "pressure.json"
+    document.write_text(
+        json.dumps(
+            {
+                "code": "HIGH_PRESSURE",
+                "name": "High pressure",
+                "device": str(device.public_id),
+                "metric": str(metric.public_id),
+                "severity": "WARNING",
+                "operator": "GT",
+                "threshold": "20",
+                "clear_operator": "LT",
+                "clear_threshold": "15",
+                "duration_seconds": 30,
+                "clear_duration_seconds": 0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    args = (str(document), "--actor", str(admin.public_id), "--organization", str(org.public_id))
+    call_command("configure_numeric_alert", *args, stdout=StringIO())
+    assert not AlertRule.objects.exists()
+    call_command("configure_numeric_alert", *args, "--publish", stdout=StringIO())
+    rule = AlertRule.objects.get()
+    assert evaluate_numeric_rule(tenant.public_id, rule.public_id) == "UNAVAILABLE"
+    with pytest.raises(AlertRule.DoesNotExist):
+        evaluate_numeric_rule(other.public_id, rule.public_id)
+
+    ownership = {
+        "observed_tenant_id": tenant.public_id,
+        "observed_organization_id": org.public_id,
+        "observed_site_id": device.site.public_id,
+    }
+    latest = LatestNumericTelemetry.objects.create(
+        device=device,
+        device_model_metric=metric,
+        observed_at=now,
+        value=21,
+        source_protocol="SNMP",
+        quality="GOOD",
+        **ownership,
+    )
+    assert evaluate_numeric_rule(tenant.public_id, rule.public_id) == "UNCHANGED"
+    for row, point in enumerate((now - timedelta(seconds=30), now), 1):
+        NumericTelemetry.objects.create(
+            id=row,
+            device=device,
+            device_model_metric=metric,
+            observed_at=point,
+            value=21,
+            source_protocol="SNMP",
+            event_key=f"pressure-{row}",
+            quality="GOOD",
+            ingestion_batch_id=1,
+            **ownership,
+        )
+    window = MaintenanceWindow.objects.create(
+        organization=org,
+        name="Service",
+        starts_at=now - timedelta(minutes=1),
+        ends_at=now + timedelta(minutes=1),
+        suppress_alerts=True,
+    )
+    assert evaluate_numeric_rule(tenant.public_id, rule.public_id) == "SUPPRESSED"
+    MaintenanceWindow.objects.filter(pk=window.pk).update(is_active=False)
+    assert evaluate_numeric_rule(tenant.public_id, rule.public_id) == "OPENED"
+    assert evaluate_numeric_rule(tenant.public_id, rule.public_id) == "UNCHANGED"
+    alert = AlertInstance.objects.get()
+    url = reverse("numeric-alert", args=[alert.public_id])
+    api = APIClient()
+    api.force_authenticate(reader)
+    headers = {
+        "HTTP_X_TENANT_ID": str(tenant.public_id),
+        "HTTP_X_ORGANIZATION_ID": str(org.public_id),
+    }
+    assert api.get(url, **headers).json()["status"] == "OPEN"
+    action = {"action": "acknowledge"}
+    assert api.post(url, action, format="json", **headers).status_code == 404
+    access.permissions.add(Permission.objects.get(codename="change_alertinstance"))
+    for _ in range(2):
+        assert api.post(url, action, format="json", **headers).json()["status"] == "ACKNOWLEDGED"
+    assert AlertOccurrence.objects.filter(occurrence_type="ACKNOWLEDGED").count() == 1
+    now += timedelta(seconds=10)
+    LatestNumericTelemetry.objects.filter(pk=latest.pk).update(observed_at=now, value=18)
+    assert evaluate_numeric_rule(tenant.public_id, rule.public_id) == "UNCHANGED"
+    now += timedelta(seconds=10)
+    LatestNumericTelemetry.objects.filter(pk=latest.pk).update(observed_at=now, value=11)
+    assert evaluate_numeric_rule(tenant.public_id, rule.public_id) == "RECOVERED"
+    assert api.get(url, **headers).json()["status"] == "RESOLVED"
+    assert api.post(url, action, format="json", **headers).status_code == 409

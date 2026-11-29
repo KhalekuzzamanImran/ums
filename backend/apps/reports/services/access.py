@@ -88,11 +88,11 @@ def _available_artifacts(organization):
 
 
 def _authorize_report_data(user, organization, run):
-    from apps.reports.services.bms import HANDLER_KEY, authorize_bms_report
+    from apps.reports.services.scoped_handlers import INTERACTIVE_REPORTS
 
-    if run.definition.handler_key == HANDLER_KEY:
+    if handler := INTERACTIVE_REPORTS.get(run.definition.handler_key):
         try:
-            authorize_bms_report(user, organization, run.parameters)
+            handler[0](user, organization, run.parameters)
         except ValueError as exc:
             raise PermissionDenied("Report data scope is unavailable.") from exc
 

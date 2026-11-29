@@ -4,6 +4,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from .serializers import (
+    V1_PROTOCOL_CHOICES,
     DeviceModelSerializer,
     DeviceTypeSerializer,
     ManufacturerSerializer,
@@ -50,5 +51,7 @@ class DeviceModelViewSet(BaseCatalogViewSet):
 
 class ProtocolCapabilityViewSet(BaseCatalogViewSet):
     serializer_class = ProtocolCapabilitySerializer
-    queryset = ProtocolCapability.objects.filter(is_active=True).select_related("device_model")
+    queryset = ProtocolCapability.objects.filter(
+        is_active=True, protocol__in=[code for code, _ in V1_PROTOCOL_CHOICES]
+    ).select_related("device_model")
     search_fields = ()

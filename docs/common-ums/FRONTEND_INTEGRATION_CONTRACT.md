@@ -95,3 +95,10 @@ contract. The [roles and trends revision](openapi/v1-roles-trends-qualified.yaml
 adds the equipment roles and device trend routes qualified on ordinary PostgreSQL. The roles route returns only bindings whose devices the user
 can access independently. Trend routes return fixed-duration buckets
 with per-bucket completeness. See the API inventory for parameters and limits.
+
+
+The additive [v1.1.0-rc.1 candidate](openapi/v1.1.0-rc.1-rollups.yaml)
+introduces PostgreSQL-qualified utility rollup reads and trends by published plan UUID. Both
+retain the existing JWT and organization context conventions. See the
+[rollup contract](PROTOCOL_AND_ROLLUP_CANDIDATE.md) for completeness,
+source provenance, and scope behavior.

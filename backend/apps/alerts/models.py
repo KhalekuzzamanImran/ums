@@ -186,5 +186,16 @@ class TrapEvent(BaseModel):
     enterprise_oid = models.CharField(max_length=255, blank=True)
     received_at = models.DateTimeField(db_index=True)
     processing_status = models.CharField(max_length=20, default="RECEIVED", db_index=True)
+    receiver_event_id = models.UUIDField(null=True, blank=True)
+    receiver_event_digest = models.CharField(max_length=64, blank=True)
     varbinds = models.JSONField(default=list, blank=True)
     error_message = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("device", "receiver_event_id"),
+                condition=Q(receiver_event_id__isnull=False),
+                name="uq_trap_device_receiver_event",
+            )
+        ]

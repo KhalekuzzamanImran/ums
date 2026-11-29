@@ -62,6 +62,7 @@ urlpatterns = [
     ),
     path("", include("api.v1.bms")),
     path("", include("api.v1.workspace")),
+    path("", include("api.v1.utility_rollups")),
     path("", include("api.v1.reports")),
     path(
         "analytics/devices/<uuid:device_id>/consumption/",

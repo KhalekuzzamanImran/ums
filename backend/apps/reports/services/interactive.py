@@ -18,10 +18,10 @@ def request_report(*, user, organization, definition_id, output_format, paramete
     if output_format not in ReportFormat.values or output_format not in definition.allowed_formats:
         raise ValueError("Report output format is unavailable.")
     validated = validate_parameters(definition, parameters)
-    from apps.reports.services.bms import HANDLER_KEY, authorize_bms_report
+    from apps.reports.services.scoped_handlers import INTERACTIVE_REPORTS
 
-    if definition.handler_key == HANDLER_KEY:
-        authorize_bms_report(user, organization, validated)
+    if handler := INTERACTIVE_REPORTS.get(definition.handler_key):
+        handler[0](user, organization, validated)
     return ReportRun.objects.create(
         organization=organization,
         definition=definition,

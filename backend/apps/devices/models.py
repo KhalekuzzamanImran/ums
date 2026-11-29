@@ -114,6 +114,15 @@ class SnmpEndpointConfig(models.Model):
     context_name = models.CharField(max_length=128, blank=True)
 
 
+class SnmpTrapEndpointConfig(models.Model):
+    endpoint = models.OneToOneField(
+        DeviceEndpoint, on_delete=models.CASCADE, primary_key=True, related_name="snmp_trap_config"
+    )
+    version = models.CharField(max_length=2, default="3")
+    receiver = models.CharField(max_length=64)
+    notifications = models.JSONField()
+
+
 class ModbusTcpEndpointConfig(models.Model):
     endpoint = models.OneToOneField(
         DeviceEndpoint, on_delete=models.CASCADE, primary_key=True, related_name="modbus_config"
@@ -121,6 +130,43 @@ class ModbusTcpEndpointConfig(models.Model):
     unit_id = models.PositiveSmallIntegerField(default=1)
     timeout_seconds = models.DecimalField(max_digits=6, decimal_places=2, default=3)
     max_registers_per_request = models.PositiveSmallIntegerField(default=120)
+
+
+class ModbusRtuEndpointConfig(models.Model):
+    endpoint = models.OneToOneField(
+        DeviceEndpoint, on_delete=models.CASCADE, primary_key=True, related_name="modbus_rtu_config"
+    )
+    unit_id = models.PositiveSmallIntegerField()
+    timeout_seconds = models.PositiveSmallIntegerField()
+    max_registers_per_request = models.PositiveSmallIntegerField()
+    baud_rate = models.PositiveIntegerField(null=True)
+    parity = models.CharField(max_length=4, blank=True)
+    stop_bits = models.PositiveSmallIntegerField(null=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    unit_id__range=(1, 247),
+                    timeout_seconds__range=(1, 60),
+                    max_registers_per_request__range=(1, 125),
+                ),
+                name="ck_modbus_rtu_read_options",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(baud_rate__isnull=True, parity="", stop_bits__isnull=True)
+                    | (
+                        Q(baud_rate__isnull=False, baud_rate__gt=0, stop_bits__isnull=False)
+                        & (
+                            Q(parity="none", stop_bits=2)
+                            | Q(parity__in=("even", "odd"), stop_bits=1)
+                        )
+                    )
+                ),
+                name="ck_modbus_rtu_serial_options",
+            ),
+        ]
 
 
 class MqttEndpointConfig(models.Model):
@@ -131,6 +177,7 @@ class MqttEndpointConfig(models.Model):
     tls_enabled = models.BooleanField(default=False)
     keepalive_seconds = models.PositiveIntegerField(default=60)
     clean_session = models.BooleanField(default=False)
+    delivery = models.JSONField(default=dict, blank=True)
 
 
 MAX_INSTANCE = 4194302

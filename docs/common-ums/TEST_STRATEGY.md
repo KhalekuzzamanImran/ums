@@ -159,17 +159,45 @@ CELERY_RESULT_BACKEND=redis://127.0.0.1:1/2 \
 uv run --locked --extra dev pytest -m 'not postgres'
 ```
 
-## Next dependent host check
+## Owner qualification of checkpoint 4642582
 
-The next ordinary regression covers protocol commissioning, equipment role
-analytics, and dashboard publication and data.
-From the host repository root:
+The owner committed `4642582` on `feature/refactoring` and ran
+`bash scripts/qualify_common_ums.sh postgres` against isolated PostgreSQL
+17.12 with TimescaleDB 2.32.1 available.
 
-```bash
-bash scripts/qualify_common_ums.sh postgres
-```
+| Passed | Deselected | Subtests | Wall time | Statement coverage | Exit |
+| ---: | ---: | ---: | ---: | --- | ---: |
+| 104 | 2 | 3 | 57.47s | 81% (6,269 measured, 1,175 missed) | 0 |
 
-No Timescale rerun is required for this checkpoint. The new migration is
-limited to equipment metadata and relationships. It changes neither history
-tables nor the BMS collector workflow. Both completed hypertable records
-above remain the release evidence.
+The run reported no test failures, teardown errors, or targeted warning
+failures. It covers equipment catalogs, inactive commissioning and
+checksummed publication, equipment analytics and independent device scope,
+and role-bound dashboard publication and authorized data. The earlier
+actual hypertable results remain separate.
+
+## Owner qualification of the protocol and rollup working tree
+
+The owner ran `bash scripts/qualify_common_ums.sh postgres` on the
+`feature/refactoring` working tree based on `4642582`. The script verified
+PostgreSQL 17.12 and TimescaleDB 2.32.1 availability on the isolated target.
+
+| Passed | Deselected | Subtests | Wall time | Statement coverage |
+| ---: | ---: | ---: | ---: | --- |
+| 112 | 2 | 3 | 88.33s | 82% (6,879 measured, 1,229 missed) |
+
+The supplied transcript reports no failures, teardown errors or targeted
+warning failures. The saved coverage data reproduces the statement counts.
+The transcript does not include a separate process-exit-code check.
+This qualifies the RTU commissioning, authenticated trap and MQTT
+processing, and metering-plan rollup changes on ordinary PostgreSQL,
+including `alerts.0003`, `business.0004`, `devices.0004–0006`, and
+`protocols.0003–0004`. The previously qualified actual TimescaleDB runs
+and the focused collectors coverage warning remain recorded separately.
+
+Before the owner run, 76 database-independent tests and three subtests
+passed in 4.71 seconds with 38 deselected and 52% statement coverage.
+The SQLite smoke harness passed 16 focused cases in 16.23 seconds with
+telemetry.0004 excluded.
+
+The tested source is still a working tree. The latest durable qualified
+commit is `4642582`. See [handoff](HANDOFF.md) for the scoped commit sequence.

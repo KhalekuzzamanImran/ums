@@ -90,12 +90,23 @@ Operational migrations and mappings remain unapplied.
   (94 tests, three subtests, 80%, 68.97 seconds). BMS onboarding also passed
   on actual TimescaleDB 2.32.1 hypertables (one test, 71%, 21.42 seconds).
   The focused coverage build reported one unimported-collector warning.
-- Milestone A's implementation and host acceptance are satisfied. The
-  qualified worktree and frozen contracts still need a durable commit.
-  Deployment and live integration remain separate. Release defaults are off.
-- The owner subsequently qualified `configuration.0004`, multi-device
-  equipment measurement roles, independent scope enforcement, and bounded
-  consumption and production trends. PostgreSQL 17.12 passed 96 tests and
-  three subtests at 80% in 50.95 seconds with exit code 0. The durable branch
-  head remains `57803cf`. See [test evidence](TEST_STRATEGY.md)
-  and the [scoped checkpoint commands](HANDOFF.md).
+- Milestone A is closed at the owner commit `4642582`. It includes the
+  expanded BMS onboarding and frozen contracts, plus the already qualified
+  equipment roles and trends. Operational deployment and live integration
+  remain separate. All release switches default off.
+- The same commit includes the first Milestone B slice. The owner's
+  post-commit PostgreSQL 17.12 run passed 104 cases and three subtests with
+  81% statement coverage in 57.47 seconds, exit 0. Qualification covers
+  equipment and utility catalogs, commissioning for Modbus TCP, SNMP polling
+  and MQTT, equipment-role analytics, and role-bound dashboard publication.
+- The 96-case PostgreSQL run for equipment roles and trends passed before the
+  commit. The earlier mounted BMS and dedicated TimescaleDB runs remain
+  authoritative for their scopes. See [test evidence](TEST_STRATEGY.md).
+
+The owner qualified the RTU, authenticated event processing and utility
+rollup working tree on PostgreSQL 17.12 with 112 tests and three subtests
+passing at 82% in 88.33 seconds. Durable HEAD is still `4642582`, and the
+qualified source awaits the scoped commit. Milestone A remains closed.
+The established TimescaleDB evidence and operational gate remain in place.
+See [test evidence](TEST_STRATEGY.md), the [host commit](HANDOFF.md), and the
+[execution protocol](IMPLEMENTATION_ROADMAP.md).

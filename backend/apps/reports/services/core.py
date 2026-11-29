@@ -139,10 +139,10 @@ class ReportGenerationService:
         run.started_at = timezone.now()
         run.save(update_fields=["status", "started_at", "updated_at"])
         try:
-            from apps.reports.services.bms import HANDLER_KEY, bms_report_dataset
+            from apps.reports.services.scoped_handlers import INTERACTIVE_REPORTS
 
-            if run.definition.handler_key == HANDLER_KEY:
-                dataset = bms_report_dataset(run)
+            if scoped_handler := INTERACTIVE_REPORTS.get(run.definition.handler_key):
+                dataset = scoped_handler[1](run)
             else:
                 handler = ReportDataSourceRegistry.get(run.definition.handler_key)
                 dataset = handler(run.organization, run.parameters)

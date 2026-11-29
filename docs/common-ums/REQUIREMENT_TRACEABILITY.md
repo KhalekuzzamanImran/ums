@@ -20,3 +20,20 @@ qualification.
 | Reporting | Exporters, report models, storage, tasks | Partial; no built-in data handlers verified; scheduled ownership checks and tenant-prefixed storage implemented. Interactive jobs and local downloads implemented for qualification. Device history source and local scoped downloads implemented. BMS candidate flow owner-qualified. Primary local-report workflow passed PostgreSQL. Requester status and artifact discovery qualified in the mounted BMS scenario. S3 and broader report sources remain |
 | Audit/admin | Audit middleware/writer and app admins | Partial; tenant scope and onboarding workflow need review |
 | Deployment | Docker, Compose, CI, runbooks | Partial; bootstrap generates and applies migrations automatically |
+
+## Milestone B working-tree qualification
+
+The owner passed 112 ordinary PostgreSQL cases and three subtests at 82%
+coverage. Scope includes the new commissioning and rollup migrations.
+Durable commit and live integration qualification remain open.
+
+- Protocol commissioning extends the already qualified catalog, Modbus TCP,
+  SNMP polling and MQTT staging. Serial RTU, transparent TCP RTU,
+  SNMPv3 event routing and pinned MQTT delivery are implemented. Live
+  collector and broker integration remain open.
+- Utility rollup period and trends cover declared groupings from equipment
+  to organization and expose provenance and distribution shares.
+  Automated metering topology discovery, dashboard rollup bindings, and
+  broader derived metrics, ESG and operational workflows remain open.
+
+[Implementation and contract details](PROTOCOL_AND_ROLLUP_CANDIDATE.md)

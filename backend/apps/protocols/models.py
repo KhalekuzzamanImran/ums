@@ -5,7 +5,10 @@ from django.db import models
 
 class ProtocolCode(models.TextChoices):
     SNMP = "SNMP", "SNMP"
+    SNMP_TRAP = "SNMP_TRAP", "SNMP trap"
     MODBUS_TCP = "MODBUS_TCP", "Modbus TCP"
+    MODBUS_RTU = "MODBUS_RTU", "Modbus RTU"
+    MODBUS_RTU_TCP = "MODBUS_RTU_TCP", "Modbus RTU over TCP"
     MQTT = "MQTT", "MQTT"
     BACNET_IP = "BACNET_IP", "BACnet/IP"
 

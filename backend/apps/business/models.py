@@ -314,3 +314,20 @@ class DerivedMetricValue(BaseModel):
     )
     data_completeness = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True)
     input_snapshot = models.JSONField(default=dict, blank=True)
+
+
+class UtilityRollupRevision(BaseModel):
+    organization = models.ForeignKey(
+        Organization, on_delete=models.PROTECT, related_name="utility_rollup_revisions"
+    )
+    code = models.CharField(max_length=64)
+    revision = models.PositiveIntegerField()
+    definition = models.JSONField()
+    published_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("organization", "code", "revision"), name="uq_utility_rollup_revision"
+            )
+        ]

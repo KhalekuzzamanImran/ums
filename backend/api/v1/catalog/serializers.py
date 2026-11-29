@@ -2,6 +2,13 @@ from apps.catalog.models import DeviceModel, DeviceType, Manufacturer, Unit, Uti
 from apps.protocols.models import ProtocolCapability
 from rest_framework import serializers
 
+V1_PROTOCOL_CHOICES = (
+    ("SNMP", "SNMP"),
+    ("MODBUS_TCP", "Modbus TCP"),
+    ("MQTT", "MQTT"),
+    ("BACNET_IP", "BACnet/IP"),
+)
+
 
 class UtilitySerializer(serializers.ModelSerializer):
     class Meta:
@@ -48,6 +55,8 @@ class DeviceModelSerializer(serializers.ModelSerializer):
 
 
 class ProtocolCapabilitySerializer(serializers.ModelSerializer):
+    protocol = serializers.ChoiceField(choices=V1_PROTOCOL_CHOICES)
+
     class Meta:
         model = ProtocolCapability
         fields = (

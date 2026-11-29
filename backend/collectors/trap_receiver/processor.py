@@ -40,19 +40,23 @@ class TrapProcessor:
             varbinds=varbinds,
             processing_status="PROCESSED",
         )
-        for rule in AlertRule.objects.filter(
-            Q(site__isnull=True) | Q(site=device.site),
-            Q(device__isnull=True) | Q(device=device),
-            organization=device.organization,
-            source_type="SNMP_TRAP",
-            trap_oid=trap_oid,
-            is_active=True,
-        ):
-            AlertLifecycleService.trigger(
-                rule,
-                device=device,
-                title=rule.name,
-                message=f"SNMP trap received: {trap_oid}",
-                context={"trap_event_id": event.id},
-            )
+        route_trap_alerts(event, device)
         return event
+
+
+def route_trap_alerts(event, device):
+    for rule in AlertRule.objects.filter(
+        Q(site__isnull=True) | Q(site=device.site),
+        Q(device__isnull=True) | Q(device=device),
+        organization=device.organization,
+        source_type="SNMP_TRAP",
+        trap_oid=event.trap_oid,
+        is_active=True,
+    ):
+        AlertLifecycleService.trigger(
+            rule,
+            device=device,
+            title=rule.name,
+            message=f"SNMP trap received: {event.trap_oid}",
+            context={"trap_event_id": event.id},
+        )

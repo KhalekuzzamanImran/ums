@@ -10,9 +10,12 @@ from apps.credentials.models import CredentialProfile, CredentialType
 from apps.devices.models import (
     Device,
     DeviceEndpoint,
+    Gateway,
+    ModbusRtuEndpointConfig,
     ModbusTcpEndpointConfig,
     MqttEndpointConfig,
     SnmpEndpointConfig,
+    SnmpTrapEndpointConfig,
 )
 from apps.edge.models import EdgeAssignment
 from apps.metrics.models import ModbusMetricMapping, MqttMetricMapping, SnmpMetricMapping
@@ -26,13 +29,33 @@ from django.core.validators import DomainNameValidator
 from django.db import transaction
 from django.db.models import F, Q
 
-POLLING = {ProtocolCode.MODBUS_TCP, ProtocolCode.SNMP}
+RTU = {ProtocolCode.MODBUS_RTU, ProtocolCode.MODBUS_RTU_TCP}
+MODBUS = {ProtocolCode.MODBUS_TCP, *RTU}
+POLLING = MODBUS | {ProtocolCode.SNMP}
+RTU_OPTIONS = {
+    "unit_id": (1, 247),
+    "timeout_seconds": (1, 60),
+    "max_registers_per_request": (1, 125),
+}
+MQTT_PATH = re.compile(r"(?:\$\.)?[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
+SERIAL_BAUD_RATES = {1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200}
 PROTOCOLS = {
     ProtocolCode.MODBUS_TCP: (
         ModbusTcpEndpointConfig,
         ModbusMetricMapping,
         {"unit_id": (0, 255), "timeout_seconds": (1, 60), "max_registers_per_request": (1, 125)},
     ),
+    ProtocolCode.MODBUS_RTU: (
+        ModbusRtuEndpointConfig,
+        ModbusMetricMapping,
+        {
+            **RTU_OPTIONS,
+            "baud_rate": (1200, 115200),
+            "parity": ("none", "even", "odd"),
+            "stop_bits": (1, 2),
+        },
+    ),
+    ProtocolCode.MODBUS_RTU_TCP: (ModbusRtuEndpointConfig, ModbusMetricMapping, RTU_OPTIONS),
     ProtocolCode.SNMP: (
         SnmpEndpointConfig,
         SnmpMetricMapping,
@@ -42,6 +65,11 @@ PROTOCOLS = {
             "retries": (0, 10),
             "max_oids_per_request": (1, 100),
         },
+    ),
+    ProtocolCode.SNMP_TRAP: (
+        SnmpTrapEndpointConfig,
+        SnmpMetricMapping,
+        {"version": ("3",), "receiver": str, "notifications": list},
     ),
     ProtocolCode.MQTT: (
         MqttEndpointConfig,
@@ -60,7 +88,7 @@ def _reference(value):
 
 
 def parse_protocol_setup(document):
-    if not isinstance(document, dict) or document.keys() != {
+    fields = {
         "protocol",
         "address",
         "port",
@@ -68,30 +96,54 @@ def parse_protocol_setup(document):
         "profile",
         "options",
         "mappings",
-    }:
+    }
+    if not isinstance(document, dict) or not fields <= document.keys() <= fields | {"gateway"}:
         raise ValidationError(
             "Provide protocol, address, port, credential, profile, options and mappings."
         )
     protocol = document["protocol"]
     if not isinstance(protocol, str) or protocol not in PROTOCOLS:
         raise ValidationError("Unsupported commissioning protocol.")
+    gateway_id = _reference(document["gateway"]) if "gateway" in document else None
+    if (gateway_id is not None) != (protocol in RTU):
+        raise ValidationError("Only RTU commissioning requires a gateway reference.")
     address, port = document["address"], document["port"]
-    if not isinstance(address, str) or "%" in address or not 1 <= len(address) <= 253:
-        raise ValidationError("Provide a host name or IP address.")
-    try:
-        ip_address(address)
-    except ValueError:
-        DomainNameValidator(accept_idna=False)(address)
-    if type(port) is not int or not 1 <= port <= 65535:
-        raise ValidationError("Port must be between 1 and 65,535.")
+    if protocol == ProtocolCode.MODBUS_RTU:
+        if (
+            not isinstance(address, str)
+            or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", address)
+            or port is not None
+        ):
+            raise ValidationError("Use a collector serial-port alias with a null network port.")
+    else:
+        if not isinstance(address, str) or "%" in address or not 1 <= len(address) <= 253:
+            raise ValidationError("Provide a host name or IP address.")
+        try:
+            address = str(ip_address(address))
+        except ValueError:
+            if protocol == ProtocolCode.SNMP_TRAP:
+                raise ValidationError("SNMP trap sources require an exact IP address.") from None
+            DomainNameValidator(accept_idna=False)(address)
+            if protocol == ProtocolCode.MODBUS_RTU_TCP:
+                address = address.rstrip(".").lower()
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise ValidationError("Port must be between 1 and 65,535.")
 
     options = document["options"]
     rules = PROTOCOLS[protocol][2]
-    if not isinstance(options, dict) or options.keys() != rules.keys():
+    delivery_key = {"delivery"} if protocol == ProtocolCode.MQTT else set()
+    if (
+        not isinstance(options, dict)
+        or not rules.keys() <= options.keys() <= rules.keys() | delivery_key
+    ):
         raise ValidationError("Endpoint options must match the selected protocol.")
     for name, rule in rules.items():
         value = options[name]
-        if rule is bool:
+        if rule is str:
+            valid = isinstance(value, str) and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,63}", value)
+        elif rule is list:
+            valid = isinstance(value, list) and 1 <= len(value) <= 100
+        elif rule is bool:
             valid = type(value) is bool
         elif type(rule[0]) is int:
             valid = type(value) is int and rule[0] <= value <= rule[1]
@@ -99,6 +151,13 @@ def parse_protocol_setup(document):
             valid = isinstance(value, str) and value in rule
         if not valid:
             raise ValidationError(f"Invalid endpoint option {name}.")
+    if "delivery" in options:
+        _validate_mqtt_delivery(options["delivery"])
+    if protocol == ProtocolCode.MODBUS_RTU and (
+        options["baud_rate"] not in SERIAL_BAUD_RATES
+        or options["stop_bits"] != (2 if options["parity"] == "none" else 1)
+    ):
+        raise ValidationError("Use a supported baud rate and RTU parity/stop-bit combination.")
     references = {
         key: _reference(document[key]) if document[key] is not None else None for key in UUID_FIELDS
     }
@@ -108,13 +167,14 @@ def parse_protocol_setup(document):
         ProtocolCode.SNMP: {
             CredentialType.SNMP_V3 if options.get("version") == "3" else CredentialType.SNMP_V2C
         },
+        ProtocolCode.SNMP_TRAP: {CredentialType.SNMP_V3},
         ProtocolCode.MQTT: {CredentialType.USER_PASSWORD, CredentialType.TOKEN},
-        ProtocolCode.MODBUS_TCP: set(),
+        **dict.fromkeys(MODBUS, set()),
     }[protocol]
-    if protocol == ProtocolCode.SNMP and references["credential"] is None:
-        raise ValidationError("SNMP polling requires a credential reference.")
-    if protocol == ProtocolCode.MODBUS_TCP and references["credential"] is not None:
-        raise ValidationError("The existing Modbus TCP client has no credential option.")
+    if protocol in {ProtocolCode.SNMP, ProtocolCode.SNMP_TRAP} and references["credential"] is None:
+        raise ValidationError("SNMP commissioning requires a credential reference.")
+    if protocol in MODBUS and references["credential"] is not None:
+        raise ValidationError("Modbus commissioning does not accept credentials.")
     if protocol == ProtocolCode.MQTT and references["credential"] and not options["tls_enabled"]:
         raise ValidationError("MQTT credential references require TLS.")
     mappings = document["mappings"]
@@ -123,7 +183,58 @@ def parse_protocol_setup(document):
     mappings = {_reference(value) for value in mappings}
     if len(mappings) != len(document["mappings"]):
         raise ValidationError("Mapping references must be unique.")
-    return protocol, address, port, options, references, credential_types, mappings
+    if protocol == ProtocolCode.SNMP_TRAP:
+        _validate_trap_notifications(options["notifications"], mappings)
+    return protocol, address, port, options, references, credential_types, mappings, gateway_id
+
+
+def _oid(value):
+    return (
+        isinstance(value, str)
+        and len(value) <= 255
+        and re.fullmatch(r"[0-2](?:\.[0-9]{1,10}){1,127}", value)
+        and all(str(int(part)) == part and int(part) <= 2**32 - 1 for part in value.split("."))
+        and (value[0] == "2" or int(value.split(".")[1]) <= 39)
+    )
+
+
+def _validate_trap_notifications(notifications, mappings):
+    found, selected = set(), set()
+    for notification in notifications:
+        if (
+            not isinstance(notification, dict)
+            or notification.keys() != {"enterprise_oid", "notification_oid", "mappings"}
+            or not _oid(notification["enterprise_oid"])
+            or not _oid(notification["notification_oid"])
+            or not isinstance(notification["mappings"], list)
+            or not 1 <= len(notification["mappings"]) <= 100
+        ):
+            raise ValidationError("Invalid SNMP notification or varbind configuration.")
+        identity = (notification["enterprise_oid"], notification["notification_oid"])
+        refs = {_reference(value) for value in notification["mappings"]}
+        if identity in found or len(refs) != len(notification["mappings"]) or not refs <= mappings:
+            raise ValidationError("Use distinct notifications and declared varbind mappings.")
+        if any(str(_reference(value)) != value for value in notification["mappings"]):
+            raise ValidationError("Varbind references must use canonical UUIDs.")
+        found.add(identity)
+        selected |= refs
+    if selected != mappings:
+        raise ValidationError("Every trap mapping must be assigned to a notification.")
+
+
+def _validate_mqtt_delivery(delivery):
+    if (
+        not isinstance(delivery, dict)
+        or delivery.keys()
+        != {"qos", "allow_retained", "reconnect_min_seconds", "reconnect_max_seconds"}
+        or type(delivery["qos"]) is not int
+        or not 0 <= delivery["qos"] <= 2
+        or type(delivery["allow_retained"]) is not bool
+        or type(delivery["reconnect_min_seconds"]) is not int
+        or type(delivery["reconnect_max_seconds"]) is not int
+        or not 1 <= delivery["reconnect_min_seconds"] <= delivery["reconnect_max_seconds"] <= 3600
+    ):
+        raise ValidationError("Invalid MQTT QoS, retained-message or reconnect policy.")
 
 
 def _mapping_contract(mapping, options):
@@ -153,8 +264,14 @@ def _mapping_contract(mapping, options):
             raise ValidationError("Invalid read-only Modbus register mapping.")
     elif isinstance(mapping, SnmpMetricMapping):
         if (
-            not re.fullmatch(r"[0-2](?:\.[0-9]{1,10}){1,127}", mapping.oid)
-            or any(int(part) > 2**32 - 1 for part in mapping.oid.split("."))
+            (
+                not _oid(mapping.oid)
+                if "notifications" in options
+                else (
+                    not re.fullmatch(r"[0-2](?:\.[0-9]{1,10}){1,127}", mapping.oid)
+                    or any(int(part) > 2**32 - 1 for part in mapping.oid.split("."))
+                )
+            )
             or mapping.data_type != "AUTO"
             or not isinstance(mapping.state_map, dict)
         ):
@@ -166,13 +283,23 @@ def _mapping_contract(mapping, options):
             or any(char in mapping.topic_filter for char in "+#\0")
             or mapping.payload_type not in ("JSON", "TEXT")
             or (mapping.payload_type == "TEXT" and mapping.value_path)
-            or mapping.timestamp_path
-            or mapping.quality_path
+            or (
+                "delivery" in options
+                and (
+                    mapping.payload_type != "JSON"
+                    or not MQTT_PATH.fullmatch(mapping.value_path)
+                    or not MQTT_PATH.fullmatch(mapping.timestamp_path)
+                    or (mapping.quality_path and not MQTT_PATH.fullmatch(mapping.quality_path))
+                )
+            )
+            or ("delivery" not in options and (mapping.timestamp_path or mapping.quality_path))
         ):
             raise ValidationError(
                 "Use literal MQTT topics with supported payload and path settings."
             )
         fields = ("topic_filter", "payload_type", "value_path")
+        if "delivery" in options:
+            fields += ("timestamp_path", "quality_path")
     return {
         **{field: getattr(mapping, field) for field in fields},
         "mapping": str(mapping.public_id),
@@ -194,11 +321,17 @@ def _resolve_mappings(device, protocol, mapping_ids, options):
         available = available.filter(device_model_metric_id__in=metric_ids).order_by(
             "priority", "pk"
         )
+    elif protocol == ProtocolCode.SNMP_TRAP:
+        available = available.filter(public_id__in=mapping_ids).order_by("pk")
     else:
         available = available.order_by("pk")
     selected = {}
     for mapping in available.select_related("device_model_metric__metric__canonical_unit"):
-        key = (mapping.device_model_metric_id, getattr(mapping, "topic_filter", None))
+        key = (
+            mapping.public_id
+            if protocol == ProtocolCode.SNMP_TRAP
+            else (mapping.device_model_metric_id, getattr(mapping, "topic_filter", None))
+        )
         if key in selected:
             if protocol == ProtocolCode.MQTT:
                 raise ValidationError("A topic may map to a measurement only once.")
@@ -214,11 +347,63 @@ def _resolve_mappings(device, protocol, mapping_ids, options):
     if protocol == ProtocolCode.SNMP and len(mappings) > options["max_oids_per_request"]:
         raise ValidationError("The existing SNMP client sends the configured OIDs in one request.")
     contracts = [_mapping_contract(mapping, options) for mapping in mappings]
-    if protocol == ProtocolCode.MODBUS_TCP and len(
+    if protocol == ProtocolCode.SNMP_TRAP:
+        for contract, mapping in zip(contracts, mappings, strict=True):
+            contract["value_type"] = mapping.device_model_metric.metric.value_type
+        by_id = {item["mapping"]: item for item in contracts}
+        for notification in options["notifications"]:
+            selected = [by_id[identifier] for identifier in notification["mappings"]]
+            if len({item["oid"] for item in selected}) != len(selected) or len(
+                {item["measurement"] for item in selected}
+            ) != len(selected):
+                raise ValidationError(
+                    "A notification must have distinct varbind OIDs and measurements."
+                )
+    if protocol in MODBUS and len(
         {(item["function_code"], item["address"], item["register_count"]) for item in contracts}
     ) != len(contracts):
         raise ValidationError("Each Modbus register mapping must select a distinct reading.")
     return {mapping.device_model_metric_id for mapping in mappings}, contracts
+
+
+def commissioning_scope(device):
+    return {
+        "tenant": str(device.organization.tenant.public_id),
+        "organization": str(device.organization.public_id),
+        "site": str(device.site.public_id),
+        "device": str(device.public_id),
+        "location": str(device.location.public_id) if device.location_id else None,
+    }
+
+
+def _resolve_rtu_gateway(device, gateway_id, protocol, address, port, options):
+    if gateway_id is None:
+        return None
+    gateway = Gateway.objects.select_for_update().get(
+        public_id=gateway_id, organization=device.organization, site=device.site, is_active=True
+    )
+    if gateway.max_concurrency != 1:
+        raise ValidationError("RTU requires a gateway limited to one outstanding request.")
+    peers = DeviceEndpoint.objects.exclude(device=device).filter(
+        device__organization=device.organization,
+        device__site=device.site,
+        protocol=protocol,
+        address=address,
+        port=port,
+    )
+    if protocol == ProtocolCode.MODBUS_RTU:
+        peers = peers.filter(gateway=gateway)
+        serial_options = {
+            f"modbus_rtu_config__{name}": options[name]
+            for name in ("baud_rate", "parity", "stop_bits")
+        }
+        if peers.exclude(**serial_options).exists():
+            raise ValidationError("Configure the same serial settings for every unit on the bus.")
+    elif peers.exclude(gateway=gateway).exists():
+        raise ValidationError("Every unit on the TCP listener must share one gateway.")
+    if peers.filter(modbus_rtu_config__unit_id=options["unit_id"]).exists():
+        raise ValidationError("This RTU unit is already assigned on the bus.")
+    return gateway
 
 
 @transaction.atomic
@@ -227,7 +412,7 @@ def configure_protocol(*, actor, tenant_id, device_id, document, action="preview
         raise PermissionDenied
     if action not in {"preview", "stage", "publish"}:
         raise ValueError("Unknown commissioning action.")
-    protocol, address, port, options, references, credential_types, mapping_ids = (
+    protocol, address, port, options, references, credential_types, mapping_ids, gateway_id = (
         parse_protocol_setup(document)
     )
     tenant = Tenant.objects.select_for_update().get(public_id=tenant_id, status=TenantStatus.ACTIVE)
@@ -246,9 +431,18 @@ def configure_protocol(*, actor, tenant_id, device_id, document, action="preview
     )
     if device.location_id and not device.location.is_active:
         raise ValidationError("The device location must be active.")
-    capability = {"can_poll": True} if protocol in POLLING else {"can_subscribe": True}
+    capability_field = (
+        "can_poll"
+        if protocol in POLLING
+        else "can_receive_events"
+        if protocol == ProtocolCode.SNMP_TRAP
+        else "can_subscribe"
+    )
     if not ProtocolCapability.objects.filter(
-        device_model_id=device.device_model_id, protocol=protocol, is_active=True, **capability
+        device_model_id=device.device_model_id,
+        protocol=protocol,
+        is_active=True,
+        **{capability_field: True},
     ).exists():
         raise ValidationError("The device model does not advertise this collection mode.")
     metric_ids, mappings = _resolve_mappings(device, protocol, mapping_ids, options)
@@ -296,18 +490,42 @@ def configure_protocol(*, actor, tenant_id, device_id, document, action="preview
     elif assignment:
         raise ValidationError("Event-driven endpoints cannot have a polling assignment.")
 
+    storage_port = 0 if port is None else port
+    if (
+        protocol == ProtocolCode.SNMP_TRAP
+        and DeviceEndpoint.objects.filter(
+            device__organization=device.organization,
+            device__site=device.site,
+            protocol=protocol,
+            address=address,
+            port=storage_port,
+            credential=credential,
+            snmp_trap_config__receiver=options["receiver"],
+        )
+        .exclude(device=device)
+        .exists()
+    ):
+        raise ValidationError("This authenticated trap source is already assigned at the receiver.")
+    gateway = _resolve_rtu_gateway(device, gateway_id, protocol, address, storage_port, options)
     config_model = PROTOCOLS[protocol][0]
     endpoints = list(device.endpoints.all()[:2])
     endpoint = endpoints[0] if endpoints else None
     if endpoint and (
         len(endpoints) > 1
         or (endpoint.protocol, endpoint.address, endpoint.port, endpoint.credential_id)
-        != (protocol, address, port, credential.pk if credential else None)
-        or endpoint.gateway_id is not None
+        != (protocol, address, storage_port, credential.pk if credential else None)
+        or endpoint.gateway_id != (gateway.pk if gateway else None)
     ):
         raise ValidationError("Existing staged endpoint differs from the manifest.")
     if endpoint:
-        staged = config_model.objects.filter(endpoint=endpoint).values(*options).first()
+        config_fields = (
+            (*options, "delivery")
+            if protocol == ProtocolCode.MQTT and "delivery" not in options
+            else tuple(options)
+        )
+        staged = config_model.objects.filter(endpoint=endpoint).values(*config_fields).first()
+        if staged is not None and not staged.get("delivery") and "delivery" not in options:
+            staged.pop("delivery", None)
         if staged != options:
             raise ValidationError("Existing staged endpoint options differ from the manifest.")
     if action == "publish" and (endpoint is None or (assignment and assignment.pk is None)):
@@ -317,7 +535,8 @@ def configure_protocol(*, actor, tenant_id, device_id, document, action="preview
             device=device,
             protocol=protocol,
             address=address,
-            port=port,
+            port=storage_port,
+            gateway=gateway,
             credential=credential,
             is_active=False,
             is_primary=False,
@@ -341,6 +560,12 @@ def configure_protocol(*, actor, tenant_id, device_id, document, action="preview
             "collection": collection,
             "mappings": mappings,
         }
+        if protocol == ProtocolCode.SNMP_TRAP or "delivery" in options or gateway:
+            snapshot["scope"] = commissioning_scope(device)
+        if gateway:
+            snapshot["gateway"] = str(gateway.public_id)
+            snapshot["max_concurrency"] = gateway.max_concurrency
+            snapshot["framing"] = "rtu_crc16"
         revision = CollectionConfigurationService.publish_snapshot(device, snapshot, actor=actor)
     if action != "preview":
         AuditWriter.write(

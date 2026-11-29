@@ -22,26 +22,27 @@ def device_relationships(prefix):
 
 
 def endpoint_relationships(prefix):
-    device = f"{prefix}__device"
+    prefix = f"{prefix}__" if prefix else ""
+    device = f"{prefix}device"
     return (
         device_relationships(device)
-        & Q(**{f"{prefix}__is_active": True})
+        & Q(**{f"{prefix}is_active": True})
         & (
-            Q(**{f"{prefix}__gateway__isnull": True})
+            Q(**{f"{prefix}gateway__isnull": True})
             | Q(
                 **{
-                    f"{prefix}__gateway__site_id": F(f"{device}__site_id"),
-                    f"{prefix}__gateway__organization_id": F(f"{device}__organization_id"),
-                    f"{prefix}__gateway__is_active": True,
+                    f"{prefix}gateway__site_id": F(f"{device}__site_id"),
+                    f"{prefix}gateway__organization_id": F(f"{device}__organization_id"),
+                    f"{prefix}gateway__is_active": True,
                 }
             )
         )
         & (
-            Q(**{f"{prefix}__credential__isnull": True})
+            Q(**{f"{prefix}credential__isnull": True})
             | Q(
                 **{
-                    f"{prefix}__credential__organization_id": F(f"{device}__organization_id"),
-                    f"{prefix}__credential__is_active": True,
+                    f"{prefix}credential__organization_id": F(f"{device}__organization_id"),
+                    f"{prefix}credential__is_active": True,
                 }
             )
         )

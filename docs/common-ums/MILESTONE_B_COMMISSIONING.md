@@ -1,4 +1,4 @@
-# Equipment commissioning and monitoring candidate
+# Qualified equipment commissioning and monitoring
 
 ## Publish utility and equipment templates
 
@@ -68,7 +68,7 @@ mapping options, or unresolved compatibility causes validation to fail.
 
 ## Equipment role analytics
 
-These candidate routes use the existing equipment and utility analytics
+These PostgreSQL-qualified routes use the existing equipment and utility analytics
 switches. Each input requires independent resource scope, feature
 entitlement, and telemetry permission. Period endpoints use the historic
 tenant, organization, site, and location recorded with the observations.
@@ -113,6 +113,11 @@ response shape.
 
 ## Qualification
 
+The owner qualified `4642582` on PostgreSQL 17.12 with 104 passing cases,
+three passing subtests, two deselected TimescaleDB cases, and 81% coverage
+in 57.47 seconds. The command exited 0. The linked OpenAPI artifact keeps
+its original filename as recorded in the qualified commit.
+
 Local database-independent regression passed 73 tests and three subtests in
 4.27 seconds, with 33 cases deselected. Coverage was 53% (6,168 statements
 measured and 2,881 missed). Eight focused smoke tests passed in an isolated
@@ -124,7 +129,7 @@ run does not qualify PostgreSQL locking or migrations.
 OpenAPI passed strict validation. All operations and components in the
 qualified roles and trends artifact compare equal in the candidate
 revision. The candidate adds four paths. Migration autodetection found no
-new changes. See [handoff](HANDOFF.md) for the 104-case PostgreSQL host run.
+new changes. See [test strategy](TEST_STRATEGY.md) for the owner evidence.
 
 ## Remaining scope
 
@@ -135,3 +140,7 @@ authoritative, disjoint metering boundaries. Equipment efficiency for non-energy
 and their dashboard indicators remain open. The broader onboarding, BI/ESG, alert, notification,
 maintenance, additional reporting, and performance and recovery gates are
 tracked in the task register.
+
+
+For the subsequent RTU, SNMP trap, advanced MQTT delivery, and rollup work,
+see the [protocol and rollup candidate](PROTOCOL_AND_ROLLUP_CANDIDATE.md).

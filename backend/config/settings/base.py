@@ -134,6 +134,7 @@ REPORT_STORAGE_ROOT = Path(env("REPORT_STORAGE_ROOT", str(BASE_DIR / "report-art
 
 CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS")
 
+ALERT_API_ENABLED = env_bool("ALERT_API_ENABLED", False)
 EDGE_API_ENABLED = env_bool("EDGE_API_ENABLED", False)
 BMS_TELEMETRY_API_ENABLED = env_bool("BMS_TELEMETRY_API_ENABLED", False)
 WORKSPACE_API_ENABLED = env_bool("WORKSPACE_API_ENABLED", False)
@@ -175,6 +176,10 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
+    "ENUM_NAME_OVERRIDES": {
+        "MeasurementFreshnessStatus": "apps.telemetry.services.freshness.FRESHNESS_STATUSES",
+        "StatusEnum": "apps.devices.models.DeviceStatus",
+    },
 }
 
 REDIS_BROKER_URL = env("REDIS_BROKER_URL", "redis://localhost:6379/0")

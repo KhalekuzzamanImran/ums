@@ -3,7 +3,7 @@
 Paths are relative to `/api/v1/`. The mounted BMS workflow passed on both
 storage configurations at `57803cf`. The subsequent owner runs also passed
 expanded offline commissioning and equipment inventory acceptance. The
-onboarding release still needs a durable Git commit.
+onboarding release is recorded in the owner-qualified commit `4642582`.
 
 | Surface | Evidence | Release requirement |
 | --- | --- | --- |
@@ -19,6 +19,8 @@ onboarding release still needs a durable Git commit.
 | `GET equipment/assets/<asset UUID>/roles/` | Independently scoped measurement devices, roles and canonical units | Passed ordinary PostgreSQL with `configuration.0004` |
 | `GET analytics/devices/<device UUID>/consumption-trend/` and `.../production-trend/` | Uses the existing utility feature, action and scope gates for a bounded per-device series | Passed ordinary PostgreSQL |
 | BACnet controller and edge administration | Platform command manifests and audited collector operations | Commissioning and owner-only credential handling passed on actual hypertables |
+| `GET equipment/assets/<asset UUID>/analytics/{period,intensity,energy-efficiency,runtime}/` | Both equipment and utility analytics switches. Owner-qualified at `4642582` | Each input separately requires feature, action and device scope |
+| `GET analytics/rollups/<revision UUID>/` and `.../trend/` | Utility analytics switch. Passed owner PostgreSQL qualification in the working tree | Scoped metering plan and independent authorization for all measurements |
 
 All seven switches default off. This is the candidate configuration for the
 qualified BMS workflows on TimescaleDB, after the prerequisites in
@@ -79,3 +81,5 @@ with up to 62 buckets, 31 days and 5,000 source readings. Each bucket returns
 its own completeness, quantity and rollover count. Counters share the
 boundary sample across adjacent buckets. Incremental readings contribute
 only to their ending bucket. Responses identify the measurement and method.
+
+[Rollup and protocol commissioning candidate](PROTOCOL_AND_ROLLUP_CANDIDATE.md)

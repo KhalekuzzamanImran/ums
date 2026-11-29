@@ -73,8 +73,27 @@ def _code(value):
     return isinstance(value, str) and len(value) <= 100 and CODE.fullmatch(value)
 
 
+def validate_widget_layout(widget, occupied):
+    x, y, w, h = (widget[key] for key in ("x", "y", "width", "height"))
+    if (
+        any(type(value) is not int for value in (x, y, w, h))
+        or min(x, y) < 0
+        or min(w, h) < 1
+        or x + w > 12
+        or y + h > 100
+    ):
+        raise ValueError("Widget is outside the grid.")
+    cells = {(i, j) for i in range(x, x + w) for j in range(y, y + h)}
+    if cells & occupied:
+        raise ValueError("Widgets overlap.")
+    occupied.update(cells)
+
+
 def validate_definition(definition):
-    if not isinstance(definition, dict) or definition.keys() != {"navigation", "dashboards"}:
+    required = {"navigation", "dashboards"}
+    if not isinstance(definition, dict) or not required <= definition.keys() <= required | {
+        "indicator_dashboards"
+    }:
         raise ValueError("Expected navigation and dashboards.")
     node_codes = set()
 
@@ -152,19 +171,7 @@ def validate_definition(definition):
             ):
                 raise ValueError("Invalid widget.")
             widget_codes.add(widget["code"])
-            x, y, w, h = (widget[key] for key in ("x", "y", "width", "height"))
-            if (
-                any(type(value) is not int for value in (x, y, w, h))
-                or min(x, y) < 0
-                or min(w, h) < 1
-                or x + w > 12
-                or y + h > 100
-            ):
-                raise ValueError("Widget is outside the grid.")
-            cells = {(i, j) for i in range(x, x + w) for j in range(y, y + h)}
-            if cells & occupied:
-                raise ValueError("Widgets overlap.")
-            occupied.update(cells)
+            validate_widget_layout(widget, occupied)
             for field in ("device", "metric"):
                 if not isinstance(widget[field], str) or str(UUID(widget[field])) != widget[field]:
                     raise ValueError("Widget bindings must use canonical UUIDs.")
@@ -202,6 +209,10 @@ def save_workspace(organization_id, definition, *, actor, publish=False):
                 if not binding.metric.is_active:
                     raise ValueError("The utility widget measurement must be active.")
                 _validate_utility_binding(binding, feature)
+    if "indicator_dashboards" in definition:
+        from apps.workspace.indicator_dashboards import validate_indicator_dashboards
+
+        validate_indicator_dashboards(organization, definition["indicator_dashboards"])
     latest = (
         WorkspaceRevision.objects.filter(organization=organization).order_by("-version").first()
     )
