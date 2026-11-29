@@ -2,6 +2,11 @@ from api.bounded_json import BoundedJSONParser
 from api.organization_scope import resolve_organization_scope
 from api.release import ReleaseControlledView
 from apps.alerts.models import AlertInstance
+from apps.alerts.services.derived_incidents import (
+    derived_incident_events,
+    get_derived_incident,
+    transition_derived_incident,
+)
 from apps.alerts.services.interactive import (
     AlertTransitionError,
     get_numeric_alert,
@@ -16,7 +21,7 @@ from apps.alerts.services.numeric_evaluation import (
 )
 from apps.capabilities.effective import feature_allows_device
 from apps.devices.models import Device
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.shortcuts import get_object_or_404
 from django.urls import path
 from drf_spectacular.utils import OpenApiResponse, extend_schema
@@ -134,6 +139,68 @@ class AlertEventsView(ReleaseControlledView):
         return Response(AlertEventList({"results": rows[:100], "truncated": len(rows) > 100}).data)
 
 
+class DerivedIncidentResult(NumericAlertResult):
+    device = None
+    site = serializers.UUIDField(source="site.public_id", allow_null=True)
+
+
+class DerivedIncidentView(ReleaseControlledView):
+    release_setting = "ALERT_API_ENABLED"
+    parser_classes = (BoundedJSONParser,)
+
+    @extend_schema(responses=DerivedIncidentResult)
+    def get(self, request, alert_id):
+        org, site = resolve_organization_scope(request)
+        try:
+            alert = get_derived_incident(
+                request.user, org, alert_id, site=site, location=request.location_context
+            )
+        except (ObjectDoesNotExist, PermissionDenied, ValueError) as exc:
+            raise NotFound from exc
+        return Response(DerivedIncidentResult(alert).data)
+
+    @extend_schema(
+        request=NumericAlertAction,
+        responses={
+            200: DerivedIncidentResult,
+            409: OpenApiResponse(description="Invalid transition."),
+        },
+    )
+    def post(self, request, alert_id):
+        org, site = resolve_organization_scope(request)
+        action = NumericAlertAction(data=request.data)
+        action.is_valid(raise_exception=True)
+        try:
+            alert = transition_derived_incident(
+                request.user,
+                org,
+                alert_id,
+                site=site,
+                location=request.location_context,
+                **action.validated_data,
+            )
+        except AlertTransitionError as exc:
+            raise AlertTransitionConflict(str(exc)) from exc
+        except (ObjectDoesNotExist, PermissionDenied, ValueError) as exc:
+            raise NotFound from exc
+        return Response(DerivedIncidentResult(alert).data)
+
+
+class DerivedIncidentEventsView(ReleaseControlledView):
+    release_setting = "ALERT_API_ENABLED"
+
+    @extend_schema(responses=AlertEventList)
+    def get(self, request, alert_id):
+        org, site = resolve_organization_scope(request)
+        try:
+            rows = derived_incident_events(
+                request.user, org, alert_id, site=site, location=request.location_context
+            )
+        except (ObjectDoesNotExist, PermissionDenied, ValueError) as exc:
+            raise NotFound from exc
+        return Response(AlertEventList({"results": rows[:100], "truncated": len(rows) > 100}).data)
+
+
 class OperationalAlertQuery(serializers.Serializer):
     device = serializers.UUIDField()
     active_only = serializers.BooleanField(required=False, default=False)
@@ -187,6 +254,12 @@ class OperationalAlertListView(ReleaseControlledView):
 
 
 urlpatterns = [
+    path("alerts/derived/<uuid:alert_id>/", DerivedIncidentView.as_view(), name="derived-incident"),
+    path(
+        "alerts/derived/<uuid:alert_id>/events/",
+        DerivedIncidentEventsView.as_view(),
+        name="derived-incident-events",
+    ),
     path("alerts/instances/", OperationalAlertListView.as_view(), name="operational-alert-list"),
     path("alerts/numeric/<uuid:alert_id>/", NumericAlertView.as_view(), name="numeric-alert"),
     path(

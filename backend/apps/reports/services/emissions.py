@@ -31,7 +31,7 @@ def authorize_emission_report(user, organization, parameters):
 def emission_report_dataset(run):
     from apps.reports.services.core import ReportDataset
 
-    if run.trigger_type != "MANUAL" or not run.requested_by_id:
+    if not run.requested_by_id or run.trigger_type not in ("MANUAL", "SCHEDULED"):
         raise PermissionDenied
     result = authorize_emission_report(run.requested_by, run.organization, run.parameters)
     evidence = result.evidence

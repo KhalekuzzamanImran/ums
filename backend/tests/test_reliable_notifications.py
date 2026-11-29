@@ -47,7 +47,7 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
     settings.NOTIFICATION_ROUTING_ENABLED = True
     settings.NOTIFICATION_DELIVERY_ENABLED = True
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
-    (tenant, _), (endpoint, _) = resources
+    (tenant, _), (endpoint, foreign) = resources
     device, org = endpoint.device, endpoint.device.organization
     admin = User.objects.create_superuser(email="sender-admin@example.test")
     recipient = User.objects.create_user(email="receiver@example.test")
@@ -220,11 +220,72 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
             }
         ],
     }
+    extra_widgets = [
+        {
+            "code": kind,
+            "label": kind,
+            "kind": kind,
+            "filters": {"severity": "WARNING", "lookback_hours": 24},
+            "x": 4,
+            "y": index * 2,
+            "width": 4,
+            "height": 2,
+        }
+        for index, kind in enumerate(
+            ("active_alerts", "unacknowledged_alerts", "unread_notifications")
+        )
+    ]
+    definition["operations_dashboards"][0]["widgets"].extend(extra_widgets)
     save_workspace(org.public_id, definition, actor=admin)
     assert client.get(widget, **headers).status_code == 404
     save_workspace(org.public_id, definition, actor=admin, publish=True)
     assert "sources" not in client.get(dashboards, **headers).json()["dashboards"][0]["widgets"][0]
     assert client.get(widget, **headers).json()["counts"] == {"unread": 2}
+
+    def counts(kind):
+        return client.get(
+            reverse("operations-widget", args=["operations", kind]), **headers
+        ).json()["counts"]
+
+    assert counts("active_alerts") == {"active": 1}
+    assert counts("unread_notifications") == {"unread": 2}
+    assert counts("unacknowledged_alerts") == {"unacknowledged": 1}
+    foreign_rule = AlertRule.objects.create(
+        organization=foreign.device.organization, code="FOREIGN", name="Foreign"
+    )
+    AlertInstance.objects.create(
+        organization=foreign.device.organization,
+        rule=foreign_rule,
+        site=foreign.device.site,
+        device=foreign.device,
+        dedup_key="foreign-incident",
+        title="Foreign incident",
+        severity="WARNING",
+        first_triggered_at=now,
+        last_triggered_at=now,
+        context=alert.context,
+    )
+    assert counts("active_alerts") == {"active": 1}
+    new_alert = AlertInstance.objects.create(
+        organization=org,
+        rule=rule,
+        site=device.site,
+        device=device,
+        dedup_key="new-incident",
+        title="New incident",
+        severity="WARNING",
+        first_triggered_at=now,
+        last_triggered_at=now,
+        context=alert.context,
+    )
+    assert counts("active_alerts") == {"active": 2}
+    new_alert.status = "ACKNOWLEDGED"
+    new_alert.acknowledged_at = now
+    new_alert.save(update_fields=["status", "acknowledged_at"])
+    assert counts("unacknowledged_alerts") == {"unacknowledged": 1}
+    new_alert.status = "RESOLVED"
+    new_alert.save(update_fields=["status"])
+    assert counts("active_alerts") == {"active": 1}
     read = reverse("notification-inbox-read", args=[web.public_id])
     inbox = client.get(url, **headers).json()["results"]
     assert len(inbox) == 2
@@ -233,6 +294,7 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
     assert stamp
     assert client.post(read, **headers).json()["read_at"] == stamp
     assert client.get(widget, **headers).json()["counts"] == {"unread": 1}
+    assert counts("unread_notifications") == {"unread": 1}
     AlertOccurrence.objects.create(alert=alert, occurrence_type="TRIGGERED", occurred_at=now)
     assert route_recent_occurrences() == 2
     role.permissions.remove(permission)

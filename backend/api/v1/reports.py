@@ -8,7 +8,7 @@ from apps.reports.services.interactive import request_report
 from apps.reports.tasks import generate_report
 from django.db import transaction
 from django.http import FileResponse
-from django.urls import path
+from django.urls import include, path
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -98,6 +98,7 @@ class ReportDownloadView(ReleaseControlledView):
 
 
 urlpatterns = [
+    path("reports/", include("api.v1.report_schedules")),
     path("reports/runs/", ReportRequestView.as_view()),
     path("reports/runs/<uuid:run_id>/", ReportRunStatusView.as_view()),
     path("reports/artifacts/<uuid:artifact_id>/", ReportDownloadView.as_view()),

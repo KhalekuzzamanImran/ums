@@ -62,6 +62,10 @@ def transition_numeric_alert(
     alert = get_numeric_alert(
         user, organization, alert_id, site=site, location=location, write=True, schemes=schemes
     )
+    return apply_alert_transition(user, organization, alert, action)
+
+
+def apply_alert_transition(user, organization, alert, action):
     if action == "acknowledge" and alert.status == AlertStatus.ACKNOWLEDGED:
         return alert
     if action == "resolve" and alert.status == AlertStatus.RESOLVED:

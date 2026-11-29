@@ -65,7 +65,7 @@ def authorize_bms_report(user, organization, params):
 def bms_report_dataset(run):
     from apps.reports.services.core import ReportDataset
 
-    if run.trigger_type != "MANUAL" or not run.requested_by_id:
+    if not run.requested_by_id or run.trigger_type not in ("MANUAL", "SCHEDULED"):
         raise PermissionDenied("BMS history requires an interactive requester.")
     device, metric_id, start, end = authorize_bms_report(
         run.requested_by, run.organization, run.parameters

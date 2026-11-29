@@ -56,9 +56,17 @@ focused TimescaleDB BMS workflow passed. Live integration remains open.
 ## Derived-indicator alert checkpoint
 
 Gate 1 remains open. The evaluator and its background identity have focused
-PostgreSQL evidence. The existing interactive operational alert paths accept
-device-bound numeric and measurement-monitor incidents, so derived incident
-interaction and further protocol-event coverage remain to be verified.
+PostgreSQL evidence. The derived incident API now covers authorized detail,
+acknowledgment, resolution and event history, with a mounted source-revocation
+regression. Further normalized protocol-event coverage remains open.
+
+## Scheduled reporting and operational summaries
+
+| Requirement | Evidence | Remaining gap |
+| --- | --- | --- |
+| RPT-01 | Migration `reports.0003`, owner-bound schedule and run, relative windows, immutable slot and handler identity, mounted progress and private downloads | Distributed broker and worker restart acceptance and additional report handlers |
+| DASH-01 | Typed operations filters, scoped source checks, mounted alert and work order updates, inbox read changes and revocation coverage | Full dashboard template catalog and additional operational and analytical widgets |
+| OPS-07 | Derived incident detail, transitions and history use the shared alert lifecycle and revalidate indicator inputs | Remaining protocol-event work is tracked under OPS-03 |
 
 `alerts.0006` adds bounded maximum result age and `alerts.0007` adds the
 persisted scoped evaluation identity and scheduling cursor. The audited

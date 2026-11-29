@@ -29,6 +29,7 @@ from apps.reports.tasks import generate_report
 from apps.telemetry.models import LatestNumericTelemetry, NumericTelemetry
 from apps.tenancy.models import TenantMembership
 from apps.users.models import User
+from apps.workspace.services import save_workspace
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
@@ -46,6 +47,7 @@ def test_recurring_and_corrective_orders_enforce_scope_and_checklists(
 ):
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
     settings.MAINTENANCE_API_ENABLED = True
+    settings.WORKSPACE_API_ENABLED = True
     settings.MAINTENANCE_SCHEDULING_ENABLED = True
     settings.OBJECT_STORAGE_BACKEND = "local"
     settings.REPORT_STORAGE_ROOT = tmp_path
@@ -180,6 +182,35 @@ def test_recurring_and_corrective_orders_enforce_scope_and_checklists(
     assert action("cancel", note="Wrong state").status_code == 409
 
     orders = reverse("work-orders")
+    save_workspace(
+        org.public_id,
+        {
+            "navigation": [],
+            "dashboards": [],
+            "operations_dashboards": [
+                {
+                    "code": "service",
+                    "label": "Service",
+                    "widgets": [
+                        {
+                            "code": "open",
+                            "kind": "open_work_orders",
+                            "label": "Open work orders",
+                            "filters": {"equipment": str(asset.public_id), "lookback_hours": 24},
+                            "x": 0,
+                            "y": 0,
+                            "width": 4,
+                            "height": 2,
+                        }
+                    ],
+                }
+            ],
+        },
+        actor=admin,
+        publish=True,
+    )
+    widget = reverse("operations-widget", args=["service", "open"])
+    assert client.get(widget, **headers).json()["counts"] == {"open": 0}
     corrective = client.post(
         orders,
         {
@@ -192,6 +223,7 @@ def test_recurring_and_corrective_orders_enforce_scope_and_checklists(
         **headers,
     )
     assert corrective.status_code == 201, corrective.json()
+    assert client.get(widget, **headers).json()["counts"] == {"open": 1}
     assert corrective.json()["plan"] is None
     assert (
         len(client.get(orders, {"asset": str(asset.public_id)}, **headers).json()["results"]) == 2
@@ -221,6 +253,7 @@ def test_recurring_and_corrective_orders_enforce_scope_and_checklists(
         assert b"Inspected and recorded pressure." in stream.read()
     role.permissions.remove(Permission.objects.get(codename="view_workorder"))
     assert client.get(url, **headers).status_code == 404
+    assert client.get(widget, **headers).status_code == 404
     with pytest.raises(PermissionDenied):
         open_artifact(technician, org, artifact)
 

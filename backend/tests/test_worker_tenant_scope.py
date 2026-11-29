@@ -6,7 +6,6 @@ from apps.configuration.models import CollectionConfigurationRevision
 from apps.devices.models import Device, DeviceEndpoint
 from apps.organizations.models import Organization, OrganizationUnit, Site
 from apps.reports.models import ReportDefinition, ReportRun, ReportSchedule
-from apps.reports.services.core import ReportDataset
 from apps.reports.tasks import generate_report
 from apps.scheduler.models import PollRun
 from apps.scheduler.services.runtime import PollRunService
@@ -84,7 +83,7 @@ def test_ingestion_rejects_foreign_device_before_creating_batch(resources):
     assert not IngestionBatch.objects.exists()
 
 
-def test_report_task_checks_owner_and_scopes_artifact_key(resources, settings, tmp_path):
+def test_report_task_rejects_legacy_schedule_without_an_owner(resources, settings, tmp_path):
     (tenant, other), (endpoint, _) = resources
     settings.REPORT_STORAGE_ROOT = tmp_path
     settings.OBJECT_STORAGE_BACKEND = "local"
@@ -106,14 +105,10 @@ def test_report_task_checks_owner_and_scopes_artifact_key(resources, settings, t
     )
     assert generate_report(run.pk, str(other.public_id)) is None
     assert not run.artifacts.exists()
-    with patch(
-        "apps.reports.services.core.ReportDataSourceRegistry.get",
-        return_value=lambda org, params: ReportDataset(("value",), ((1,),)),
-    ):
-        assert generate_report(run.pk, str(tenant.public_id)) == str(run.public_id)
-    artifact = run.artifacts.get()
-    assert artifact.storage_key == f"reports/{tenant.public_id}/{run.public_id}.csv"
-    assert (tmp_path / artifact.storage_key).is_file()
+    assert generate_report(run.pk, str(tenant.public_id)) is None
+    run.refresh_from_db()
+    assert run.error_code == "REPORT_SCOPE_OR_PARAMETERS"
+    assert not run.artifacts.exists()
 
 
 def test_notification_dispatch_excludes_cross_tenant_channel(resources, settings):

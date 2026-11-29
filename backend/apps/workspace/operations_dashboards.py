@@ -13,6 +13,7 @@ from apps.notifications.services.reliable_delivery import delivery_ownership
 from apps.notifications.services.routing import FEATURE as NOTIFICATION_FEATURE
 from apps.notifications.services.routing import recipient_address
 from apps.workspace.indicator_dashboards import validate_bound_dashboards
+from apps.workspace.operation_queries import query_sources, validate_query
 from apps.workspace.services import _published
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
@@ -28,13 +29,19 @@ INBOX_LIMIT = 100
 
 def validate_operations_dashboards(organization, dashboards):
     def bind(widget):
-        kind, sources = widget["kind"], widget["sources"]
-        if (
-            not isinstance(kind, str)
-            or kind not in KINDS
-            or not isinstance(sources, list)
-            or not 1 <= len(sources) <= SOURCE_LIMIT
-        ):
+        kind = widget["kind"]
+        if not isinstance(kind, str) or kind not in KINDS:
+            raise ValueError("Use a registered operational widget.")
+        if "filters" in widget:
+            validate_query(
+                organization,
+                widget["filters"],
+                orders=kind in ORDERS,
+                inbox=kind == "unread_notifications",
+            )
+            return
+        sources = widget["sources"]
+        if not isinstance(sources, list) or not 1 <= len(sources) <= SOURCE_LIMIT:
             raise ValueError("Use a registered operational widget and one to twenty sources.")
         try:
             if any(not isinstance(value, str) or str(UUID(value)) != value for value in sources):
@@ -50,26 +57,30 @@ def validate_operations_dashboards(organization, dashboards):
         if rows.count() != len(sources):
             raise ValueError("A widget source is unavailable in this organization.")
 
-    validate_bound_dashboards(dashboards, {"kind", "sources"}, bind)
+    validate_bound_dashboards(dashboards, ({"kind", "sources"}, {"kind", "filters"}), bind)
 
 
 def _sources(request, widget):
     kind = widget["kind"]
     scope = {"site": request.site_context, "location": request.location_context}
     user, org = request.user, request.organization
-    if kind in ORDERS:
-        if not settings.MAINTENANCE_API_ENABLED:
-            raise PermissionDenied
-        return [read_work_order(user, org, source, **scope) for source in widget["sources"]]
-    if not settings.ALERT_API_ENABLED or (
-        kind == "unread_notifications" and not settings.NOTIFICATION_API_ENABLED
+    orders = kind in ORDERS
+    inbox = kind == "unread_notifications"
+    if not (settings.MAINTENANCE_API_ENABLED if orders else settings.ALERT_API_ENABLED) or (
+        inbox and not settings.NOTIFICATION_API_ENABLED
     ):
         raise PermissionDenied
+    if "filters" in widget:
+        return query_sources(
+            request, widget["filters"], orders=orders, inbox=inbox, schemes=SCHEMES
+        )
+    if orders:
+        return [read_work_order(user, org, source, **scope) for source in widget["sources"]]
     alerts = [
         get_numeric_alert(user, org, source, schemes=SCHEMES, **scope)
         for source in widget["sources"]
     ]
-    if kind == "unread_notifications" and not all(
+    if inbox and not all(
         feature_allows_device(
             user, org, alert.device, NOTIFICATION_FEATURE, "alerts.view_alertinstance"
         )
@@ -143,7 +154,9 @@ def visible_operations_dashboards(request):
                 _sources(request, widget)
             except (ObjectDoesNotExist, PermissionDenied):
                 continue
-            widgets.append({key: value for key, value in widget.items() if key != "sources"})
+            widgets.append(
+                {key: value for key, value in widget.items() if key not in {"sources", "filters"}}
+            )
         if widgets:
             result.append({**dashboard, "widgets": widgets})
     return result

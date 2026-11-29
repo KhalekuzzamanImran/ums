@@ -12,6 +12,7 @@ WIDGET_LIMIT = 20
 
 
 def validate_bound_dashboards(dashboards, extra_fields, validate_binding):
+    alternatives = (extra_fields,) if isinstance(extra_fields, set) else extra_fields
     if not isinstance(dashboards, list) or len(dashboards) > 8:
         raise ValueError("Use at most eight bound dashboards.")
     seen, count = set(), 0
@@ -32,7 +33,10 @@ def validate_bound_dashboards(dashboards, extra_fields, validate_binding):
             if (
                 count > WIDGET_LIMIT
                 or not isinstance(widget, dict)
-                or widget.keys() != {"code", "label", "x", "y", "width", "height"} | extra_fields
+                or not any(
+                    widget.keys() == {"code", "label", "x", "y", "width", "height"} | fields
+                    for fields in alternatives
+                )
                 or not _code(widget["code"])
                 or widget["code"] in codes
                 or not _label(widget["label"])

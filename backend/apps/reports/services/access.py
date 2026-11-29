@@ -87,9 +87,18 @@ def _available_artifacts(organization):
     )
 
 
-def _authorize_report_data(user, organization, run):
+def authorize_report_data(user, organization, run):
     from apps.reports.services.scoped_handlers import INTERACTIVE_REPORTS
 
+    if run.trigger_type == "SCHEDULED" and (
+        user.is_superuser
+        or run.requested_by_id != user.pk
+        or not run.definition.is_active
+        or run.scheduled_handler_key != run.definition.handler_key
+        or not may_run_organization_report(user, organization, "reports.add_reportrun")
+        or run.definition.handler_key not in INTERACTIVE_REPORTS
+    ):
+        raise PermissionDenied("Scheduled report access is unavailable.")
     if handler := INTERACTIVE_REPORTS.get(run.definition.handler_key):
         try:
             handler[0](user, organization, run.parameters)
@@ -120,13 +129,13 @@ def report_run_status(user, organization, run_id):
             Q(definition__organization=organization) | Q(definition__organization__isnull=True),
             public_id=run_id,
             organization=organization,
-            trigger_type="MANUAL",
+            trigger_type__in=("MANUAL", "SCHEDULED"),
             requested_by=user,
         )
         .select_related("definition")
         .get()
     )
-    _authorize_report_data(user, organization, run)
+    authorize_report_data(user, organization, run)
     artifact_id = None
     if run.status == ReportRunStatus.SUCCEEDED and may_run_organization_report(
         user, organization, "reports.view_reportartifact"
@@ -164,7 +173,7 @@ def open_artifact(user, organization, artifact_id):
     if artifact is None:
         raise FileNotFoundError
     run = artifact.report_run
-    _authorize_report_data(user, organization, run)
+    authorize_report_data(user, organization, run)
     path, filename, content_type = _private_local_path(organization, run, artifact)
     stream = path.open("rb")
     try:

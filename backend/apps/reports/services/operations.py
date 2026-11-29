@@ -46,7 +46,7 @@ def authorize_work_order_report(user, organization, parameters):
 
 
 def _actor(run):
-    if run.trigger_type != "MANUAL" or not run.requested_by_id:
+    if not run.requested_by_id or run.trigger_type not in ("MANUAL", "SCHEDULED"):
         raise PermissionDenied
     return run.requested_by
 

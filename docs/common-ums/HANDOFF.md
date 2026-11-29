@@ -317,3 +317,69 @@ scheduled report authorization, unified onboarding and customer acceptance
 remain open. The derived alert evaluator is implemented and has focused
 PostgreSQL evidence at `70f9d34`. Gate 1 formal acceptance remains open for
 remaining protocol events and derived alert lifecycle integration.
+
+## Authorized report schedules
+
+The authenticated schedule creator becomes the execution identity. Creation
+leaves the schedule inactive. Activation requires current organization-wide
+report permissions and independently checks the selected report handler's
+sources. Only registered handlers with source authorization are eligible.
+Existing schedules without an execution identity are excluded from dispatch.
+Their already queued runs cannot generate an artifact.
+
+Schedules use five-field cron with an IANA timezone. The scheduler skips
+nonexistent wall-clock times during a spring-forward transition and uses the
+first occurrence of a repeated time during fall-back. On late dispatch it
+queues one run for the stored due slot and computes the next slot after the
+current time. Additional missed slots are skipped. Relative windows end at
+the stored slot and subtract the configured number of elapsed hours.
+
+A unique schedule and slot pair prevents duplicate runs. After a failed
+broker publication or dispatcher restart, the next dispatcher tick offers
+queued runs again. The worker locks the run and validates its owner,
+configuration and source authorization before generation. A failed report
+is recorded as a terminal outcome. The next recurrence is independent.
+Deactivation blocks queued execution. Historical scheduled progress and
+downloads are limited to the recorded execution owner with current report
+and source grants. A scheduled run pins its report handler. A handler change
+blocks execution and access to existing artifacts from that run. Execution
+also rejects any change to the materialized parameters during revalidation.
+
+A relative report uses a registered definition with datetime parameters
+named `start` and `end`. Submit the definition UUID, name, cron
+`expression`, IANA `zone`, `output_format`, non-time `parameters`,
+and `lookback_hours` to the schedule creation route. Activate the returned
+schedule with `{"active": true}`. The existing progress and download URLs
+use the run and artifact UUIDs returned through the schedule history and run
+progress routes.
+
+## Dynamic operations filters and derived incidents
+
+An operations widget can use a `filters` object in place of `sources`.
+It requires `lookback_hours` from 1 to 744. It accepts applicable status,
+severity, acknowledgment and due-date enums, and scoped site, location,
+equipment and utility system UUIDs. Inbox widgets cover unread sent web
+notifications for the current user. The query intersects the published
+filters with workspace context and the device scope allowed by the current
+feature and action grants. The registered handler checks individual source
+provenance before counting. Counts are bounded to the newest 100 candidate
+records and, for inbox widgets, the newest 100 unread deliveries. Static
+bindings keep their existing behavior.
+
+Derived incident detail, transitions and occurrence history use the existing
+alert lifecycle and reauthorize the recorded indicator inputs at read time.
+The derived endpoints use the alert API release switch. The existing numeric
+alert routes and their schemas are preserved. Broader protocol-event mappings
+and delayed-event policy remain open.
+
+The ordinary PostgreSQL 17.12 regression passed 133 tests and three subtests,
+with two TimescaleDB tests deselected. Statement coverage was 85.84%
+(10,472 statements, 1,483 missed), runtime was 302.85 seconds, and the stage
+exited 0. The suite covers scheduled dispatch replay, wrong tenant worker
+calls, revocation before execution, artifact access after revocation and
+after a handler change,
+dynamic alert and work order updates, and derived incident source revocation.
+The focused mounted BMS test passed on TimescaleDB 2.32.1 in 117.58 seconds
+with 51% focused statement coverage and exit code 0. Strict OpenAPI
+validation passed for versions 1.6.0-rc.1 and 1.7.0-rc.1 and comparison
+preserved existing paths and components.

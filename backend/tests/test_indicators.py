@@ -69,6 +69,7 @@ def test_indicator_publication_execution_history_and_worker_scope(
 ):
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
     settings.ALERT_MONITORING_ENABLED = True
+    settings.ALERT_API_ENABLED = True
     settings.UTILITY_ANALYTICS_API_ENABLED = True
     settings.WORKSPACE_API_ENABLED = True
     settings.OBJECT_STORAGE_BACKEND = "local"
@@ -233,6 +234,25 @@ def test_indicator_publication_execution_history_and_worker_scope(
     assert AlertInstance.objects.get(rule=alert_rule).context["last_result"] == str(
         calculated.public_id
     )
+    incident = AlertInstance.objects.get(rule=alert_rule)
+    incident_url = reverse("derived-incident", args=[incident.public_id])
+    events_url = reverse("derived-incident-events", args=[incident.public_id])
+    assert api.get(incident_url, **headers).status_code == 404
+    role.permissions.add(Permission.objects.get(codename="view_alertinstance"))
+    assert api.get(incident_url, **headers).json()["status"] == "OPEN"
+    assert (
+        api.post(incident_url, {"action": "acknowledge"}, format="json", **headers).status_code
+        == 404
+    )
+    role.permissions.add(Permission.objects.get(codename="change_alertinstance"))
+    assert (
+        api.post(incident_url, {"action": "acknowledge"}, format="json", **headers).json()["status"]
+        == "ACKNOWLEDGED"
+    )
+    assert {row["event"] for row in api.get(events_url, **headers).json()["results"]} == {
+        "TRIGGERED",
+        "ACKNOWLEDGED",
+    }
     task_args = [
         str(tenant.public_id),
         str(org.public_id),
@@ -314,7 +334,13 @@ def test_indicator_publication_execution_history_and_worker_scope(
         stream, _, _ = open_artifact(reader, org, status["artifact_id"])
         with stream:
             assert stream.read().startswith(magic)
+    assert (
+        api.post(incident_url, {"action": "resolve"}, format="json", **headers).json()["status"]
+        == "RESOLVED"
+    )
     role.permissions.remove(Permission.objects.get(codename="view_numerictelemetry"))
+    assert api.get(incident_url, **headers).status_code == 404
+    assert api.get(events_url, **headers).status_code == 404
     with pytest.raises(PermissionDenied):
         evaluate_derived_alert(
             tenant.public_id, alert_rule.public_id, now=now + timedelta(seconds=1)

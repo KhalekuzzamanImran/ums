@@ -97,3 +97,15 @@ The operations dashboard API lists visible widgets at
 `GET /api/v1/workspace/operations-dashboards/{dashboard}/widgets/{widget}/`.
 Both routes require the workspace release switch and normal tenant and
 organization context. [OpenAPI v1.5.0-rc.1](openapi/v1.5.0-rc.1-operations-dashboards.yaml).
+
+Scheduled reports use `POST /api/v1/reports/schedules/`,
+`POST /api/v1/reports/schedules/{schedule_id}/activation/`, and
+`GET /api/v1/reports/schedules/{schedule_id}/runs/`. The existing progress
+and artifact routes also serve scheduled runs to their execution owner.
+[OpenAPI v1.6.0-rc.1](openapi/v1.6.0-rc.1-report-schedules.yaml).
+
+Derived incidents are available at `GET /api/v1/alerts/derived/{alert_id}/`,
+with acknowledgment and resolution through `POST` on the same route.
+`GET /api/v1/alerts/derived/{alert_id}/events/` returns bounded occurrence
+history subject to current authorization of the recorded indicator sources.
+[OpenAPI v1.7.0-rc.1](openapi/v1.7.0-rc.1-derived-incidents.yaml).

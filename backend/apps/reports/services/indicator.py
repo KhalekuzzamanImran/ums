@@ -29,7 +29,7 @@ def authorize_indicator_report(user, organization, parameters):
 def indicator_report_dataset(run):
     from apps.reports.services.core import ReportDataset
 
-    if run.trigger_type != "MANUAL" or not run.requested_by_id:
+    if not run.requested_by_id or run.trigger_type not in ("MANUAL", "SCHEDULED"):
         raise PermissionDenied("This report requires an interactive requester.")
     result = authorize_indicator_report(run.requested_by, run.organization, run.parameters)
     headers = ("Name", "Start", "End", "Quantity", "Unit", "Quality")

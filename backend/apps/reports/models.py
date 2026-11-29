@@ -54,6 +54,9 @@ class ReportParameter(BaseModel):
 
 
 class ReportSchedule(ActiveModel):
+    execution_actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT
+    )
     organization = models.ForeignKey(
         Organization, on_delete=models.CASCADE, related_name="report_schedules"
     )
@@ -67,6 +70,7 @@ class ReportSchedule(ActiveModel):
     output_format = models.CharField(max_length=10, choices=ReportFormat.choices)
     next_run_at = models.DateTimeField(null=True, blank=True, db_index=True)
     last_run_at = models.DateTimeField(null=True, blank=True)
+    lookback_hours = models.PositiveSmallIntegerField(null=True, blank=True)
 
 
 class ReportRun(BaseModel):
@@ -94,11 +98,20 @@ class ReportRun(BaseModel):
         related_name="requested_reports",
     )
     requested_at = models.DateTimeField()
+    scheduled_for = models.DateTimeField(null=True, blank=True)
+    scheduled_handler_key = models.CharField(max_length=100, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     row_count = models.PositiveBigIntegerField(null=True, blank=True)
     error_code = models.CharField(max_length=100, blank=True)
     error_message = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("schedule", "scheduled_for"), name="uq_report_schedule_slot"
+            )
+        ]
 
 
 class ReportArtifact(BaseModel):
