@@ -174,3 +174,12 @@ equipment workspaces. The analytics registry also handles published utility
 rollups, indicator and ESG widgets. Equipment runtime, efficiency and
 intensity have authorized calculation services but still need full workspace
 bindings and template qualification.
+
+## Equipment analytics widgets
+
+The workspace now publishes `equipment_analytics_dashboards` backed by the
+qualified runtime, efficiency, intensity, readiness and freshness services.
+See [test evidence](TEST_STRATEGY.md#equipment-analytics-dashboard-qualification).
+Gate 2 still requires the remaining dashboard handlers, the reusable
+template catalog, report handlers, unified onboarding and both synthetic
+customer scenarios.

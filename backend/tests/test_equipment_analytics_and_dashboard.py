@@ -23,10 +23,11 @@ from apps.licensing.entitlements import LicenseEvaluation
 from apps.licensing.verification import VerifiedLicense
 from apps.metrics.models import DeviceModelMetric, Metric
 from apps.organizations.models import Location, OrganizationMembership, Role
-from apps.telemetry.models import NumericTelemetry, StateTelemetry
+from apps.telemetry.models import LatestNumericTelemetry, NumericTelemetry, StateTelemetry
 from apps.tenancy.models import MembershipStatus, TenantMembership
 from apps.users.models import User
 from apps.workspace.models import WorkspaceRevision
+from apps.workspace.services import save_workspace
 from django.contrib.auth.models import Permission
 from django.core.management import call_command
 from django.urls import reverse
@@ -294,6 +295,22 @@ def test_equipment_intensity_and_published_widgets_enforce_secondary_scope(
     widget = client.get(widget_route, query, **headers)
     assert widget.status_code == 200
     assert Decimal(widget.json()["quantity"]) == 60
+
+    grant = _assert_equipment_analytics_widgets(
+        client,
+        headers,
+        query,
+        settings=settings,
+        tenant=tenant,
+        other=other,
+        admin=admin,
+        asset=asset,
+        role=role,
+        reader=reader,
+        grant=grant,
+        meter_location=meter_location,
+        features=features,
+    )
     wrong_tenant = {**headers, "HTTP_X_TENANT_ID": str(other.public_id)}
     assert client.get(route, inputs, **wrong_tenant).status_code == 403
     NumericTelemetry.objects.filter(device=secondary).update(observed_tenant_id=other.public_id)
@@ -301,6 +318,247 @@ def test_equipment_intensity_and_published_widgets_enforce_secondary_scope(
     assert missing["quantity"] is None and missing["production"]["completeness"] == "NO_DATA"
     grant.delete()
     assert client.get(route, inputs, **headers).status_code == 404
+
+
+def _analytics_widget(code, kind, asset, x, y, **bindings):
+    return {
+        "code": code,
+        "label": code,
+        "kind": kind,
+        "asset": str(asset.public_id),
+        **bindings,
+        "x": x,
+        "y": y,
+        "width": 4,
+        "height": 2,
+    }
+
+
+def _assert_equipment_analytics_widgets(
+    client,
+    headers,
+    query,
+    *,
+    settings,
+    tenant,
+    other,
+    admin,
+    asset,
+    role,
+    reader,
+    grant,
+    meter_location,
+    features,
+):
+    """Published equipment analytics widgets reuse services and authorize every source."""
+    settings.BMS_TELEMETRY_API_ENABLED = True
+    org = asset.device.organization
+    ratio = {"consumption_role": "energy_in", "production_role": "energy_out"}
+    widgets = [
+        _analytics_widget("runtime", "runtime", asset, 0, 0, role="state"),
+        _analytics_widget("availability", "availability", asset, 4, 0, role="state"),
+        _analytics_widget("efficiency", "energy_efficiency", asset, 8, 0, **ratio),
+        _analytics_widget(
+            "intensity",
+            "intensity",
+            asset,
+            0,
+            2,
+            consumption_role="fuel",
+            production_role="output",
+        ),
+        _analytics_widget(
+            "energy_intensity",
+            "energy_intensity",
+            asset,
+            4,
+            2,
+            consumption_role="energy_in",
+            production_role="output",
+        ),
+        _analytics_widget("readiness", "readiness", asset, 8, 2),
+        _analytics_widget("freshness", "freshness", asset, 0, 4, role="fuel", max_age_seconds=300),
+    ]
+
+    def publish(entries):
+        definition = {
+            "navigation": [],
+            "dashboards": [],
+            "equipment_analytics_dashboards": [
+                {"code": "boiler_analytics", "label": "Boiler analytics", "widgets": entries}
+            ],
+        }
+        return save_workspace(org.public_id, definition, actor=admin, publish=True)
+
+    # Publication rejects bindings that the reused calculations cannot serve.
+    for invalid, message in (
+        (
+            _analytics_widget(
+                "bad",
+                "energy_efficiency",
+                asset,
+                0,
+                0,
+                **{
+                    "consumption_role": "fuel",
+                    "production_role": "output",
+                },
+            ),
+            "Wh, kWh, or MWh",
+        ),
+        (
+            _analytics_widget(
+                "bad",
+                "specific_fuel_consumption",
+                asset,
+                0,
+                0,
+                **{
+                    "consumption_role": "fuel",
+                    "production_role": "energy_out",
+                },
+            ),
+            "mass or volume",
+        ),
+        (
+            _analytics_widget(
+                "bad",
+                "energy_intensity",
+                asset,
+                0,
+                0,
+                **{
+                    "consumption_role": "fuel",
+                    "production_role": "output",
+                },
+            ),
+            "energy consumption",
+        ),
+        (_analytics_widget("bad", "runtime", asset, 0, 0, role="fuel"), "state role"),
+        (_analytics_widget("bad", "runtime", asset, 0, 0, **ratio), "do not match"),
+        (_analytics_widget("bad", "readiness", asset, 0, 0, role="state"), "do not match"),
+        (
+            _analytics_widget("bad", "freshness", asset, 0, 0, role="fuel", max_age_seconds=0),
+            "Maximum age",
+        ),
+        (_analytics_widget("bad", "runtime", asset, 0, 0, role="missing"), "unavailable"),
+        ({**widgets[0], "asset": str(uuid4())}, "unavailable"),
+        (
+            _analytics_widget(
+                "bad", "intensity", asset, 0, 0, consumption_role="fuel", production_role="fuel"
+            ),
+            "distinct",
+        ),
+    ):
+        with pytest.raises(ValueError, match=message):
+            publish([invalid])
+    publish(widgets)
+
+    list_url = "/api/v1/workspace/equipment-analytics-dashboards/"
+    base = list_url + "boiler_analytics/widgets/"
+
+    def listed():
+        response = client.get(list_url, **headers)
+        assert response.status_code == 200
+        dashboards = response.json()["dashboards"]
+        return {entry["code"]: entry for entry in (dashboards[0]["widgets"] if dashboards else [])}
+
+    # Freshness needs the latest-value grant, which the reader does not hold yet.
+    visible = listed()
+    assert set(visible) == {
+        "runtime",
+        "availability",
+        "efficiency",
+        "intensity",
+        "energy_intensity",
+        "readiness",
+    }
+    assert visible["intensity"]["unit"] == "m3/kg"
+    assert visible["efficiency"]["unit"] == "%"
+    assert client.get(base + "freshness/", **headers).status_code == 404
+
+    runtime = client.get(base + "runtime/", query, **headers).json()
+    assert Decimal(runtime["value"]) == 30 and runtime["unit"] == "s"
+    assert runtime["completeness"] == "COMPLETE"
+    assert runtime["sources"][0]["role"] == "state"
+    availability = client.get(base + "availability/", query, **headers).json()
+    assert Decimal(availability["value"]) == 50 and availability["unit"] == "%"
+    efficiency = client.get(base + "efficiency/", query, **headers).json()
+    assert Decimal(efficiency["value"]) == 75 and efficiency["completeness"] == "COMPLETE"
+    assert [source["role"] for source in efficiency["sources"]] == ["energy_in", "energy_out"]
+    intensity = client.get(base + "intensity/", query, **headers).json()
+    assert Decimal(intensity["value"]) == Decimal("0.2") and intensity["unit"] == "m3/kg"
+    energy_intensity = client.get(base + "energy_intensity/", query, **headers).json()
+    assert Decimal(energy_intensity["value"]) == Decimal(2000) / 60
+    readiness = client.get(base + "readiness/", **headers)
+    assert readiness.status_code == 200
+    assert readiness.json()["value"] is None
+    assert readiness.json()["completeness"] == "NOT_CONFIGURED"
+    assert {entry["role"] for entry in readiness.json()["roles"]} == {
+        "fuel",
+        "output",
+        "energy_in",
+        "energy_out",
+        "state",
+    }
+    # Period kinds refuse to compute without an explicit period.
+    assert client.get(base + "runtime/", **headers).status_code == 400
+    assert client.get(base + "unknown/", query, **headers).status_code == 404
+
+    # Freshness: missing latest data is reported as MISSING, never as a fabricated age.
+    role.permissions.add(Permission.objects.get(codename="view_latestnumerictelemetry"))
+    freshness = client.get(base + "freshness/", **headers).json()
+    assert freshness["completeness"] == "MISSING" and freshness["value"] is None
+    fuel = asset.role_bindings.get(role="fuel")
+    latest = LatestNumericTelemetry.objects.create(
+        device=fuel.device,
+        device_model_metric=fuel.measurement,
+        observed_at=timezone.now() - timedelta(seconds=30),
+        value=12,
+        quality="GOOD",
+        source_protocol="SNMP",
+        observed_tenant_id=tenant.public_id,
+        observed_organization_id=org.public_id,
+        observed_site_id=fuel.device.site.public_id,
+        observed_location_id=fuel.device.location.public_id,
+    )
+    freshness = client.get(base + "freshness/", **headers).json()
+    assert freshness["completeness"] == "FRESH" and int(freshness["value"]) >= 30
+    latest.observed_at = timezone.now() - timedelta(hours=1)
+    latest.save()
+    assert client.get(base + "freshness/", **headers).json()["completeness"] == "STALE"
+
+    # Revoking the grant for one underlying source hides every widget that depends on it.
+    OrganizationMembership.objects.filter(pk=grant.pk).delete()
+    assert set(listed()) == {"freshness"}
+    for code in ("runtime", "availability", "efficiency", "intensity", "energy_intensity"):
+        assert client.get(base + code + "/", query, **headers).status_code == 404
+    assert client.get(base + "readiness/", **headers).status_code == 404
+    assert client.get(base + "freshness/", **headers).status_code == 200
+    grant = OrganizationMembership.objects.create(
+        user=reader, organization=org, role=role, location=meter_location
+    )
+    assert len(listed()) == 7
+
+    # Removing a licensed feature hides the ratio widgets without affecting runtime.
+    reduced = [feature for feature in features if feature != "utility.production"]
+    configure_tenant(tenant.public_id, actor=admin, modules=["utility", "bms"], features=reduced)
+    assert set(listed()) == {"runtime", "availability", "readiness", "freshness"}
+    assert client.get(base + "efficiency/", query, **headers).status_code == 404
+    configure_tenant(tenant.public_id, actor=admin, modules=["utility", "bms"], features=features)
+
+    # Release switches remain authoritative.
+    settings.UTILITY_ANALYTICS_API_ENABLED = False
+    assert set(listed()) == {"readiness", "freshness"}
+    assert client.get(base + "runtime/", query, **headers).status_code == 404
+    settings.UTILITY_ANALYTICS_API_ENABLED = True
+
+    # Another tenant's context cannot read this organization's widgets.
+    wrong_tenant = {**headers, "HTTP_X_TENANT_ID": str(other.public_id)}
+    assert client.get(list_url, **wrong_tenant).status_code == 403
+    assert client.get(base + "runtime/", query, **wrong_tenant).status_code == 403
+    role.permissions.remove(Permission.objects.get(codename="view_latestnumerictelemetry"))
+    return grant
 
 
 def test_runtime_requires_ordered_fresh_classified_samples():

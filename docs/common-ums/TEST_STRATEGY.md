@@ -342,3 +342,17 @@ The focused `indicator-alert` stage passed one test in 118.38 seconds. Its
 51% focused coverage is diagnostic and separate from the ordinary result.
 The additive schema changes are `alerts.0006` and `alerts.0007`. No public API
 contract changed. Actual Celery worker/Redis execution remains unqualified.
+
+## Equipment analytics dashboard qualification
+
+The focused PowerShell stage `equipment-analytics` runs the mounted equipment
+intensity and published-widget case. The ordinary PostgreSQL 17.12 regression
+of the working tree that adds equipment analytics widgets passed 133 tests and
+three subtests, with two TimescaleDB cases deselected, in 311.71 seconds
+(launcher 354.47 seconds), exit 0. Statement coverage was 86.05% (10,804
+statements, 1,507 missed). No targeted warning or teardown failure was
+reported. The focused BMS TimescaleDB stage was not rerun because no
+storage, ingestion or BMS read path changed. Lock, Ruff lint and format,
+Django system check and migration autodetection passed. Strict OpenAPI
+`1.9.0-rc.1` generation passed and preserved every 1.8.0-rc.1 path,
+operation and component.

@@ -126,7 +126,8 @@ def _contains_edge_role(payload, assignment, device, measurement):
     )
 
 
-def equipment_readiness(user, organization, asset, *, location):
+def authorize_readiness(user, organization, asset, *, location):
+    """Return the asset's role bindings when every bound device is visible to the user."""
     bindings = {
         binding.role: binding
         for binding in asset.role_bindings.select_related(
@@ -142,7 +143,11 @@ def equipment_readiness(user, organization, asset, *, location):
             user, organization, device, EQUIPMENT_FEATURE, "configuration.view_equipmentasset"
         ):
             raise PermissionDenied
+    return bindings
 
+
+def equipment_readiness(user, organization, asset, *, location):
+    bindings = authorize_readiness(user, organization, asset, location=location)
     roles = []
     for role, declaration in sorted(asset.template.measurement_roles.items()):
         binding = bindings.get(role)

@@ -54,6 +54,11 @@ STAGES = {
         "postgres",
         "backend/tests/test_provider_receipts.py::test_provider_receipts_authenticate_are_idempotent_and_reject_stale_or_conflicting",
     ],
+    "equipment-analytics": [
+        "-m",
+        "postgres",
+        "backend/tests/test_equipment_analytics_and_dashboard.py::test_equipment_intensity_and_published_widgets_enforce_secondary_scope",
+    ],
 }
 
 

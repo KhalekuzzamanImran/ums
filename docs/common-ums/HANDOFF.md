@@ -420,3 +420,16 @@ inbox completeness flag. Equipment service history generation and download
 authorization passed with the existing CSV exporter.
 The mounted BMS case passed on TimescaleDB 2.32.1 in 208.64 seconds with
 51% focused statement coverage. Both qualification stages exited 0.
+
+## Equipment analytics widgets
+
+Publish equipment analytics widgets in a workspace manifest under
+`equipment_analytics_dashboards`. The widget fields and result semantics are
+in the [frontend contract](FRONTEND_INTEGRATION_CONTRACT.md#equipment-analytics-widgets-v190-rc1).
+The ordinary PostgreSQL regression passed 133 tests and three subtests at
+86.05% coverage. Repository-level assistant instructions are in `CLAUDE.md`.
+
+Next executable action: implement the reusable dashboard template catalog
+(DASH-01 / NAV-01) as validated builders. These compose the existing
+dashboard groups and navigation nodes for the 19 approved templates. Then
+continue with the remaining report handlers and unified onboarding.

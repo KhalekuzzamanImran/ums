@@ -99,3 +99,17 @@ external contract is required if a tenant-facing alert administration route is
 approved later.
 
 [Candidate implementation and API details](ESG_AND_OPERATIONS_CANDIDATE.md)
+
+## Equipment analytics dashboard bindings
+
+| Requirement | Evidence | Remaining gap |
+| --- | --- | --- |
+| DASH-01 equipment widgets | `apps/workspace/equipment_analytics_dashboards.py`, `api/v1/equipment_analytics_dashboards.py`, OpenAPI `1.9.0-rc.1`, mounted test `test_equipment_intensity_and_published_widgets_enforce_secondary_scope` | Equipment trends, comparison widgets and template catalog |
+
+Kinds `runtime`, `availability`, `energy_efficiency`, `intensity`,
+`energy_intensity`, `specific_fuel_consumption`, `readiness` and `freshness`
+delegate to the existing runtime, ratio, readiness and freshness services.
+Publication rejects incompatible roles and units. The listing and the data
+route share one authorization function. The test covers revoking one source
+grant, removing a licensed feature, release switches, access from another
+tenant, and null results for missing or stale data.

@@ -113,3 +113,12 @@ history subject to current authorization of the recorded indicator sources.
 Operations unread widgets return an optional `complete` flag. A false
 value identifies a lower bound. Existing request paths and fields retain
 their shape. [OpenAPI v1.8.0-rc.1](openapi/v1.8.0-rc.1-dashboard-completeness.yaml).
+
+Equipment analytics widgets are listed at
+`GET /api/v1/workspace/equipment-analytics-dashboards/` and read at
+`GET /api/v1/workspace/equipment-analytics-dashboards/{dashboard}/widgets/{widget}/`
+with optional offset-aware `start` and `end` (required for period kinds,
+at most 31 days). Both require the workspace and equipment release switches.
+Period and ratio kinds also require the utility analytics switch; freshness
+also requires the BMS telemetry switch.
+[OpenAPI v1.9.0-rc.1](openapi/v1.9.0-rc.1-equipment-analytics-dashboards.yaml).

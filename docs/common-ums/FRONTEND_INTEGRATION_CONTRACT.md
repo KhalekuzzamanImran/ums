@@ -127,3 +127,37 @@ adds these gated paths under the same v1 prefix and tenant context.
 
 Private export sources are listed in the
 [candidate documentation](ESG_AND_OPERATIONS_CANDIDATE.md).
+
+## Equipment analytics widgets (v1.9.0-rc.1)
+
+The [OpenAPI v1.9.0-rc.1 candidate](openapi/v1.9.0-rc.1-equipment-analytics-dashboards.yaml)
+adds `GET workspace/equipment-analytics-dashboards/` and
+`GET workspace/equipment-analytics-dashboards/<dashboard>/widgets/<widget>/`.
+Workspace manifests publish them under `equipment_analytics_dashboards`.
+Each widget binds one equipment asset UUID and template measurement roles.
+
+| Kind | Bindings | Reused service | Value and unit |
+| --- | --- | --- | --- |
+| `runtime` | `role` (state) | equipment runtime | running seconds, `s` |
+| `availability` | `role` (state) | equipment runtime | running+standby share, `%` |
+| `energy_efficiency` | `consumption_role`, `production_role` (Wh/kWh/MWh) | equipment energy efficiency | output/input, `%`; also electrical generation efficiency |
+| `intensity` | `consumption_role`, `production_role` | consumption intensity | consumption per production, composite unit; water, fuel and production intensity |
+| `energy_intensity` | consumption role with energy dimension | consumption intensity | composite unit |
+| `specific_fuel_consumption` | mass/volume fuel role, energy output role | consumption intensity | e.g. `m3/kWh` |
+| `readiness` | none | equipment readiness | `value` null; `completeness` is `CONFIGURED`/`NOT_CONFIGURED`; per-role `roles` |
+| `freshness` | `role`, `max_age_seconds` (1–604,800) | measurement freshness | age in `s`; `completeness` is `FRESH`, `STALE`, `MISSING`, `INVALID_QUALITY` or `FUTURE_TIMESTAMP` |
+
+Period kinds require `start` and `end` and return 400 without them.
+Readiness and freshness are evaluated at request time and ignore a period.
+`value` is a decimal string and is exact only when `completeness` is
+`COMPLETE` (or `FRESH` for freshness). Otherwise `value` is null — for
+example `NO_DATA`, `MISSING_BOUNDARY`, `GAP_OR_ORDER`, `QUALITY`,
+`UNKNOWN_STATE`, `ROW_LIMIT`, `INCOMPLETE_INPUT`, `ZERO_PRODUCTION` or
+`ZERO_CONSUMPTION`. Display the completeness with the value; never render
+null as zero. `sources` lists each input role with its device, measurement,
+quantity and completeness for provenance.
+
+The listing returns only widgets whose every source the user can currently
+read, using the same checks as the data route. A widget whose source grant,
+licensed feature or release switch is removed disappears from the listing
+and its data route returns 404.

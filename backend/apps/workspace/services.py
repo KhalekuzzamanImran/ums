@@ -95,6 +95,7 @@ def validate_definition(definition):
         "indicator_dashboards",
         "analytics_dashboards",
         "operations_dashboards",
+        "equipment_analytics_dashboards",
     }:
         raise ValueError("Expected navigation and dashboards.")
     node_codes = set()
@@ -223,6 +224,14 @@ def save_workspace(organization_id, definition, *, actor, publish=False):
         from apps.workspace.operations_dashboards import validate_operations_dashboards
 
         validate_operations_dashboards(organization, definition["operations_dashboards"])
+    if "equipment_analytics_dashboards" in definition:
+        from apps.workspace.equipment_analytics_dashboards import (
+            validate_equipment_analytics_dashboards,
+        )
+
+        validate_equipment_analytics_dashboards(
+            organization, definition["equipment_analytics_dashboards"]
+        )
     latest = (
         WorkspaceRevision.objects.filter(organization=organization).order_by("-version").first()
     )

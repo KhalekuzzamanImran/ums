@@ -189,6 +189,10 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "ActionEnum": ("acknowledge", "resolve"),
         "MeasurementFreshnessStatus": "apps.telemetry.services.freshness.FRESHNESS_STATUSES",
+        "KindEnum": ("NUMERIC", "STATE"),
+        "EquipmentAnalyticsWidgetKind": (
+            "apps.workspace.equipment_analytics_dashboards.WIDGET_KINDS"
+        ),
         "StatusEnum": "apps.devices.models.DeviceStatus",
     },
 }
