@@ -5,7 +5,13 @@ from apps.business.services.indicators import (
     indicator_history,
     scoped_formula,
 )
-from apps.workspace.services import _code, _label, _published, validate_widget_layout
+from apps.workspace.services import (
+    _code,
+    _label,
+    _published,
+    validate_display,
+    validate_widget_layout,
+)
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 
 WIDGET_LIMIT = 20
@@ -34,7 +40,8 @@ def validate_bound_dashboards(dashboards, extra_fields, validate_binding):
                 count > WIDGET_LIMIT
                 or not isinstance(widget, dict)
                 or not any(
-                    widget.keys() == {"code", "label", "x", "y", "width", "height"} | fields
+                    widget.keys() - {"display"}
+                    == {"code", "label", "x", "y", "width", "height"} | fields
                     for fields in alternatives
                 )
                 or not _code(widget["code"])
@@ -44,6 +51,7 @@ def validate_bound_dashboards(dashboards, extra_fields, validate_binding):
                 raise ValueError("Invalid indicator widget or widget limit exceeded.")
             codes.add(widget["code"])
             validate_widget_layout(widget, occupied)
+            validate_display(widget)
             validate_binding(widget)
 
 

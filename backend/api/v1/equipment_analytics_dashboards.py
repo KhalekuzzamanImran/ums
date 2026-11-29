@@ -2,6 +2,7 @@ from api.organization_scope import resolve_organization_scope
 from api.release import ReleaseControlledView
 from api.v1.operational_inventory import EquipmentRoleReadiness
 from api.v1.utility_analytics import AwareDateTime
+from api.v1.widget_display import WidgetDisplay
 from apps.workspace.equipment_analytics_dashboards import (
     WIDGET_KINDS,
     read_equipment_analytics_widget,
@@ -29,6 +30,7 @@ class EquipmentAnalyticsWidgetDefinition(serializers.Serializer):
     y = serializers.IntegerField()
     width = serializers.IntegerField()
     height = serializers.IntegerField()
+    display = WidgetDisplay(required=False)
 
 
 class EquipmentAnalyticsDashboard(serializers.Serializer):

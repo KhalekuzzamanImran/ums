@@ -1,5 +1,6 @@
 from api.organization_scope import resolve_organization_scope
 from api.release import ReleaseControlledView
+from api.v1.widget_display import WidgetDisplay
 from apps.workspace.operations_dashboards import (
     read_operations_widget,
     visible_operations_dashboards,
@@ -20,6 +21,7 @@ class OperationsWidgetDefinition(serializers.Serializer):
     y = serializers.IntegerField()
     width = serializers.IntegerField()
     height = serializers.IntegerField()
+    display = WidgetDisplay(required=False)
 
 
 class OperationsDashboardDefinition(serializers.Serializer):

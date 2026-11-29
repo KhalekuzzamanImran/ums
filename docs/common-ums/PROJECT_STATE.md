@@ -183,3 +183,12 @@ See [test evidence](TEST_STRATEGY.md#equipment-analytics-dashboard-qualification
 Gate 2 still requires the remaining dashboard handlers, the reusable
 template catalog, report handlers, unified onboarding and both synthetic
 customer scenarios.
+
+## Dashboard template catalog
+
+All 19 approved dashboard templates are implemented as versioned builders over
+the existing dashboard groups and are PostgreSQL-qualified (see
+[test evidence](TEST_STRATEGY.md#dashboard-template-catalog-qualification)).
+NAV-01 is PostgreSQL-qualified. DASH-01 remains open for trend, comparison
+and recent-event handlers. Gate 2 additionally requires the remaining report
+handlers, unified onboarding and both synthetic customer scenarios.

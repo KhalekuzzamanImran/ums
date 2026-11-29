@@ -2,6 +2,7 @@ from api.organization_scope import resolve_organization_scope
 from api.release import ReleaseControlledView
 from api.v1.indicators import IndicatorHistoryQuery, IndicatorHistoryResult
 from api.v1.utility_analytics import PeriodQuery
+from api.v1.widget_display import WidgetDisplay
 from apps.business.services.indicators import validate_period
 from apps.workspace.indicator_dashboards import read_indicator_widget, visible_indicator_dashboards
 from django.conf import settings
@@ -22,6 +23,7 @@ class IndicatorWidgetDefinition(serializers.Serializer):
     y = serializers.IntegerField()
     width = serializers.IntegerField()
     height = serializers.IntegerField()
+    display = WidgetDisplay(required=False)
 
 
 class IndicatorDashboardDefinition(serializers.Serializer):

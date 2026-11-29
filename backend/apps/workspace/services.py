@@ -37,6 +37,10 @@ ROUTES = {
     "admin",
 }
 ICONS = {"dashboard", "utility", "equipment", "chart", "alarm", "document", "settings"}
+SCOPES = ("organization", "site", "location")
+NAVIGATION_FIELDS = {"code", "label", "icon", "route", "feature", "permission", "children", "order"}
+DISPLAY_FORMATS = {"number", "percent", "duration", "state"}
+THRESHOLD_LEVELS = {"warning", "critical"}
 WIDGETS = {
     "kpi": "latest",
     "numeric": "latest",
@@ -73,6 +77,40 @@ def _code(value):
     return isinstance(value, str) and len(value) <= 100 and CODE.fullmatch(value)
 
 
+def validate_display(widget):
+    """Validate optional presentation hints; they never change calculation results."""
+    if "display" not in widget:
+        return
+    display = widget["display"]
+    limits = {"refresh_seconds": (5, 86400), "time_range_hours": (1, 744), "decimals": (0, 6)}
+    if (
+        not isinstance(display, dict)
+        or not display
+        or display.keys() - (limits.keys() | {"format", "thresholds"})
+    ):
+        raise ValueError("Unsupported widget display settings.")
+    for key, (low, high) in limits.items():
+        if key in display and (type(display[key]) is not int or not low <= display[key] <= high):
+            raise ValueError(f"Display {key} must be an integer from {low} to {high}.")
+    if "format" in display and display["format"] not in DISPLAY_FORMATS:
+        raise ValueError("Unsupported display format.")
+    thresholds = display.get("thresholds", [])
+    if not isinstance(thresholds, list) or len(thresholds) > 5:
+        raise ValueError("Use at most five display thresholds.")
+    for threshold in thresholds:
+        if (
+            not isinstance(threshold, dict)
+            or threshold.keys() != {"value", "level"}
+            or type(threshold["value"]) not in (int, float)
+            or threshold["value"] != threshold["value"]
+            or abs(threshold["value"]) == float("inf")
+            or threshold["level"] not in THRESHOLD_LEVELS
+        ):
+            raise ValueError(
+                "Display thresholds need a finite value and a warning or critical level."
+            )
+
+
 def validate_widget_layout(widget, occupied):
     x, y, w, h = (widget[key] for key in ("x", "y", "width", "height"))
     if (
@@ -96,27 +134,38 @@ def validate_definition(definition):
         "analytics_dashboards",
         "operations_dashboards",
         "equipment_analytics_dashboards",
+        "templates",
     }:
         raise ValueError("Expected navigation and dashboards.")
+    templates = definition.get("templates", [])
+    if (
+        not isinstance(templates, list)
+        or len(templates) > 8
+        or any(
+            not isinstance(record, dict)
+            or record.keys() != {"instance", "template", "version"}
+            or not _code(record["instance"])
+            or not _code(record["template"])
+            or type(record["version"]) is not int
+            for record in templates
+        )
+        or len({record["instance"] for record in templates}) != len(templates)
+    ):
+        raise ValueError("Invalid template records.")
     node_codes = set()
 
     def nodes(items, depth):
         if not isinstance(items, list) or len(items) > 50 or (items and depth > 5):
             raise ValueError("Navigation exceeds the supported tree size.")
         for node in items:
-            if not isinstance(node, dict) or node.keys() != {
-                "code",
-                "label",
-                "icon",
-                "route",
-                "feature",
-                "permission",
-                "children",
-                "order",
-            }:
+            if not isinstance(node, dict) or not (
+                NAVIGATION_FIELDS <= node.keys() <= NAVIGATION_FIELDS | {"scopes"}
+            ):
                 raise ValueError("Invalid navigation fields.")
             code = node["code"]
             route, icon = node["route"], node["icon"]
+            # A route-less group may omit its own grant; its children decide visibility.
+            group = route is None and node["feature"] is None and node["permission"] is None
             if (
                 not _code(code)
                 or code in node_codes
@@ -125,12 +174,27 @@ def validate_definition(definition):
                 or not isinstance(icon, str)
                 or icon not in ICONS
                 or (route is not None and (not isinstance(route, str) or route not in ROUTES))
-                or not _code(node["feature"])
-                or not _code(node["permission"])
-                or node["permission"].count(".") != 1
+                or not (
+                    group
+                    or (
+                        _code(node["feature"])
+                        and _code(node["permission"])
+                        and node["permission"].count(".") == 1
+                    )
+                )
                 or type(node["order"]) is not int
             ):
                 raise ValueError("Invalid navigation item.")
+            scopes = node.get("scopes", list(SCOPES))
+            if (
+                not isinstance(scopes, list)
+                or not scopes
+                or len(set(scopes)) != len(scopes)
+                or any(scope not in SCOPES for scope in scopes)
+            ):
+                raise ValueError(
+                    "Navigation scopes must be distinct organization, site or location."
+                )
             node_codes.add(code)
             nodes(node["children"], depth + 1)
 
@@ -153,7 +217,7 @@ def validate_definition(definition):
         dashboard_codes.add(dashboard["code"])
         occupied, widget_codes = set(), set()
         for widget in dashboard["widgets"]:
-            if not isinstance(widget, dict) or widget.keys() != {
+            if not isinstance(widget, dict) or widget.keys() - {"display"} != {
                 "code",
                 "label",
                 "kind",
@@ -175,19 +239,15 @@ def validate_definition(definition):
                 raise ValueError("Invalid widget.")
             widget_codes.add(widget["code"])
             validate_widget_layout(widget, occupied)
+            validate_display(widget)
             for field in ("device", "metric"):
                 if not isinstance(widget[field], str) or str(UUID(widget[field])) != widget[field]:
                     raise ValueError("Widget bindings must use canonical UUIDs.")
 
 
-@transaction.atomic
-def save_workspace(organization_id, definition, *, actor, publish=False):
-    if not (actor.is_active and actor.is_superuser):
-        raise PermissionDenied
+def validate_workspace(organization, definition):
+    """Validate a complete definition and every binding against one organization."""
     validate_definition(definition)
-    organization = Organization.objects.select_for_update().get(
-        public_id=organization_id, is_active=True, tenant__status="ACTIVE"
-    )
     for dashboard in definition["dashboards"]:
         for widget in dashboard["widgets"]:
             device = Device.objects.filter(
@@ -232,6 +292,16 @@ def save_workspace(organization_id, definition, *, actor, publish=False):
         validate_equipment_analytics_dashboards(
             organization, definition["equipment_analytics_dashboards"]
         )
+
+
+@transaction.atomic
+def save_workspace(organization_id, definition, *, actor, publish=False):
+    if not (actor.is_active and actor.is_superuser):
+        raise PermissionDenied
+    organization = Organization.objects.select_for_update().get(
+        public_id=organization_id, is_active=True, tenant__status="ACTIVE"
+    )
+    validate_workspace(organization, definition)
     latest = (
         WorkspaceRevision.objects.filter(organization=organization).order_by("-version").first()
     )
@@ -268,8 +338,19 @@ def navigation(request):
     organization = request.organization
     features = effective_capabilities(organization.tenant).features
 
+    if request.location_context:
+        level = "location"
+    elif request.site_context:
+        level = "site"
+    else:
+        level = "organization"
+
     def allowed(node):
+        if level not in node.get("scopes", SCOPES):
+            return False
         feature = node["feature"]
+        if feature is None:
+            return True
         if feature not in features or (
             feature in UTILITY_WIDGETS.values() and not settings.UTILITY_ANALYTICS_API_ENABLED
         ):

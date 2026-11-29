@@ -113,3 +113,36 @@ Publication rejects incompatible roles and units. The listing and the data
 route share one authorization function. The test covers revoking one source
 grant, removing a licensed feature, release switches, access from another
 tenant, and null results for missing or stale data.
+
+## Reusable dashboard template catalog
+
+| Requirement | Evidence | Remaining gap |
+| --- | --- | --- |
+| DASH-01 templates | `apps/workspace/template_catalog.py` (19 templates, version 1), `configure_workspace_templates`, `api/v1/workspace_templates.py`, OpenAPI `1.10.0-rc.1`, `tests/test_workspace_templates.py` | Additional trend and comparison handlers |
+| NAV-01 | Navigation groups and scopes in `apps/workspace/services.py`; mounted navigation assertions for license, permission, scope, switch and tenant | Frontend rendering is a separate deliverable |
+
+The 19 templates all render validated drafts in preview with per-widget
+readiness. Eight representative templates were published with a hand-authored
+dashboard preserved. Their navigation and widget data were read by a scoped
+user through the primary router. The tests cover:
+
+- revoking one permission
+- removing a licensed feature
+- a release switch
+- organization-only scope
+- access from another tenant
+- superuser-only administration
+
+Rejected inputs are:
+
+- an unknown template
+- a wrong version
+- a disallowed widget kind
+- missing required widgets
+- a utility mismatch
+- a scope mismatch
+- a duplicate instance
+- an undeclared group
+- a wrong manifest schema
+- invalid display hints
+- an unlicensed feature

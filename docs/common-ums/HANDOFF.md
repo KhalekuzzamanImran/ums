@@ -433,3 +433,65 @@ Next executable action: implement the reusable dashboard template catalog
 (DASH-01 / NAV-01) as validated builders. These compose the existing
 dashboard groups and navigation nodes for the 19 approved templates. Then
 continue with the remaining report handlers and unified onboarding.
+
+## Dashboard template catalog
+
+`python backend/manage.py configure_workspace_templates --catalog` lists the
+19 versioned templates:
+
+- `general`, `executive`, `utility_overview`
+- one per utility: `electricity`, `water`, `natural_gas`, `diesel`, `steam`,
+  `compressed_air`, `thermal_energy`
+- `utility_systems`, `equipment_monitoring`, `industrial_monitoring`,
+  `environmental_bms`
+- `business_intelligence`, `esg_sustainability`
+- `alerts_events`, `notifications`, `maintenance_work_orders`
+
+A manifest renders template instances into a normal workspace revision:
+
+```json
+{
+  "schema": "common_ums.workspace_templates.v1",
+  "base": "published",
+  "groups": [{"code": "utilities", "label": "Utilities", "icon": "utility", "order": 10}],
+  "instances": [
+    {
+      "template": "electricity", "version": 1, "code": "electricity", "label": "Electricity",
+      "navigation": {"group": "utilities", "order": 1},
+      "widgets": [
+        {"group": "device", "code": "main", "label": "Main incomer", "kind": "consumption",
+         "device": "DEVICE_UUID", "metric": "MEASUREMENT_UUID",
+         "display": {"refresh_seconds": 60, "decimals": 1}},
+        {"group": "equipment", "code": "sec", "label": "Genset SFC",
+         "kind": "specific_fuel_consumption", "asset": "ASSET_UUID",
+         "consumption_role": "fuel", "production_role": "energy_out"},
+        {"group": "operations", "code": "alarms", "label": "Alarms", "kind": "active_alerts",
+         "filters": {"lookback_hours": 24, "utility_system": "SYSTEM_UUID"}}
+      ]
+    }
+  ]
+}
+```
+
+Each widget's `group` picks one of the existing dashboard groups: `device`,
+`indicator`, `analytics`, `operations` or `equipment`. All other fields are
+those of that group, with layout computed automatically unless `layout` is
+given.
+
+**What is checked:**
+- **Licensing:** the template's navigation feature and every widget's feature
+  must be licensed for the tenant.
+- **Utility match:** utility templates accept only sources belonging to
+  utility systems of that utility.
+- **Conflicts:** `base: "published"` keeps hand-authored dashboards and
+  navigation, replaces items previously generated from the same instances,
+  and rejects code conflicts.
+
+**Workflow:**
+1. Preview with `--preview`.
+2. Save a draft with no flag.
+3. Publish explicitly with `--publish --actor ADMIN_UUID`.
+
+Unchanged reapplication returns the existing revision. `--readiness`
+reports collection readiness per widget and missing recommended widgets.
+`--history` lists revisions.

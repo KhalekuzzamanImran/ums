@@ -4,6 +4,7 @@ from api.organization_scope import resolve_organization_scope
 from api.release import ReleaseControlledView
 from api.v1.bms import TelemetryResult
 from api.v1.utility_analytics import PeriodQuery, UtilityPeriodResult
+from api.v1.widget_display import WidgetDisplay
 from apps.organizations.models import Location, OrganizationUnit, Site
 from apps.organizations.services.access import PermissionService, ResourceScope
 from apps.workspace.services import navigation, visible_dashboards, widget_data
@@ -118,6 +119,7 @@ class WorkspaceWidgetDefinition(serializers.Serializer):
     y = serializers.IntegerField(min_value=0)
     width = serializers.IntegerField(min_value=1, max_value=12)
     height = serializers.IntegerField(min_value=1, max_value=100)
+    display = WidgetDisplay(required=False)
 
 
 class WorkspaceDashboard(serializers.Serializer):

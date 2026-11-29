@@ -3,6 +3,7 @@ from api.release import ReleaseControlledView
 from api.v1.emissions import EmissionHistoryResult
 from api.v1.utility_analytics import PeriodQuery
 from api.v1.utility_rollups import UtilityRollupResult, UtilityRollupTrendResult
+from api.v1.widget_display import WidgetDisplay
 from apps.workspace.analytics_dashboards import read_analytics_widget, visible_analytics_dashboards
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.urls import path
@@ -22,6 +23,7 @@ class AnalyticsWidgetDefinition(serializers.Serializer):
     y = serializers.IntegerField()
     width = serializers.IntegerField()
     height = serializers.IntegerField()
+    display = WidgetDisplay(required=False)
 
 
 class AnalyticsDashboardDefinition(serializers.Serializer):

@@ -122,15 +122,7 @@ def validate_equipment_analytics_dashboards(organization, dashboards):
         if (
             not isinstance(kind, str)
             or kind not in KINDS
-            or widget.keys()
-            - {
-                "code",
-                "label",
-                "x",
-                "y",
-                "width",
-                "height",
-            }
+            or widget.keys() - {"code", "label", "x", "y", "width", "height", "display"}
             != FIELDS[kind]
         ):
             raise ValueError("The equipment analytics kind and its bindings do not match.")

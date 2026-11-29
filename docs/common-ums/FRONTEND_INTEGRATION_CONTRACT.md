@@ -161,3 +161,32 @@ The listing returns only widgets whose every source the user can currently
 read, using the same checks as the data route. A widget whose source grant,
 licensed feature or release switch is removed disappears from the listing
 and its data route returns 404.
+
+## Dashboard templates, navigation groups and display hints (v1.10.0-rc.1)
+
+[OpenAPI v1.10.0-rc.1](openapi/v1.10.0-rc.1-dashboard-templates.yaml) is
+additive to 1.9.0-rc.1.
+
+- **Template-generated dashboards are ordinary dashboards.** A template
+  instance with code `X` produces dashboards with code `X` in each dashboard
+  group it uses (`dashboards`, `indicator_dashboards`, `analytics_dashboards`,
+  `operations_dashboards`, `equipment_analytics_dashboards`). It also produces
+  a navigation item `template.X` whose `route` selects the page. Open the
+  dashboards whose code is the navigation code without the `template.` prefix.
+- **Navigation groups** (`template_group.<code>`) have a null `route` and are
+  returned only when at least one child is visible.
+- **Navigation `scopes`** limit an item to organization, site or location
+  context. For example, the executive template is organization-only and is
+  hidden when `X-Site-ID` or `X-Location-ID` is supplied.
+- **Every widget definition may carry an optional `display` object**:
+  - `refresh_seconds`: 5–86,400
+  - `time_range_hours`: 1–744
+  - `decimals`: 0–6
+  - `format`: one of `number`, `percent`, `duration`, `state`
+  - `thresholds`: up to five entries of `{value, level}`, where `level` is
+    `warning` or `critical`
+
+  These are presentation hints only. Units, values and completeness always
+  come from the data route.
+- **Navigation visibility is not authorization.** Every widget data route
+  re-authorizes its own sources.

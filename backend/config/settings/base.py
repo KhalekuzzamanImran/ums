@@ -190,6 +190,8 @@ SPECTACULAR_SETTINGS = {
         "ActionEnum": ("acknowledge", "resolve"),
         "MeasurementFreshnessStatus": "apps.telemetry.services.freshness.FRESHNESS_STATUSES",
         "KindEnum": ("NUMERIC", "STATE"),
+        "WidgetDisplayFormat": ("number", "percent", "duration", "state"),
+        "WidgetThresholdLevel": ("warning", "critical"),
         "EquipmentAnalyticsWidgetKind": (
             "apps.workspace.equipment_analytics_dashboards.WIDGET_KINDS"
         ),

@@ -10,6 +10,22 @@ from apps.tenancy.worker_scope import endpoint_relationships
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
 
+BLOCKING_STATES = frozenset(
+    {
+        "UNBOUND",
+        "INVALID_BINDING",
+        "INVALID_PROFILE",
+        "EDGE_UNACKNOWLEDGED",
+        "POLLING_NOT_READY",
+        "COLLECTION_UNCONFIGURED",
+    }
+)
+
+
+def measurement_collection_state(device, measurement):
+    """Return how the measurement is configured for collection, without user scope checks."""
+    return _measurement_collection(device, measurement)
+
 
 def _measurement_collection(device, measurement):
     endpoints = DeviceEndpoint.objects.filter(
@@ -161,14 +177,7 @@ def equipment_readiness(user, organization, asset, *, location):
             else:
                 state = _measurement_collection(binding.device, binding.measurement)
         roles.append({"role": role, "required": declaration["required"], "state": state})
-    blocking = {
-        "UNBOUND",
-        "INVALID_BINDING",
-        "INVALID_PROFILE",
-        "EDGE_UNACKNOWLEDGED",
-        "POLLING_NOT_READY",
-        "COLLECTION_UNCONFIGURED",
-    }
+    blocking = BLOCKING_STATES
     required = [role for role in roles if role["required"]]
     return {
         "asset": asset.public_id,

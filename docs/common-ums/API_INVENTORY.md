@@ -122,3 +122,12 @@ at most 31 days). Both require the workspace and equipment release switches.
 Period and ratio kinds also require the utility analytics switch; freshness
 also requires the BMS telemetry switch.
 [OpenAPI v1.9.0-rc.1](openapi/v1.9.0-rc.1-equipment-analytics-dashboards.yaml).
+
+Platform-superuser template administration:
+`GET /api/v1/workspace/templates/` (catalog of 19 versioned templates),
+`POST /api/v1/workspace/templates/preview/` and
+`POST /api/v1/workspace/templates/apply/` with `organization`, `manifest` and
+optional `publish` (default false). The command equivalent is
+`configure_workspace_templates` with `--catalog`, `--preview`, default draft,
+`--publish`, `--readiness` and `--history`.
+[OpenAPI v1.10.0-rc.1](openapi/v1.10.0-rc.1-dashboard-templates.yaml).

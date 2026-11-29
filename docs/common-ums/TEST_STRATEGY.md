@@ -356,3 +356,19 @@ storage, ingestion or BMS read path changed. Lock, Ruff lint and format,
 Django system check and migration autodetection passed. Strict OpenAPI
 `1.9.0-rc.1` generation passed and preserved every 1.8.0-rc.1 path,
 operation and component.
+
+## Dashboard template catalog qualification
+
+Ordinary PostgreSQL 17.12 regression of the template catalog working tree:
+137 passed, three subtests passed, two TimescaleDB cases deselected, in
+353.84 seconds (launcher 398.97 seconds), exit 0. Statement coverage was
+86.33% (11,343 statements, 1,551 missed). The focused mounted BMS stage
+passed one case on TimescaleDB 2.32.1 in 86.72 seconds (launcher 130.61
+seconds), exit 0. It was rerun because shared workspace validation and
+navigation changed; focused coverage was 49.92% and is diagnostic only.
+Neither stage reported targeted warning or teardown failures. Lock, Ruff
+lint and format, Django system check, migration autodetection and
+`git diff --check` passed. Strict OpenAPI `1.10.0-rc.1` generation passed.
+Compared with 1.9.0-rc.1, every path and operation is unchanged. The only
+component changes are a new optional `display` property on the five widget
+definition schemas.
