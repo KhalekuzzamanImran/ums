@@ -372,3 +372,16 @@ lint and format, Django system check, migration autodetection and
 Compared with 1.9.0-rc.1, every path and operation is unchanged. The only
 component changes are a new optional `display` property on the five widget
 definition schemas.
+
+## Trend and recent-event widget qualification
+
+Ordinary PostgreSQL 17.12: 138 passed, three subtests passed, two
+TimescaleDB cases deselected, 349.83 seconds (launcher 398.02 seconds),
+exit 0. Coverage was 86.45% (11,455 statements, 1,552 missed). The focused
+mounted BMS stage on TimescaleDB 2.32.1 passed one case in 72.36 seconds
+(launcher 112.16 seconds), exit 0, with 49.74% focused coverage. No targeted
+warning or teardown failures were reported. Lock, Ruff, Django check,
+migration autodetection and diff checks passed. OpenAPI `1.11.0-rc.1` passed
+strict generation. Against 1.10.0-rc.1, it adds an optional `bucket_hours`
+query parameter, optional response fields and four equipment widget-kind
+enum values. No existing path, parameter or property was removed or changed.

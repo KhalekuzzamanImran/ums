@@ -14,7 +14,9 @@ from apps.business.services.equipment_analytics import (
     consumption_intensity,
     equipment_energy_efficiency,
     equipment_periods,
+    equipment_ratio_trend,
     equipment_runtime,
+    equipment_runtime_trend,
     resolve_role_bindings,
 )
 from apps.business.services.utility_analytics import (
@@ -39,9 +41,11 @@ from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.http import Http404
 from rest_framework.exceptions import NotFound
 
-RUNTIME_KINDS = {"runtime", "availability"}
-INTENSITY_KINDS = {"intensity", "energy_intensity", "specific_fuel_consumption"}
-RATIO_KINDS = INTENSITY_KINDS | {"energy_efficiency"}
+TREND_KINDS = {"runtime_trend", "availability_trend", "efficiency_trend", "intensity_trend"}
+RUNTIME_KINDS = {"runtime", "availability", "runtime_trend", "availability_trend"}
+INTENSITY_KINDS = {"intensity", "energy_intensity", "specific_fuel_consumption", "intensity_trend"}
+EFFICIENCY_KINDS = {"energy_efficiency", "efficiency_trend"}
+RATIO_KINDS = INTENSITY_KINDS | EFFICIENCY_KINDS
 KINDS = RUNTIME_KINDS | RATIO_KINDS | {"readiness", "freshness"}
 WIDGET_KINDS = tuple(sorted(KINDS))
 FUEL_DIMENSIONS = {"mass", "volume"}
@@ -59,7 +63,15 @@ SWITCHES = {
     "readiness": (),
     "freshness": ("BMS_TELEMETRY_API_ENABLED",),
 }
-FIXED_UNITS = {"runtime": "s", "availability": "%", "energy_efficiency": "%", "freshness": "s"}
+FIXED_UNITS = {
+    "runtime": "s",
+    "availability": "%",
+    "energy_efficiency": "%",
+    "freshness": "s",
+    "runtime_trend": "s",
+    "availability_trend": "%",
+    "efficiency_trend": "%",
+}
 
 
 def _roles(widget):
@@ -100,7 +112,7 @@ def _validate_ratio(kind, consumption, production):
         ):
             raise ValueError("Ratio widgets require numeric roles with active engineering units.")
         measurement_policy(binding.measurement, feature)
-    if kind == "energy_efficiency" and any(
+    if kind in EFFICIENCY_KINDS and any(
         _dimension(binding) != "energy"
         or binding.measurement.metric.canonical_unit.code not in ENERGY_TO_KWH
         for binding in (consumption, production)
@@ -242,15 +254,109 @@ def _envelope(kind, **values):
         "evaluated_at": None,
         "sources": [],
         "roles": None,
+        "buckets": None,
         **values,
     }
 
 
-def _read(request, widget, *, start, end):
+def _trend(request, widget, organization, asset, *, start, end, bucket_hours):
+    kind, user, location = widget["kind"], request.user, request.location_context
+    if kind in RUNTIME_KINDS:
+        result = equipment_runtime_trend(
+            user,
+            organization,
+            asset,
+            location=location,
+            role=widget["role"],
+            start=start,
+            end=end,
+            bucket_hours=bucket_hours,
+        )
+        field = "runtime_seconds" if kind == "runtime_trend" else "availability_percent"
+        buckets = [
+            {
+                "start": bucket["start"],
+                "end": bucket["end"],
+                "value": bucket[field],
+                "completeness": bucket["completeness"],
+            }
+            for bucket in result["buckets"]
+        ]
+        sources = [
+            {
+                "role": widget["role"],
+                "device": result["device"],
+                "metric": result["metric"],
+                "quantity": None,
+                "unit": None,
+                "completeness": _trend_completeness(buckets),
+                "quality": None,
+                "observed_at": None,
+            }
+        ]
+        unit = FIXED_UNITS[kind]
+    else:
+        result = equipment_ratio_trend(
+            user,
+            organization,
+            asset,
+            location=location,
+            consumption_role=widget["consumption_role"],
+            production_role=widget["production_role"],
+            start=start,
+            end=end,
+            bucket_hours=bucket_hours,
+            efficiency=kind == "efficiency_trend",
+        )
+        buckets = [
+            {
+                "start": bucket["start"],
+                "end": bucket["end"],
+                "value": bucket["quantity"],
+                "completeness": bucket["completeness"],
+            }
+            for bucket in result["buckets"]
+        ]
+        sources = [
+            {
+                "role": role,
+                "device": source["device"],
+                "metric": source["metric"],
+                "quantity": None,
+                "unit": source["unit"],
+                "completeness": _trend_completeness(source["buckets"]),
+                "quality": None,
+                "observed_at": None,
+            }
+            for role, source in result["sources"].items()
+        ]
+        unit = result["unit"]
+    return _envelope(
+        kind,
+        unit=unit,
+        completeness=_trend_completeness(buckets),
+        start=start,
+        end=end,
+        sources=sources,
+        buckets=buckets,
+    )
+
+
+def _trend_completeness(buckets):
+    return "COMPLETE" if all(b["completeness"] == "COMPLETE" for b in buckets) else "PARTIAL"
+
+
+def _read(request, widget, *, start, end, bucket_hours=None):
     organization, asset, bindings = _authorize(request, widget)
     user, location, kind = request.user, request.location_context, widget["kind"]
     if kind in RUNTIME_KINDS | RATIO_KINDS and (start is None or end is None):
         raise ValueError("Period widgets require start and end timestamps.")
+    if (bucket_hours is not None) != (kind in TREND_KINDS):
+        raise ValueError("Specify bucket_hours for trend widgets only.")
+    if kind in TREND_KINDS:
+        return _trend(
+            request, widget, organization, asset, start=start, end=end, bucket_hours=bucket_hours
+        )
     if kind == "readiness":
         result = equipment_readiness(user, organization, asset, location=location)
         return _envelope(
@@ -350,11 +456,13 @@ def _read(request, widget, *, start, end):
     )
 
 
-def read_equipment_analytics_widget(request, dashboard_code, widget_code, *, start, end):
+def read_equipment_analytics_widget(
+    request, dashboard_code, widget_code, *, start, end, bucket_hours=None
+):
     for dashboard in _published(request.organization).get("equipment_analytics_dashboards", []):
         if dashboard["code"] != dashboard_code:
             continue
         for widget in dashboard["widgets"]:
             if widget["code"] == widget_code:
-                return _read(request, widget, start=start, end=end)
+                return _read(request, widget, start=start, end=end, bucket_hours=bucket_hours)
     raise PermissionDenied

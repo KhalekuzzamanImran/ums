@@ -25,7 +25,7 @@ RESOURCE_FIELDS = {
 }
 
 
-def validate_query(org, filters, *, orders, inbox):
+def validate_query(org, filters, *, orders, inbox, trend=False):
     enum_fields = {"status": WorkOrderStatus.values if orders else AlertStatus.values}
     if orders:
         enum_fields["due"] = ("overdue", "upcoming")
@@ -35,13 +35,23 @@ def validate_query(org, filters, *, orders, inbox):
     if inbox:
         enum_fields["recipient"] = ("self",)
         enum_fields["delivery_state"] = ("SENT",)
-    if not isinstance(filters, dict) or filters.keys() - (
-        RESOURCE_FIELDS.keys() | enum_fields.keys() | {"lookback_hours"}
-    ):
+    allowed = RESOURCE_FIELDS.keys() | enum_fields.keys() | {"lookback_hours"}
+    if trend:
+        allowed |= {"bucket_hours"}
+    if not isinstance(filters, dict) or filters.keys() - allowed:
         raise ValueError("Unsupported operational widget filter.")
     hours = filters.get("lookback_hours")
     if type(hours) is not int or not 1 <= hours <= 744:
         raise ValueError("Use a lookback of 1 to 744 hours.")
+    if trend:
+        bucket = filters.get("bucket_hours")
+        if (
+            type(bucket) is not int
+            or bucket < 1
+            or hours % bucket
+            or not 1 <= hours // bucket <= 62
+        ):
+            raise ValueError("Trend buckets must divide the lookback into 1 to 62 buckets.")
     for key, choices in enum_fields.items():
         if key in filters and filters[key] not in choices:
             raise ValueError(f"Unsupported operational filter value for {key}.")

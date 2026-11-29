@@ -37,7 +37,8 @@ from apps.metrics.models import DeviceModelMetric
 from apps.notifications.services.routing import FEATURE as NOTIFICATION_FEATURE
 from apps.organizations.models import Organization
 from apps.workspace.equipment_analytics_dashboards import FIELDS as EQUIPMENT_FIELDS
-from apps.workspace.equipment_analytics_dashboards import RATIO_KINDS
+from apps.workspace.equipment_analytics_dashboards import KINDS as EQUIPMENT_KINDS
+from apps.workspace.equipment_analytics_dashboards import RATIO_KINDS, TREND_KINDS
 from apps.workspace.models import WorkspaceRevision
 from apps.workspace.operations_dashboards import ALERTS, ORDERS
 from apps.workspace.services import (
@@ -69,11 +70,15 @@ HISTORY = frozenset({"line", "bar", "area", "table"})
 UTILITY_KINDS = frozenset({"consumption", "production", "peak_demand"})
 ROLLUPS = frozenset({"rollup_total", "rollup_trend"})
 INBOX = frozenset({"unread_notifications"})
-EQUIPMENT_PERIOD = frozenset({"runtime", "availability"})
+EQUIPMENT_PERIOD = frozenset({"runtime", "availability", "runtime_trend", "availability_trend"})
 EQUIPMENT_STATUS = frozenset({"readiness", "freshness"})
-EQUIPMENT_ALL = EQUIPMENT_PERIOD | frozenset(RATIO_KINDS) | EQUIPMENT_STATUS
+EQUIPMENT_ALL = frozenset(EQUIPMENT_KINDS)
 OPERATIONS_ALL = frozenset(ALERTS | ORDERS) | INBOX
-WIDE_KINDS = HISTORY | {"rollup_trend", "emissions", "indicator"}
+WIDE_KINDS = (
+    HISTORY
+    | TREND_KINDS
+    | {"rollup_trend", "emissions", "indicator", "alert_trend", "recent_alerts"}
+)
 KIND_FEATURES = {
     **dict.fromkeys(LATEST | HISTORY, BMS_TELEMETRY),
     "consumption": UTILITY_CONSUMPTION,

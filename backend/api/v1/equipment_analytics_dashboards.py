@@ -46,6 +46,9 @@ class EquipmentAnalyticsDashboards(serializers.Serializer):
 class EquipmentAnalyticsWidgetQuery(serializers.Serializer):
     start = AwareDateTime(required=False)
     end = AwareDateTime(required=False)
+    bucket_hours = serializers.IntegerField(
+        required=False, min_value=1, max_value=744, help_text="Required for trend kinds."
+    )
 
     def validate(self, attrs):
         if ("start" in attrs) != ("end" in attrs):
@@ -62,6 +65,13 @@ class EquipmentAnalyticsSource(serializers.Serializer):
     completeness = serializers.CharField()
     quality = serializers.CharField(allow_null=True)
     observed_at = serializers.DateTimeField(allow_null=True)
+
+
+class EquipmentAnalyticsBucket(serializers.Serializer):
+    start = serializers.DateTimeField()
+    end = serializers.DateTimeField()
+    value = serializers.CharField(allow_null=True)
+    completeness = serializers.CharField()
 
 
 class EquipmentAnalyticsWidgetData(serializers.Serializer):
@@ -81,6 +91,12 @@ class EquipmentAnalyticsWidgetData(serializers.Serializer):
     evaluated_at = serializers.DateTimeField(allow_null=True)
     sources = EquipmentAnalyticsSource(many=True)
     roles = EquipmentRoleReadiness(many=True, allow_null=True)
+    buckets = EquipmentAnalyticsBucket(
+        many=True,
+        allow_null=True,
+        required=False,
+        help_text="Trend kinds only; each bucket carries its own completeness.",
+    )
 
 
 class EquipmentAnalyticsDashboardsView(ReleaseControlledView):
@@ -110,6 +126,7 @@ class EquipmentAnalyticsWidgetView(ReleaseControlledView):
                 widget,
                 start=query.validated_data.get("start"),
                 end=query.validated_data.get("end"),
+                bucket_hours=query.validated_data.get("bucket_hours"),
             )
         except (ObjectDoesNotExist, PermissionDenied) as exc:
             raise NotFound from exc

@@ -190,3 +190,32 @@ additive to 1.9.0-rc.1.
   come from the data route.
 - **Navigation visibility is not authorization.** Every widget data route
   re-authorizes its own sources.
+
+## Trend and recent-event widgets (v1.11.0-rc.1)
+
+[OpenAPI v1.11.0-rc.1](openapi/v1.11.0-rc.1-trend-widgets.yaml) is additive
+to 1.10.0-rc.1.
+
+**Equipment widgets** gain four kinds: `runtime_trend`, `availability_trend`,
+`efficiency_trend` and `intensity_trend`. They use the same bindings as
+their single-period kinds.
+- Pass `bucket_hours` (1–744) with `start` and `end`. The period must divide
+  into 1–62 whole buckets.
+- `bucket_hours` is rejected (400) for non-trend kinds and required for
+  trend kinds.
+- The response sets `value` to null and returns `buckets`. Each bucket has
+  `start`, `end`, `value` and its own `completeness`.
+- The top-level `completeness` is `COMPLETE` only when every bucket is
+  complete; otherwise it is `PARTIAL`.
+- A bucket without valid data has a null value, never zero.
+
+**Operations widgets** gain two kinds, configured with `filters` only:
+- `alert_trend` adds `bucket_hours` to the filters. The lookback must divide
+  into 1–62 buckets ending at request time. It returns `counts.triggered` and
+  `buckets` with exact counts of `TRIGGERED` occurrences of authorized alerts.
+- `recent_alerts` returns an exact `counts.total`, the newest 10 authorized
+  alerts in `items`, and `truncated: true` when more exist.
+
+The equipment widget-kind enum gained values. Clients must tolerate unknown
+`kind` values and skip widgets they cannot render. Existing published
+workspaces are unaffected until a revision uses the new kinds.

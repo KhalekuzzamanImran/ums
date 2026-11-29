@@ -146,3 +146,9 @@ Rejected inputs are:
 - a wrong manifest schema
 - invalid display hints
 - an unlicensed feature
+
+## Trend and recent-event widgets
+
+| Requirement | Evidence | Remaining gap |
+| --- | --- | --- |
+| DASH-01 trends | `equipment_runtime_trend` and `equipment_ratio_trend` bucket the existing runtime and ratio calculations. `alert_trend` counts `TRIGGERED` occurrences exactly over the authorized filter scope; `recent_alerts` is bounded with an exact total. Covered by `test_equipment_and_operational_trend_handlers` | Multi-asset and site comparison widgets |

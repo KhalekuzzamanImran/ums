@@ -5,6 +5,7 @@ from io import StringIO
 from uuid import uuid4
 
 import pytest
+from apps.alerts.models import AlertInstance, AlertOccurrence, AlertRule
 from apps.business.models import EmissionFactor
 from apps.business.services.emissions import publish_emission_inventory
 from apps.business.services.indicators import configure_indicator
@@ -23,7 +24,7 @@ from apps.licensing.entitlements import LicenseEvaluation
 from apps.licensing.verification import VerifiedLicense
 from apps.metrics.models import DeviceModelMetric, Metric
 from apps.organizations.models import OrganizationMembership, Role
-from apps.telemetry.models import NumericTelemetry
+from apps.telemetry.models import NumericTelemetry, StateTelemetry
 from apps.tenancy.models import MembershipStatus, TenantMembership
 from apps.users.models import User
 from apps.workspace.models import WorkspaceRevision
@@ -40,6 +41,7 @@ from apps.workspace.template_catalog import (
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from .test_worker_tenant_scope import resources as resources
@@ -85,6 +87,7 @@ PERMISSIONS = (
     "view_emissioninventoryresult",
     "view_alertinstance",
     "view_workorder",
+    "view_statetelemetry",
 )
 
 
@@ -201,6 +204,7 @@ def _customer(resources, settings, monkeypatch):
         measurement_roles={
             "energy": {"required": True, "semantic": "INCREMENTAL", "unit": "kwh"},
             "output": {"required": True, "semantic": "INCREMENTAL", "unit": "kg"},
+            "state": {"required": False, "semantic": "STATE", "unit": None},
         },
     )
     devices, assets = {}, {}
@@ -240,6 +244,38 @@ def _customer(resources, settings, monkeypatch):
             quality="GOOD",
             source_protocol="SNMP",
             event_key=name,
+            ingestion_batch_id=1,
+            observed_tenant_id=tenant.public_id,
+            observed_organization_id=org.public_id,
+            observed_site_id=site.public_id,
+        )
+    state = DeviceModelMetric.objects.create(
+        device_model=primary.device_model,
+        metric=Metric.objects.create(
+            code="run_state", name="Run state", semantic="STATE", value_type="STATE"
+        ),
+        metadata={
+            "runtime": {
+                "max_gap_seconds": 3600,
+                "running": ["on"],
+                "standby": ["idle"],
+                "unavailable": ["fault"],
+            }
+        },
+    )
+    EquipmentMeasurementBinding.objects.create(
+        asset=assets["ELECTRICITY"], device=primary, measurement=state, role="state"
+    )
+    for index, value in enumerate(("on", "fault", "fault")):
+        StateTelemetry.objects.create(
+            id=index + 1,
+            device=primary,
+            device_model_metric=state,
+            observed_at=start + timedelta(hours=index),
+            value=value,
+            quality="GOOD",
+            source_protocol="BACNET",
+            event_key=f"state-{index}",
             ingestion_batch_id=1,
             observed_tenant_id=tenant.public_id,
             observed_organization_id=org.public_id,
@@ -793,3 +829,149 @@ def test_template_publication_navigation_and_independent_authorization(
     out = StringIO()
     call_command("configure_workspace_templates", "--history", *common, stdout=out)
     assert [entry["version"] for entry in json.loads(out.getvalue())] == [3, 2, 1]
+
+
+@pytest.mark.postgres
+@pytest.mark.django_db
+def test_equipment_and_operational_trend_handlers(resources, settings, monkeypatch, tmp_path):
+    customer = _customer(resources, settings, monkeypatch)
+    org, admin = customer["org"], customer["admin"]
+    tenant, primary = customer["tenant"], customer["devices"]["ELECTRICITY"]
+    ratio = {"consumption_role": "energy", "production_role": "output"}
+    manifest = {
+        "schema": SCHEMA,
+        "instances": [
+            _instance(
+                "equipment_monitoring",
+                "trends",
+                [
+                    _equipment("runtime", "runtime_trend", customer, role="state"),
+                    _equipment("availability", "availability_trend", customer, role="state"),
+                    _equipment("intensity", "intensity_trend", customer, **ratio),
+                ],
+            ),
+            _instance(
+                "alerts_events",
+                "events",
+                [
+                    _operations("trend", "alert_trend", bucket_hours=6),
+                    _operations("recent", "recent_alerts"),
+                ],
+            ),
+        ],
+    }
+    for invalid, message in (
+        (_equipment("bad", "efficiency_trend", customer, **ratio), "Wh, kWh, or MWh"),
+        (_equipment("bad", "runtime_trend", customer, role="energy"), "state role"),
+        (_operations("bad", "alert_trend", bucket_hours=7), "Trend buckets"),
+        (_operations("bad", "active_alerts", bucket_hours=6), "Unsupported operational"),
+    ):
+        bad = {**manifest, "instances": [_instance("general", "bad", [invalid])]}
+        with pytest.raises(ValueError, match=message):
+            preview_templates(org.public_id, bad)
+    sources = {
+        "group": "operations",
+        "code": "bad",
+        "label": "bad",
+        "kind": "recent_alerts",
+        "sources": [str(uuid4())],
+    }
+    with pytest.raises(ValueError, match="require filters"):
+        preview_templates(
+            org.public_id, {**manifest, "instances": [_instance("general", "bad", [sources])]}
+        )
+    apply_templates(org.public_id, manifest, actor=admin, publish=True)
+
+    now = timezone.now()
+    rule = AlertRule.objects.create(organization=org, code="HIGH", name="High")
+    context = {
+        "evaluator": "numeric-threshold.v1",
+        "ownership": {
+            "observed_tenant_id": str(tenant.public_id),
+            "observed_organization_id": str(org.public_id),
+            "observed_site_id": str(primary.site.public_id),
+            "observed_location_id": None,
+        },
+    }
+    alerts = AlertInstance.objects.bulk_create(
+        [
+            AlertInstance(
+                organization=org,
+                rule=rule,
+                site=primary.site,
+                device=primary,
+                dedup_key=f"alert-{index}",
+                title="High",
+                severity="CRITICAL" if index % 2 else "WARNING",
+                first_triggered_at=now - timedelta(hours=30),
+                last_triggered_at=now - timedelta(minutes=10 + index),
+                context=context,
+            )
+            for index in range(12)
+        ]
+    )
+    AlertOccurrence.objects.bulk_create(
+        [
+            AlertOccurrence(alert=alert, occurrence_type="TRIGGERED", occurred_at=occurred_at)
+            for alert in alerts
+            for occurred_at in (now - timedelta(minutes=10), now - timedelta(hours=30))
+        ]
+        + [
+            AlertOccurrence(
+                alert=alerts[0], occurrence_type="TRIGGERED", occurred_at=now - timedelta(hours=8)
+            ),
+            AlertOccurrence(alert=alerts[0], occurrence_type="ACKNOWLEDGED", occurred_at=now),
+        ]
+    )
+
+    client = APIClient()
+    client.force_authenticate(customer["reader"])
+    headers = {
+        "HTTP_X_TENANT_ID": str(tenant.public_id),
+        "HTTP_X_ORGANIZATION_ID": str(org.public_id),
+    }
+    base = "/api/v1/workspace/equipment-analytics-dashboards/trends/widgets/"
+    start = datetime(2025, 1, 1, tzinfo=UTC)
+    window = {
+        "start": start.isoformat(),
+        "end": (start + timedelta(hours=2)).isoformat(),
+        "bucket_hours": 1,
+    }
+    runtime = client.get(base + "runtime/", window, **headers)
+    assert runtime.status_code == 200, runtime.json()
+    body = runtime.json()
+    assert body["completeness"] == "COMPLETE" and body["value"] is None
+    assert [Decimal(bucket["value"]) for bucket in body["buckets"]] == [3600, 0]
+    availability = client.get(base + "availability/", window, **headers).json()
+    assert [Decimal(bucket["value"]) for bucket in availability["buckets"]] == [100, 0]
+    intensity = client.get(base + "intensity/", window, **headers).json()
+    assert intensity["unit"] == "kWh/kg" and intensity["completeness"] == "PARTIAL"
+    first, second = intensity["buckets"]
+    assert Decimal(first["value"]) == 8 and first["completeness"] == "COMPLETE"
+    # The hour without readings stays unavailable instead of becoming zero.
+    assert second["value"] is None and second["completeness"] == "INCOMPLETE_INPUT"
+    assert (
+        client.get(base + "runtime/", {**window, "bucket_hours": 5}, **headers).status_code == 400
+    )
+    no_bucket = {key: value for key, value in window.items() if key != "bucket_hours"}
+    assert client.get(base + "runtime/", no_bucket, **headers).status_code == 400
+
+    events = "/api/v1/workspace/operations-dashboards/events/widgets/"
+    trend = client.get(events + "trend/", **headers)
+    assert trend.status_code == 200, trend.json()
+    trend = trend.json()
+    assert trend["counts"] == {"triggered": 13}
+    assert [bucket["count"] for bucket in trend["buckets"]] == [0, 0, 1, 12]
+    recent = client.get(events + "recent/", **headers).json()
+    assert recent["counts"] == {"total": 12} and recent["truncated"] is True
+    assert len(recent["items"]) == 10
+    assert recent["items"][0]["id"] == str(alerts[0].public_id)
+
+    # Revoking state telemetry hides runtime trends only; alert permission gates events.
+    customer["role"].permissions.remove(Permission.objects.get(codename="view_statetelemetry"))
+    assert client.get(base + "runtime/", window, **headers).status_code == 404
+    assert client.get(base + "intensity/", window, **headers).status_code == 200
+    customer["role"].permissions.remove(Permission.objects.get(codename="view_alertinstance"))
+    assert client.get(events + "recent/", **headers).status_code == 404
+    wrong = {**headers, "HTTP_X_TENANT_ID": str(customer["other"].public_id)}
+    assert client.get(events + "trend/", **wrong).status_code == 403

@@ -161,7 +161,17 @@ def runtime_period(rows, *, start, end, states, max_gap):
     }
 
 
-def equipment_runtime(user, organization, asset, *, location, role, start, end):
+def _trend_buckets(start, end, bucket_hours):
+    if type(bucket_hours) is not int or not 1 <= bucket_hours <= 744:
+        raise ValueError("Bucket duration must be between 1 and 744 hours.")
+    bucket = timedelta(hours=bucket_hours)
+    count, remainder = divmod(end - start, bucket)
+    if not 1 <= count <= 62 or remainder:
+        raise ValueError("Use a whole number of buckets, up to 62.")
+    return [(start + bucket * index, start + bucket * (index + 1)) for index in range(count)]
+
+
+def _runtime_source(user, organization, asset, *, location, role, start, end):
     binding = _authorized_role_bindings(user, organization, asset, [role], location)[role]
     device = binding.device
     if not feature_allows_device(
@@ -188,10 +198,102 @@ def equipment_runtime(user, organization, asset, *, location, role, start, end):
         .order_by("observed_at", "id")
         .values_list("observed_at", "value", "quality")[: MAX_ROWS + 1]
     )
+    return binding, rows, states, max_gap
+
+
+def equipment_runtime(user, organization, asset, *, location, role, start, end):
+    binding, rows, states, max_gap = _runtime_source(
+        user, organization, asset, location=location, role=role, start=start, end=end
+    )
     return {
-        "device": device.public_id,
+        "device": binding.device.public_id,
         "metric": binding.measurement.public_id,
         "start": start,
         "end": end,
         **runtime_period(rows, start=start, end=end, states=states, max_gap=max_gap),
     }
+
+
+def equipment_runtime_trend(user, organization, asset, *, location, role, start, end, bucket_hours):
+    """Apply the runtime period calculation independently to each fixed bucket."""
+    buckets = _trend_buckets(start, end, bucket_hours)
+    binding, rows, states, max_gap = _runtime_source(
+        user, organization, asset, location=location, role=role, start=start, end=end
+    )
+    if len(rows) > MAX_ROWS:
+        raise ValueError("Narrow the trend window to at most 5,000 readings.")
+    results = []
+    for bucket_start, bucket_end in buckets:
+        selected = [row for row in rows if bucket_start <= row[0] <= bucket_end]
+        results.append(
+            {
+                "start": bucket_start,
+                "end": bucket_end,
+                **runtime_period(
+                    selected, start=bucket_start, end=bucket_end, states=states, max_gap=max_gap
+                ),
+            }
+        )
+    return {
+        "device": binding.device.public_id,
+        "metric": binding.measurement.public_id,
+        "start": start,
+        "end": end,
+        "buckets": results,
+    }
+
+
+def equipment_ratio_trend(
+    user,
+    organization,
+    asset,
+    *,
+    location,
+    consumption_role,
+    production_role,
+    start,
+    end,
+    bucket_hours,
+    efficiency,
+):
+    """Pair consumption and production trend buckets and apply the existing ratio."""
+    _trend_buckets(start, end, bucket_hours)
+    roles = {consumption_role: "consumption", production_role: "production"}
+    bindings = _authorized_role_bindings(user, organization, asset, roles, location)
+    series = {}
+    for role, operation in roles.items():
+        binding = bindings[role]
+        result = scoped_utility_period(
+            user,
+            organization,
+            binding.device,
+            binding.measurement.public_id,
+            feature=ROLE_OPERATIONS[operation],
+            start=start,
+            end=end,
+            bucket_hours=bucket_hours,
+        )
+        unit = binding.measurement.metric.canonical_unit
+        series[role] = {
+            **result,
+            "unit_code": unit.code,
+            "unit_dimension": unit.dimension,
+        }
+    calculate = equipment_energy_efficiency if efficiency else consumption_intensity
+    consumption, production = series[consumption_role], series[production_role]
+    buckets, unit = [], None
+    for used, made in zip(consumption["buckets"], production["buckets"], strict=True):
+        ratio = calculate(
+            {**used, **{key: consumption[key] for key in ("unit", "unit_code", "unit_dimension")}},
+            {**made, **{key: production[key] for key in ("unit", "unit_code", "unit_dimension")}},
+        )
+        unit = ratio["unit"]
+        buckets.append(
+            {
+                "start": used["start"],
+                "end": used["end"],
+                "quantity": ratio["quantity"],
+                "completeness": ratio["completeness"],
+            }
+        )
+    return {"unit": unit, "start": start, "end": end, "buckets": buckets, "sources": series}

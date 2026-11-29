@@ -34,11 +34,34 @@ class OperationsDashboardsResult(serializers.Serializer):
     dashboards = OperationsDashboardDefinition(many=True)
 
 
+class OperationsTrendBucket(serializers.Serializer):
+    start = serializers.DateTimeField()
+    end = serializers.DateTimeField()
+    count = serializers.IntegerField(min_value=0)
+
+
+class OperationsRecentAlert(serializers.Serializer):
+    id = serializers.UUIDField()
+    device = serializers.UUIDField()
+    severity = serializers.CharField()
+    status = serializers.CharField()
+    last_triggered_at = serializers.DateTimeField()
+
+
 class OperationsWidgetResult(serializers.Serializer):
     kind = serializers.CharField()
     counts = serializers.DictField(child=serializers.IntegerField())
     complete = serializers.BooleanField(
         required=False, help_text="If false, counts are lower bounds from a bounded scan."
+    )
+    buckets = OperationsTrendBucket(
+        many=True, required=False, help_text="Exact counts per bucket for alert_trend."
+    )
+    items = OperationsRecentAlert(
+        many=True, required=False, help_text="Newest authorized alerts for recent_alerts."
+    )
+    truncated = serializers.BooleanField(
+        required=False, help_text="True when more matching alerts exist than items returned."
     )
 
 

@@ -1,7 +1,8 @@
 from collections import Counter
+from datetime import timedelta
 from uuid import UUID
 
-from apps.alerts.models import AlertInstance, AlertSeverity, AlertStatus
+from apps.alerts.models import AlertInstance, AlertOccurrence, AlertSeverity, AlertStatus
 from apps.alerts.services.interactive import get_numeric_alert
 from apps.alerts.services.measurement_monitor import MONITOR_SCHEME
 from apps.alerts.services.numeric_evaluation import SCHEME
@@ -22,7 +23,10 @@ from django.utils import timezone
 
 ALERTS = {"active_alerts", "critical_alerts", "unacknowledged_alerts", "alert_severity"}
 ORDERS = {"open_work_orders", "overdue_work_orders", "work_order_status"}
+TRENDS = {"alert_trend", "recent_alerts"}
+ALERTS |= TRENDS
 KINDS = ALERTS | ORDERS | {"unread_notifications"}
+RECENT_LIMIT = 10
 SCHEMES = (SCHEME, MONITOR_SCHEME)
 SOURCE_LIMIT = 20
 INBOX_LIMIT = 100
@@ -39,8 +43,11 @@ def validate_operations_dashboards(organization, dashboards):
                 widget["filters"],
                 orders=kind in ORDERS,
                 inbox=kind == "unread_notifications",
+                trend=kind == "alert_trend",
             )
             return
+        if kind in TRENDS:
+            raise ValueError("Trend and recent-event widgets require filters.")
         sources = widget["sources"]
         if not isinstance(sources, list) or not 1 <= len(sources) <= SOURCE_LIMIT:
             raise ValueError("Use a registered operational widget and one to twenty sources.")
@@ -169,6 +176,52 @@ def _aggregate(kind, rows):
     return {"active": active.count()}
 
 
+def _alert_trend(alerts, filters):
+    """Count TRIGGERED occurrences of authorized alerts per fixed bucket ending now."""
+    end = timezone.now()
+    bucket = timedelta(hours=filters["bucket_hours"])
+    start = end - timedelta(hours=filters["lookback_hours"])
+    occurrences = AlertOccurrence.objects.filter(
+        alert__in=alerts.values("pk"),
+        occurrence_type="TRIGGERED",
+        occurred_at__gt=start,
+        occurred_at__lte=end,
+    ).values_list("occurred_at", flat=True)
+    count = filters["lookback_hours"] // filters["bucket_hours"]
+    totals = [0] * count
+    for occurred_at in occurrences.iterator():
+        totals[min(count - 1, int((occurred_at - start) // bucket))] += 1
+    return {
+        "kind": "alert_trend",
+        "counts": {"triggered": sum(totals)},
+        "buckets": [
+            {"start": start + bucket * index, "end": start + bucket * (index + 1), "count": total}
+            for index, total in enumerate(totals)
+        ],
+    }
+
+
+def _recent_alerts(alerts):
+    """Return the newest authorized alerts with an exact total and a truncation flag."""
+    total = alerts.count()
+    rows = alerts.select_related("device").order_by("-last_triggered_at", "-pk")[:RECENT_LIMIT]
+    return {
+        "kind": "recent_alerts",
+        "counts": {"total": total},
+        "truncated": total > RECENT_LIMIT,
+        "items": [
+            {
+                "id": row.public_id,
+                "device": row.device.public_id,
+                "severity": row.severity,
+                "status": row.status,
+                "last_triggered_at": row.last_triggered_at,
+            }
+            for row in rows
+        ],
+    }
+
+
 def visible_operations_dashboards(request):
     result = []
     for dashboard in _published(request.organization).get("operations_dashboards", []):
@@ -197,6 +250,10 @@ def read_operations_widget(request, dashboard_code, widget_code):
                 if kind == "unread_notifications":
                     count, complete = _unread(request, sources)
                     return {"kind": kind, "counts": {"unread": count}, "complete": complete}
+                if kind == "alert_trend":
+                    return _alert_trend(sources, widget["filters"])
+                if kind == "recent_alerts":
+                    return _recent_alerts(sources)
                 counts = (
                     _aggregate(kind, sources) if "filters" in widget else _counts(kind, sources)
                 )
