@@ -205,6 +205,9 @@ class TrapEvent(BaseModel):
     trap_oid = models.CharField(max_length=255, db_index=True)
     enterprise_oid = models.CharField(max_length=255, blank=True)
     received_at = models.DateTimeField(db_index=True)
+    observed_at = models.DateTimeField(null=True, blank=True)
+    source_endpoint_id = models.UUIDField(null=True, blank=True)
+    configuration_revision_id = models.UUIDField(null=True, blank=True)
     processing_status = models.CharField(max_length=20, default="RECEIVED", db_index=True)
     receiver_event_id = models.UUIDField(null=True, blank=True)
     receiver_event_digest = models.CharField(max_length=64, blank=True)
@@ -212,6 +215,12 @@ class TrapEvent(BaseModel):
     error_message = models.TextField(blank=True)
 
     class Meta:
+        indexes = [
+            models.Index(
+                fields=("device", "source_endpoint_id", "trap_oid", "observed_at"),
+                name="trap_evt_stream_observed_idx",
+            )
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=("device", "receiver_event_id"),

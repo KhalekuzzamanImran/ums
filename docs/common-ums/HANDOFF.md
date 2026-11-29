@@ -362,9 +362,11 @@ equipment and utility system UUIDs. Inbox widgets cover unread sent web
 notifications for the current user. The query intersects the published
 filters with workspace context and the device scope allowed by the current
 feature and action grants. The registered handler checks individual source
-provenance before counting. Counts are bounded to the newest 100 candidate
-records and, for inbox widgets, the newest 100 unread deliveries. Static
-bindings keep their existing behavior.
+provenance before counting. Dynamic alert and work order widgets aggregate
+the complete matching scope in PostgreSQL. Inbox counts still require
+per-delivery route and preference checks. The inbox scan is bounded to 100
+unread deliveries and returns `complete: false` when that bound is reached.
+In that case the count is a lower bound. Explicit bindings remain supported.
 
 Derived incident detail, transitions and occurrence history use the existing
 alert lifecycle and reauthorize the recorded indicator inputs at read time.
@@ -383,3 +385,38 @@ The focused mounted BMS test passed on TimescaleDB 2.32.1 in 117.58 seconds
 with 51% focused statement coverage and exit code 0. Strict OpenAPI
 validation passed for versions 1.6.0-rc.1 and 1.7.0-rc.1 and comparison
 preserved existing paths and components.
+
+## Commissioned trap observations and equipment service history
+
+The trusted normalized SNMPv3 receiver can supply a timezone-aware
+`observed_at` alongside its stable event ID. Migration `alerts.0008` records
+that time separately from backend receipt time and pins the endpoint and
+commissioning revision UUIDs. The backend checks the active receiver,
+credential, device scope and current published configuration before storing
+an event. Conflicting reuse of a receiver event ID is rejected.
+
+Timestamped observations use observation time for suppression and transition
+ordering. The stream is the device, commissioned endpoint and enterprise OID.
+A matching later or equal observation prevents a delayed event from changing
+an incident. Recovery applies only to the matched rule and source stream.
+Suppressed observations remain in history and count toward the ordering
+boundary. Legacy input retains receipt-time behavior before the device rule
+has timestamped history. It cannot mutate the rule after timestamped admission.
+Wire runtime and the receiver's sender time quality require separate acceptance.
+
+The existing report registry now supports
+`operations.equipment_service_history.v1` with `asset`, `start` and `end`.
+The handler revalidates equipment and work order access for the selected
+period and exports up to 500 service events from at most 100 orders.
+
+The ordinary PostgreSQL 17.12 stage passed 133 tests and three subtests,
+with two TimescaleDB cases deselected, in 654.45 seconds. Statement coverage
+was 85.81% (10,554 statements, 1,498 missed). The passing suite covers
+duplicate delivery by concurrent workers, timestamp conflicts, old causes
+and clears, unrelated enterprise recovery, suppression at observation time
+and receiver credential revocation. Dashboard tests verify exact counts
+above 100, bounded SQL query counts, invalid ownership exclusion and the
+inbox completeness flag. Equipment service history generation and download
+authorization passed with the existing CSV exporter.
+The mounted BMS case passed on TimescaleDB 2.32.1 in 208.64 seconds with
+51% focused statement coverage. Both qualification stages exited 0.

@@ -35,6 +35,9 @@ class OperationsDashboardsResult(serializers.Serializer):
 class OperationsWidgetResult(serializers.Serializer):
     kind = serializers.CharField()
     counts = serializers.DictField(child=serializers.IntegerField())
+    complete = serializers.BooleanField(
+        required=False, help_text="If false, counts are lower bounds from a bounded scan."
+    )
 
 
 class OperationsDashboardsView(ReleaseControlledView):

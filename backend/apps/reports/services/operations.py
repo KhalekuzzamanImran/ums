@@ -3,12 +3,16 @@ from uuid import UUID
 from apps.alerts.services.interactive import get_numeric_alert
 from apps.alerts.services.measurement_monitor import MONITOR_SCHEME
 from apps.alerts.services.numeric_evaluation import SCHEME
-from apps.maintenance.services.orders import read_work_order
+from apps.business.services.indicators import _datetime, validate_period
+from apps.configuration.models import EquipmentAsset
+from apps.maintenance.models import WorkOrder, WorkOrderLog
+from apps.maintenance.services.orders import authorize_asset, read_work_order
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 
 ALERT_HANDLER = "operations.alert_history.v1"
 MAINTENANCE_HANDLER = "operations.work_order.v1"
+EQUIPMENT_HISTORY_HANDLER = "operations.equipment_service_history.v1"
 
 
 def _id(parameters, field):
@@ -82,4 +86,55 @@ def work_order_report_dataset(run):
     return ReportDataset(
         ("Type", "Item", "Time", "Detail"),
         (("Order", order.title, order.due_at.isoformat(), order.status), *tasks, *entries),
+    )
+
+
+def authorize_equipment_history(user, organization, parameters):
+    if not settings.MAINTENANCE_API_ENABLED:
+        raise PermissionDenied
+    start, end = (_datetime(parameters.get(key)) for key in ("start", "end"))
+    validate_period(start, end)
+    asset = EquipmentAsset.objects.filter(
+        device__organization=organization, public_id=_id(parameters, "asset")
+    ).first()
+    if asset is None:
+        raise PermissionDenied
+    authorize_asset(user, organization, asset, permission="maintenance.view_workorder")
+    entries = list(
+        WorkOrderLog.objects.filter(
+            work_order__organization=organization,
+            work_order__asset=asset,
+            created_at__gte=start,
+            created_at__lt=end,
+        )
+        .select_related("work_order")
+        .order_by("created_at", "pk")[:501]
+    )
+    order_ids = {row.work_order.public_id for row in entries}
+    if len(entries) > 500 or len(order_ids) > 100:
+        raise ValueError("Narrow the equipment service history period.")
+    try:
+        for order_id in order_ids:
+            read_work_order(user, organization, order_id, site=None, location=None)
+    except WorkOrder.DoesNotExist as exc:
+        raise PermissionDenied from exc
+    return entries
+
+
+def equipment_history_dataset(run):
+    from apps.reports.services.core import ReportDataset
+
+    entries = authorize_equipment_history(_actor(run), run.organization, run.parameters)
+    return ReportDataset(
+        ("Time", "Work order ID", "Title", "Action", "Detail"),
+        tuple(
+            (
+                row.created_at.isoformat(),
+                str(row.work_order.public_id),
+                row.work_order.title,
+                row.action,
+                row.detail,
+            )
+            for row in entries
+        ),
     )

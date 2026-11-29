@@ -22,6 +22,11 @@ The frontend, vendor licensing server, and standalone edge runtime are separate
 deliverables. A phase completes only after behavioral tests and applicable
 migration and operational qualification.
 
+The current acceptance ledger is in [Requirement Traceability](REQUIREMENT_TRACEABILITY.md).
+The remaining functional work includes the dashboard template catalog,
+report coverage, unified onboarding and both synthetic customer scenarios.
+Distributed worker and release qualification follow the functional gates.
+
 
 ## Master phase execution protocol
 

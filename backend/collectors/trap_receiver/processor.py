@@ -67,7 +67,17 @@ def route_trap_alerts(event, device):
         .order_by("pk")
     )
     for rule in rules:
-        if rule.trap_clear_oid:
+        if (
+            event.observed_at is None
+            and TrapEvent.objects.filter(
+                device=device,
+                organization_id=device.organization_id,
+                trap_oid__in=(rule.trap_oid, rule.trap_clear_oid),
+                observed_at__isnull=False,
+            ).exists()
+        ):
+            continue
+        if rule.trap_clear_oid or event.observed_at is not None:
             if (
                 not event.receiver_event_id
                 or not settings.ALERT_MONITORING_ENABLED
@@ -81,10 +91,13 @@ def route_trap_alerts(event, device):
                 .first()
             )
             if alert and (
-                alert.organization_id != device.organization_id
-                or alert.site_id != device.site_id
-                or event.received_at <= (alert.resolved_at or alert.last_triggered_at)
+                alert.organization_id != device.organization_id or alert.site_id != device.site_id
             ):
+                continue
+            if event.observed_at is not None:
+                if not _ordered_trap(rule, event, alert):
+                    continue
+            elif alert and event.received_at <= (alert.resolved_at or alert.last_triggered_at):
                 continue
             if event.trap_oid == rule.trap_clear_oid:
                 if alert and alert.status in (AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED):
@@ -97,6 +110,41 @@ def route_trap_alerts(event, device):
             device=device,
             title=rule.name,
             message=f"SNMP trap received: {event.trap_oid}",
-            context={"trap_event_id": event.id},
+            context={
+                "trap_event_id": event.id,
+                **({"trap_stream": _stream(event)} if event.observed_at is not None else {}),
+            },
             occurrence_details={"trap_event": str(event.public_id)},
         )
+
+
+def _stream(event):
+    return [str(event.source_endpoint_id), event.enterprise_oid]
+
+
+def _ordered_trap(rule, event, alert):
+    if (
+        alert
+        and not alert.context.get("trap_stream")
+        and event.observed_at <= (alert.resolved_at or alert.last_triggered_at)
+    ):
+        # A legacy incident has only a processing-time boundary.
+        return False
+    if (
+        alert
+        and alert.status in (AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED)
+        and alert.context.get("trap_stream") != _stream(event)
+    ):
+        return False
+    return (
+        not TrapEvent.objects.filter(
+            organization_id=event.organization_id,
+            device_id=event.device_id,
+            source_endpoint_id=event.source_endpoint_id,
+            enterprise_oid=event.enterprise_oid,
+            trap_oid__in=(rule.trap_oid, rule.trap_clear_oid),
+            observed_at__gte=event.observed_at,
+        )
+        .exclude(pk=event.pk)
+        .exists()
+    )

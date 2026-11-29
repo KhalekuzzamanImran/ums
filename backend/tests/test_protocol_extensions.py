@@ -1,6 +1,8 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
@@ -31,6 +33,7 @@ from collectors.common.base import CollectorDecodeError
 from collectors.mqtt.consumer import MqttMessageProcessor
 from collectors.trap_receiver.commissioned import process_authenticated_trap
 from django.core.exceptions import ValidationError
+from django.db import connections
 
 from .test_worker_tenant_scope import resources as resources
 
@@ -238,7 +241,7 @@ def test_mqtt_pins_subscription_and_preserves_event_identity(commissioning_stati
 
 
 @pytest.mark.postgres
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 def test_authenticated_trap_normalizes_and_routes_a_scoped_event_once(
     commissioning_station, monkeypatch, settings
 ):
@@ -270,6 +273,7 @@ def test_authenticated_trap_normalizes_and_routes_a_scoped_event_once(
     )
     enterprise, notification = "1.3.6.1.4.1.20", "1.3.6.1.4.1.20.1"
     recovery = "1.3.6.1.4.1.20.2"
+    unrelated_enterprise = "1.3.6.1.4.1.21"
     manifest = {
         "protocol": "SNMP_TRAP",
         "address": "192.0.2.9",
@@ -282,11 +286,15 @@ def test_authenticated_trap_normalizes_and_routes_a_scoped_event_once(
             "receiver": "test_receiver",
             "notifications": [
                 {
-                    "enterprise_oid": enterprise,
+                    "enterprise_oid": origin,
                     "notification_oid": oid,
                     "mappings": [str(mapping.public_id)],
                 }
-                for oid in (notification, recovery)
+                for origin, oid in (
+                    (enterprise, notification),
+                    (enterprise, recovery),
+                    (unrelated_enterprise, recovery),
+                )
             ],
         },
     }
@@ -385,3 +393,90 @@ def test_authenticated_trap_normalizes_and_routes_a_scoped_event_once(
     process_authenticated_trap(**{**args, "event_id": uuid4()})
     assert AlertInstance.objects.get(status="OPEN").pk != alert.pk
     assert TrapEvent.objects.count() == 8
+    process_authenticated_trap(**{**args, "event_id": uuid4(), "notification_oid": recovery})
+    assert not AlertInstance.objects.filter(status="OPEN").exists()
+
+    observed = datetime.now(UTC) - timedelta(hours=2)
+    timed = {**args, "event_id": uuid4(), "observed_at": observed}
+    for invalid in (observed.replace(tzinfo=None), datetime.now(UTC) + timedelta(minutes=1)):
+        with pytest.raises(ValueError, match="observation time"):
+            process_authenticated_trap(**{**timed, "observed_at": invalid})
+    process_authenticated_trap(**{**timed, "event_id": uuid4()})
+    assert not AlertInstance.objects.filter(status="OPEN").exists()
+    old_rule = AlertRule.objects.get(code="VOLTAGE")
+    old_rule.is_active = False
+    old_rule.save(update_fields=["is_active"])
+    AlertRule.objects.create(
+        organization=device.organization,
+        device=device,
+        source_type="SNMP_TRAP",
+        code="TIMED_VOLTAGE",
+        name="Timestamped voltage",
+        trap_oid=notification,
+        trap_clear_oid=recovery,
+    )
+    observed += timedelta(seconds=1)
+    timed["observed_at"] = observed
+    barrier = Barrier(2)
+
+    def deliver():
+        try:
+            barrier.wait(timeout=10)
+            return process_authenticated_trap(**timed).pk
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        one, two = workers.submit(deliver), workers.submit(deliver)
+        assert one.result(timeout=30) == two.result(timeout=30)
+    original = TrapEvent.objects.get(receiver_event_id=timed["event_id"])
+    active = AlertInstance.objects.get(status="OPEN")
+    assert original.observed_at == observed < original.received_at
+    assert original.source_endpoint_id == endpoint.public_id
+    assert original.configuration_revision_id == device.configuration_revisions.get().public_id
+    assert active.occurrence_count == 1
+    with pytest.raises(WorkerScopeError, match="reused"):
+        process_authenticated_trap(**{**timed, "observed_at": observed - timedelta(seconds=1)})
+
+    def send(seconds, oid):
+        return process_authenticated_trap(
+            **{
+                **timed,
+                "event_id": uuid4(),
+                "notification_oid": oid,
+                "observed_at": observed + timedelta(seconds=seconds),
+            }
+        )
+
+    send(-1, recovery)
+    send(0, recovery)
+    process_authenticated_trap(
+        **{
+            **timed,
+            "event_id": uuid4(),
+            "enterprise_oid": unrelated_enterprise,
+            "notification_oid": recovery,
+            "observed_at": observed + timedelta(seconds=10),
+        }
+    )
+    active.refresh_from_db()
+    assert active.status == "OPEN"
+    MaintenanceWindow.objects.create(
+        organization=device.organization,
+        name="Past maintenance",
+        starts_at=observed + timedelta(seconds=1),
+        ends_at=observed + timedelta(seconds=3),
+    )
+    assert send(2, recovery).processing_status == "SUPPRESSED"
+    assert AlertInstance.objects.get(pk=active.pk).status == "OPEN"
+    timely_clear = send(4, recovery)
+    send(5, recovery)
+    send(3, notification)
+    assert not AlertInstance.objects.filter(status="OPEN").exists()
+    assert active.occurrences.get(occurrence_type="RESOLVED").details == {
+        "trap_event": str(timely_clear.public_id)
+    }
+    credential.is_active = False
+    credential.save(update_fields=["is_active"])
+    with pytest.raises(WorkerScopeError):
+        send(6, notification)

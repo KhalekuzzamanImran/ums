@@ -2,22 +2,21 @@ from datetime import timedelta
 from uuid import UUID
 
 from apps.alerts.models import AlertInstance, AlertSeverity, AlertStatus
-from apps.alerts.services.interactive import get_numeric_alert
 from apps.alerts.services.numeric_evaluation import ALERT_FEATURE
 from apps.capabilities.effective import effective_capabilities
 from apps.configuration.models import EquipmentAsset, UtilitySystem
 from apps.devices.models import Device
 from apps.maintenance.models import WorkOrder, WorkOrderStatus
 from apps.maintenance.services.orders import FEATURE as MAINTENANCE_FEATURE
-from apps.maintenance.services.orders import read_work_order
 from apps.notifications.services.routing import FEATURE as NOTIFICATION_FEATURE
 from apps.organizations.models import Location, Site
 from apps.organizations.services.access import PermissionService, ResourceScope
-from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
-from django.db.models import F, Q
+from apps.tenancy.models import TenantMembership
+from django.core.exceptions import PermissionDenied
+from django.db.models import F, OuterRef, Q, Subquery, TextField
+from django.db.models.functions import Cast, JSONObject
 from django.utils import timezone
 
-CANDIDATE_LIMIT = 100
 RESOURCE_FIELDS = {
     "site": (Site, "organization"),
     "location": (Location, "site__organization"),
@@ -62,6 +61,12 @@ def validate_query(org, filters, *, orders, inbox):
 
 def _authorized_devices(request, filters, *, feature, permission, inbox):
     organization = request.organization
+    if (
+        not TenantMembership.objects.current(timezone.now())
+        .filter(user=request.user, tenant=organization.tenant)
+        .exists()
+    ):
+        raise PermissionDenied
     features = effective_capabilities(organization.tenant).features
     needed = {feature, NOTIFICATION_FEATURE} if inbox else {feature}
     if not needed <= features.keys():
@@ -106,7 +111,7 @@ def _authorized_devices(request, filters, *, feature, permission, inbox):
     return devices
 
 
-def query_sources(request, filters, *, orders, inbox, schemes):
+def authorized_operation_rows(request, filters, *, orders, inbox, schemes):
     org = request.organization
     model = WorkOrder if orders else AlertInstance
     device_path = "asset__device" if orders else "device"
@@ -127,8 +132,25 @@ def query_sources(request, filters, *, orders, inbox, schemes):
             f"{time_field}__lte": now,
         },
     )
-    if not orders:
-        rows = rows.filter(context__evaluator__in=schemes, device__isnull=False)
+    if orders:
+        rows = rows.filter(
+            asset__is_active=True,
+            asset__system__is_active=True,
+            asset__template__is_active=True,
+            asset__system__site_id=F("asset__device__site_id"),
+            asset__template__device_model_id=F("asset__device__device_model_id"),
+        ).filter(
+            Q(asset__system__location__isnull=True)
+            | Q(asset__system__location_id=F("asset__device__location_id")),
+            scope=_source_snapshot(device_path, orders=True),
+        )
+    else:
+        rows = rows.filter(
+            context__evaluator__in=schemes,
+            context__ownership=_source_snapshot(device_path, orders=False),
+            rule__organization=org,
+            site_id=F("device__site_id"),
+        )
     for field in ("status", "severity"):
         if field in filters:
             rows = rows.filter(**{field: filters[field]})
@@ -137,17 +159,24 @@ def query_sources(request, filters, *, orders, inbox, schemes):
     if "due" in filters:
         lookup = "due_at__lt" if filters["due"] == "overdue" else "due_at__gte"
         rows = rows.filter(**{lookup: now})
-    scope = {"site": request.site_context, "location": request.location_context}
-    authorized = []
-    for public_id in rows.order_by(f"-{time_field}", "-pk").values_list("public_id", flat=True)[
-        :CANDIDATE_LIMIT
-    ]:
-        try:
-            if orders:
-                row = read_work_order(request.user, org, public_id, **scope)
-            else:
-                row = get_numeric_alert(request.user, org, public_id, schemes=schemes, **scope)
-        except (ObjectDoesNotExist, PermissionDenied):
-            continue
-        authorized.append(row)
-    return authorized
+    return rows
+
+
+def _source_snapshot(path, *, orders):
+    # Match the persisted provenance exactly, including a null location.
+    fields = {
+        "tenant": "organization__tenant__public_id",
+        "organization": "organization__public_id",
+        "site": "site__public_id",
+    }
+    if orders:
+        fields["device"] = "public_id"
+    else:
+        fields = {f"observed_{key}_id": value for key, value in fields.items()}
+    snapshot = {key: Cast(f"{path}__{value}", TextField()) for key, value in fields.items()}
+    # An inner join in the equality predicate would drop devices without a location.
+    location = Location.objects.filter(pk=OuterRef(f"{path}__location_id")).values("public_id")
+    snapshot["location" if orders else "observed_location_id"] = Cast(
+        Subquery(location[:1]), TextField()
+    )
+    return JSONObject(**snapshot)

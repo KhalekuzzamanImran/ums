@@ -13,10 +13,11 @@ from apps.notifications.services.reliable_delivery import delivery_ownership
 from apps.notifications.services.routing import FEATURE as NOTIFICATION_FEATURE
 from apps.notifications.services.routing import recipient_address
 from apps.workspace.indicator_dashboards import validate_bound_dashboards
-from apps.workspace.operation_queries import query_sources, validate_query
+from apps.workspace.operation_queries import authorized_operation_rows, validate_query
 from apps.workspace.services import _published
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
+from django.db.models import Count
 from django.utils import timezone
 
 ALERTS = {"active_alerts", "critical_alerts", "unacknowledged_alerts", "alert_severity"}
@@ -71,7 +72,7 @@ def _sources(request, widget):
     ):
         raise PermissionDenied
     if "filters" in widget:
-        return query_sources(
+        return authorized_operation_rows(
             request, widget["filters"], orders=orders, inbox=inbox, schemes=SCHEMES
         )
     if orders:
@@ -112,22 +113,21 @@ def _unread(request, sources):
         .order_by("-sent_at", "-pk")
     )
     count = 0
-    for delivery in deliveries[:INBOX_LIMIT]:
+    batch = list(deliveries[:INBOX_LIMIT])
+    for delivery in batch:
         try:
             recipient_address(delivery)
         except PermissionDenied:
             continue
         count += 1
-    return count
+    return count, len(batch) < INBOX_LIMIT
 
 
-def _counts(request, kind, sources):
+def _counts(kind, sources):
     if kind == "alert_severity":
         return Counter(row.severity for row in sources if row.status != AlertStatus.RESOLVED)
     if kind == "work_order_status":
         return Counter(row.status for row in sources)
-    if kind == "unread_notifications":
-        return {"unread": _unread(request, sources)}
     if kind == "unacknowledged_alerts":
         return {"unacknowledged": sum(row.status == AlertStatus.OPEN for row in sources)}
     if kind == "critical_alerts":
@@ -143,6 +143,30 @@ def _counts(request, kind, sources):
         return {"open": sum(row.status == WorkOrderStatus.OPEN for row in sources)}
     now = timezone.now()
     return {"overdue": sum(row.status in ACTIVE and row.due_at < now for row in sources)}
+
+
+def _group(rows, field):
+    return {
+        row[field]: row["total"]
+        for row in rows.values(field).annotate(total=Count("pk")).order_by()
+    }
+
+
+def _aggregate(kind, rows):
+    if kind == "work_order_status":
+        return _group(rows.filter(status__in=WorkOrderStatus.values), "status")
+    if kind == "open_work_orders":
+        return {"open": rows.filter(status=WorkOrderStatus.OPEN).count()}
+    if kind == "overdue_work_orders":
+        return {"overdue": rows.filter(status__in=ACTIVE, due_at__lt=timezone.now()).count()}
+    if kind == "unacknowledged_alerts":
+        return {"unacknowledged": rows.filter(status=AlertStatus.OPEN).count()}
+    active = rows.filter(status__in=(AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED))
+    if kind == "alert_severity":
+        return _group(active.filter(severity__in=AlertSeverity.values), "severity")
+    if kind == "critical_alerts":
+        return {"critical": active.filter(severity=AlertSeverity.CRITICAL).count()}
+    return {"active": active.count()}
 
 
 def visible_operations_dashboards(request):
@@ -169,5 +193,12 @@ def read_operations_widget(request, dashboard_code, widget_code):
         for widget in dashboard["widgets"]:
             if widget["code"] == widget_code:
                 kind = widget["kind"]
-                return {"kind": kind, "counts": _counts(request, kind, _sources(request, widget))}
+                sources = _sources(request, widget)
+                if kind == "unread_notifications":
+                    count, complete = _unread(request, sources)
+                    return {"kind": kind, "counts": {"unread": count}, "complete": complete}
+                counts = (
+                    _aggregate(kind, sources) if "filters" in widget else _counts(kind, sources)
+                )
+                return {"kind": kind, "counts": counts}
     raise PermissionDenied

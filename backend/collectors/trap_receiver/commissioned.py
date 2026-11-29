@@ -1,5 +1,6 @@
 import hashlib
 import json
+from datetime import UTC, datetime
 from decimal import Decimal, DecimalException, InvalidOperation
 from ipaddress import ip_address
 from uuid import UUID
@@ -61,8 +62,16 @@ def process_authenticated_trap(
     enterprise_oid,
     notification_oid,
     varbinds,
+    observed_at=None,
 ):
     """Route a normalized SNMPv3 event from the trusted receiver boundary."""
+    received_at = timezone.now()
+    if observed_at is not None and (
+        not isinstance(observed_at, datetime)
+        or timezone.is_naive(observed_at)
+        or observed_at > received_at
+    ):
+        raise ValueError("Trap observation time must be timezone-aware and no later than receipt.")
     if (
         not isinstance(event_id, UUID)
         or type(source_port) is not int
@@ -149,11 +158,19 @@ def process_authenticated_trap(
         raise WorkerScopeError("A published trap mapping is no longer active.")
 
     projected = _normalize_varbinds(varbinds, contracts)
+    evidence = [enterprise_oid, notification_oid, projected]
+    if observed_at is not None:
+        evidence.extend(
+            [
+                observed_at.astimezone(UTC).isoformat(),
+                str(endpoint.public_id),
+                str(latest.public_id),
+            ]
+        )
     digest = hashlib.sha256(
-        json.dumps(
-            [enterprise_oid, notification_oid, projected], sort_keys=True, separators=(",", ":")
-        ).encode()
+        json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
+    suppressed = _maintenance_suppresses_alerts(device, observed_at or received_at)
     event, created = TrapEvent.objects.get_or_create(
         device=device,
         receiver_event_id=event_id,
@@ -164,15 +181,23 @@ def process_authenticated_trap(
             "version": "3",
             "trap_oid": notification_oid,
             "enterprise_oid": enterprise_oid,
-            "received_at": timezone.now(),
+            "received_at": received_at,
+            "observed_at": observed_at,
+            "source_endpoint_id": endpoint.public_id,
+            "configuration_revision_id": latest.public_id,
             "varbinds": projected,
-            "processing_status": "PROCESSED",
+            "processing_status": "SUPPRESSED" if suppressed else "PROCESSED",
             "receiver_event_digest": digest,
         },
     )
-    if event.organization_id != device.organization_id or event.receiver_event_digest != digest:
+    if (
+        event.organization_id != device.organization_id
+        or event.receiver_event_digest != digest
+        or event.source_endpoint_id not in (None, endpoint.public_id)
+        or event.configuration_revision_id not in (None, latest.public_id)
+    ):
         raise WorkerScopeError("The receiver event ID was reused for a different trap.")
-    if created and not _maintenance_suppresses_alerts(device, event.received_at):
+    if created and not suppressed:
         route_trap_alerts(event, device)
     return event
 

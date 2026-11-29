@@ -232,9 +232,18 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
             "height": 2,
         }
         for index, kind in enumerate(
-            ("active_alerts", "unacknowledged_alerts", "unread_notifications")
+            (
+                "active_alerts",
+                "unacknowledged_alerts",
+                "unread_notifications",
+                "critical_alerts",
+                "alert_severity",
+            )
         )
     ]
+    for item in extra_widgets:
+        if item["kind"] != "unread_notifications":
+            del item["filters"]["severity"]
     definition["operations_dashboards"][0]["widgets"].extend(extra_widgets)
     save_workspace(org.public_id, definition, actor=admin)
     assert client.get(widget, **headers).status_code == 404
@@ -295,6 +304,59 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
     assert client.post(read, **headers).json()["read_at"] == stamp
     assert client.get(widget, **headers).json()["counts"] == {"unread": 1}
     assert counts("unread_notifications") == {"unread": 1}
+    AlertInstance.objects.bulk_create(
+        [
+            AlertInstance(
+                organization=org,
+                rule=rule,
+                site=device.site,
+                device=device,
+                dedup_key=f"bulk-{index}",
+                title="Bulk alert",
+                severity="CRITICAL" if index < 60 else "WARNING",
+                first_triggered_at=now,
+                last_triggered_at=now,
+                context=alert.context,
+            )
+            for index in range(120)
+        ]
+        + [
+            AlertInstance(
+                organization=org,
+                rule=rule,
+                site=device.site,
+                device=device,
+                dedup_key="moved-alert",
+                title="Moved alert",
+                severity="CRITICAL",
+                first_triggered_at=now,
+                last_triggered_at=now,
+                context={**alert.context, "ownership": {}},
+            )
+        ]
+    )
+    assert counts("active_alerts") == {"active": 121}
+    assert counts("unacknowledged_alerts") == {"unacknowledged": 121}
+    assert counts("critical_alerts") == {"critical": 60}
+    assert counts("alert_severity") == {"WARNING": 61, "CRITICAL": 60}
+    NotificationDelivery.objects.bulk_create(
+        [
+            NotificationDelivery(
+                alert=alert,
+                channel=web.channel,
+                recipient_user=recipient,
+                status="SENT",
+                event_type="TRIGGERED",
+                idempotency_key=f"bulk-{index}",
+                scheduled_for=now,
+                sent_at=now,
+            )
+            for index in range(102)
+        ]
+    )
+    inbox_summary = reverse("operations-widget", args=["operations", "unread_notifications"])
+    assert client.get(inbox_summary, **headers).json()["complete"] is False
+    assert counts("unread_notifications") == {"unread": 100}
     AlertOccurrence.objects.create(alert=alert, occurrence_type="TRIGGERED", occurred_at=now)
     assert route_recent_occurrences() == 2
     role.permissions.remove(permission)

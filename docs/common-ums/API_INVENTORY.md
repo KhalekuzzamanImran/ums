@@ -109,3 +109,7 @@ with acknowledgment and resolution through `POST` on the same route.
 `GET /api/v1/alerts/derived/{alert_id}/events/` returns bounded occurrence
 history subject to current authorization of the recorded indicator sources.
 [OpenAPI v1.7.0-rc.1](openapi/v1.7.0-rc.1-derived-incidents.yaml).
+
+Operations unread widgets return an optional `complete` flag. A false
+value identifies a lower bound. Existing request paths and fields retain
+their shape. [OpenAPI v1.8.0-rc.1](openapi/v1.8.0-rc.1-dashboard-completeness.yaml).

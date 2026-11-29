@@ -147,11 +147,30 @@ receipts, or the full Milestone B release criteria.
 
 The ongoing Gate 1 work adds `maintenance.0002_runtime_maintenance` and
 `notifications.0006_provider_delivery_receipts`. Focused runtime maintenance
-qualification passed; the latest full PostgreSQL regression passed 131 tests
+qualification passed. The PostgreSQL regression for that checkpoint passed 131 tests
 and three subtests, with two TimescaleDB tests deselected, at 86% coverage in
 463.07 seconds. The focused fake-provider receipt test also passed. See
 [`RUNTIME_MAINTENANCE_AND_PROVIDER_RECEIPTS.md`](RUNTIME_MAINTENANCE_AND_PROVIDER_RECEIPTS.md).
-The implementation is checkpointed on `feature/refactoring` at `ed3db19`. The current
-running Compose database has unapplied migrations; do not interpret its
-`migrate --check` failure as release qualification or apply migrations to an
-operational database without the required approval.
+The implementation is checkpointed on `feature/refactoring` at `ed3db19`.
+The owner subsequently applied the pending development migrations. The schema
+gate and sampled scheduler dispatch recovered. The cause of the original
+missing relation remains unknown.
+
+## Gate 1 and Gate 2 acceptance
+
+`e63cbfc` qualified report scheduling, operational query definitions and
+interactive derived incidents. The next source changes add timestamped
+commissioned SNMP observations, complete scoped operational totals for
+alerts and work orders, explicit inbox lower bounds, and equipment service
+history reports. See the handoff for the applicable qualification.
+
+Gate 1 still requires a complete accounting of approved protocol-event
+mappings. Gate 2 still requires the remaining dashboard catalog and reports,
+unified onboarding, and both end-to-end customer acceptance scenarios. The
+focused mounted BMS regression remains a narrower acceptance test.
+
+The current template builders cover environmental, generic utility, and
+equipment workspaces. The analytics registry also handles published utility
+rollups, indicator and ESG widgets. Equipment runtime, efficiency and
+intensity have authorized calculation services but still need full workspace
+bindings and template qualification.

@@ -34,6 +34,7 @@ from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
 from django.db import connection, connections
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -193,15 +194,22 @@ def test_recurring_and_corrective_orders_enforce_scope_and_checklists(
                     "label": "Service",
                     "widgets": [
                         {
-                            "code": "open",
-                            "kind": "open_work_orders",
-                            "label": "Open work orders",
+                            "code": code,
+                            "kind": kind,
+                            "label": kind,
                             "filters": {"equipment": str(asset.public_id), "lookback_hours": 24},
-                            "x": 0,
+                            "x": index * 4,
                             "y": 0,
                             "width": 4,
                             "height": 2,
                         }
+                        for index, (code, kind) in enumerate(
+                            (
+                                ("open", "open_work_orders"),
+                                ("overdue", "overdue_work_orders"),
+                                ("by_status", "work_order_status"),
+                            )
+                        )
                     ],
                 }
             ],
@@ -251,11 +259,68 @@ def test_recurring_and_corrective_orders_enforce_scope_and_checklists(
     stream, _, _ = open_artifact(technician, org, artifact)
     with stream:
         assert b"Inspected and recorded pressure." in stream.read()
+    history = ReportDefinition.objects.create(
+        organization=org,
+        code="SERVICE_HISTORY",
+        name="Equipment service history",
+        handler_key="operations.equipment_service_history.v1",
+        allowed_formats=["CSV"],
+    )
+    for key, kind in (("asset", "STRING"), ("start", "DATETIME"), ("end", "DATETIME")):
+        ReportParameter.objects.create(
+            definition=history,
+            key=key,
+            data_type=kind,
+            is_required=True,
+        )
+    history_run = request_report(
+        user=technician,
+        organization=org,
+        definition_id=history.public_id,
+        output_format="CSV",
+        parameters={
+            "asset": str(asset.public_id),
+            "start": (now - timedelta(hours=1)).isoformat(),
+            "end": (now + timedelta(hours=1)).isoformat(),
+        },
+    )
+    assert generate_report(history_run.pk, str(tenant.public_id)) == str(history_run.public_id)
+    history_artifact = report_run_status(technician, org, history_run.public_id)["artifact_id"]
+    history_stream, _, _ = open_artifact(technician, org, history_artifact)
+    with history_stream:
+        exported = history_stream.read()
+        assert b"Inspected and recorded pressure." in exported
+        assert b"Repair gasket" in exported
+    WorkOrder.objects.bulk_create(
+        [
+            WorkOrder(
+                organization=org,
+                asset=asset,
+                scope=planned.scope,
+                title=f"Bulk {index}",
+                due_at=now - timedelta(minutes=1),
+            )
+            for index in range(120)
+        ]
+        + [WorkOrder(organization=org, asset=asset, scope={}, title="Invalid scope", due_at=now)]
+    )
+    for code, expected in (
+        ("open", {"open": 121}),
+        ("overdue", {"overdue": 120}),
+        ("by_status", {"OPEN": 121, "COMPLETED": 1}),
+    ):
+        summary = reverse("operations-widget", args=["service", code])
+        with CaptureQueriesContext(connection) as queries:
+            assert client.get(summary, **headers).json()["counts"] == expected
+        assert len(queries) < 40
+        assert any("COUNT(" in query["sql"] for query in queries)
     role.permissions.remove(Permission.objects.get(codename="view_workorder"))
     assert client.get(url, **headers).status_code == 404
     assert client.get(widget, **headers).status_code == 404
     with pytest.raises(PermissionDenied):
         open_artifact(technician, org, artifact)
+    with pytest.raises(PermissionDenied):
+        open_artifact(technician, org, history_artifact)
 
 
 @pytest.mark.postgres

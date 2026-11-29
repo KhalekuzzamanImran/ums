@@ -65,8 +65,10 @@ regression. Further normalized protocol-event coverage remains open.
 | Requirement | Evidence | Remaining gap |
 | --- | --- | --- |
 | RPT-01 | Migration `reports.0003`, owner-bound schedule and run, relative windows, immutable slot and handler identity, mounted progress and private downloads | Distributed broker and worker restart acceptance and additional report handlers |
-| DASH-01 | Typed operations filters, scoped source checks, mounted alert and work order updates, inbox read changes and revocation coverage | Full dashboard template catalog and additional operational and analytical widgets |
+| DASH-01 | Typed operations filters, complete PostgreSQL alert and work order aggregates, bounded inbox lower bounds, and mounted source revocation regressions | Full dashboard template catalog and additional operational and analytical widgets |
 | OPS-07 | Derived incident detail, transitions and history use the shared alert lifecycle and revalidate indicator inputs | Remaining protocol-event work is tracked under OPS-03 |
+| OPS-03 | PostgreSQL-qualified normalized SNMPv3 backend cases cover observation and receipt times, endpoint and revision, concurrent deduplication, chronological recovery and suppression. MQTT and RTU paths continue to use measurement ingestion and monitoring | Receiver and wire runtime acceptance and any approved protocol event mappings beyond the commissioned SNMP path |
+| Equipment service history | Registered asset and period report uses existing work order permissions, history and exporters | Remaining equipment performance and notification history reports |
 
 `alerts.0006` adds bounded maximum result age and `alerts.0007` adds the
 persisted scoped evaluation identity and scheduling cursor. The audited
