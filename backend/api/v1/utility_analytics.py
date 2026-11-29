@@ -46,12 +46,35 @@ class UtilityPeriodResult(serializers.Serializer):
     rollovers = serializers.IntegerField(min_value=0)
 
 
+class UtilityTrendQuery(UtilityMeasurementQuery):
+    bucket_hours = serializers.IntegerField(min_value=1, max_value=744)
+
+
+class UtilityTrendBucket(serializers.Serializer):
+    start = serializers.DateTimeField()
+    end = serializers.DateTimeField()
+    quantity = serializers.CharField(allow_null=True)
+    completeness = serializers.CharField()
+    rollovers = serializers.IntegerField(min_value=0)
+
+
+class UtilityTrendResult(serializers.Serializer):
+    device = serializers.UUIDField()
+    metric = serializers.UUIDField()
+    unit = serializers.CharField()
+    method = serializers.ChoiceField(choices=("interval_increment", "cumulative_counter"))
+    buckets = UtilityTrendBucket(many=True)
+
+
 class UtilityPeriodView(ReleaseControlledView):
     release_setting = "UTILITY_ANALYTICS_API_ENABLED"
     feature = UTILITY_CONSUMPTION
 
     @extend_schema(parameters=[UtilityMeasurementQuery], responses=UtilityPeriodResult)
     def get(self, request, device_id):
+        return self._read(request, device_id, UtilityMeasurementQuery, UtilityPeriodResult)
+
+    def _read(self, request, device_id, query_class, response_class):
         organization, site = resolve_organization_scope(request)
         devices = Device.objects.filter(
             organization=organization, is_active=True, site__is_active=True
@@ -61,10 +84,10 @@ class UtilityPeriodView(ReleaseControlledView):
         if request.location_context:
             devices = devices.filter(location=request.location_context)
         device = get_object_or_404(devices.select_related("site", "location"), public_id=device_id)
-        query = UtilityMeasurementQuery(data=request.query_params)
+        query = query_class(data=request.query_params)
         query.is_valid(raise_exception=True)
-        metric = query.validated_data["metric"]
-        start, end = query.validated_data["start"], query.validated_data["end"]
+        values = dict(query.validated_data)
+        metric = values.pop("metric")
         try:
             result = scoped_utility_period(
                 request.user,
@@ -72,14 +95,13 @@ class UtilityPeriodView(ReleaseControlledView):
                 device,
                 metric,
                 feature=self.feature,
-                start=start,
-                end=end,
+                **values,
             )
         except PermissionDenied as exc:
             raise NotFound from exc
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from exc
-        return Response(UtilityPeriodResult(result).data)
+        return Response(response_class(result).data)
 
 
 class UtilityPeakDemandView(UtilityPeriodView):
@@ -91,4 +113,14 @@ class UtilityIntervalDemandView(UtilityPeriodView):
 
 
 class UtilityProductionView(UtilityPeriodView):
+    feature = UTILITY_PRODUCTION
+
+
+class UtilityTrendView(UtilityPeriodView):
+    @extend_schema(parameters=[UtilityTrendQuery], responses=UtilityTrendResult)
+    def get(self, request, device_id):
+        return self._read(request, device_id, UtilityTrendQuery, UtilityTrendResult)
+
+
+class UtilityProductionTrendView(UtilityTrendView):
     feature = UTILITY_PRODUCTION

@@ -1,36 +1,47 @@
 # API release inventory
 
-Paths are relative to `/api/v1/`. The isolated owner run qualified the four
-primary route groups against ordinary PostgreSQL tables on the source now
-committed as `a0871bc`. It exercised default-off behavior and OpenAPI.
-Live infrastructure and the new historical migration have separate gates.
+Paths are relative to `/api/v1/`. The mounted BMS workflow passed on both
+storage configurations at `57803cf`. The subsequent owner runs also passed
+expanded offline commissioning and equipment inventory acceptance. The
+onboarding release still needs a durable Git commit.
 
 | Surface | Evidence | Release requirement |
 | --- | --- | --- |
-| Existing authentication, catalog, organization, site, location and device APIs | Primary v1. Prior PostgreSQL cases passed | Operational tenant mapping and context headers |
-| `PUT capabilities/tenants/<tenant UUID>/` | Platform authentication, mutation validation and schema owner-qualified | Platform administration and audit operations |
-| `GET edge/v1/<collector UUID>/configuration/`, `POST .../acknowledgment/`, `POST .../heartbeat/`, `POST .../batches/` | `EDGE_API_ENABLED`. Primary PostgreSQL flow passed TLS, machine auth, receipts, replay, rotation and revocation | Actual hypertables, continuity decisions, credential provisioning, ingress quotas and operational replay |
-| `GET bms/devices/<device UUID>/<latest or history>/` | `BMS_TELEMETRY_API_ENABLED`. Primary PostgreSQL scoped reads passed | Actual hypertables for Timescale deployments. History requires a metric, at most 31 days and a limit up to 500 |
-| `GET workspace/navigation/`, `workspace/options/`, `workspace/dashboards/`, `workspace/dashboards/<dashboard>/widgets/<widget>/` | `WORKSPACE_API_ENABLED`. Primary PostgreSQL hierarchy, navigation and scoped widget reads passed | Eligible on the qualified relational stack. Publishing remains a platform command. Wider dashboard types and role assignments remain |
-| `POST reports/runs/`, `GET reports/artifacts/<artifact UUID>/` | `REPORT_API_ENABLED`. Primary PostgreSQL request, execution, download and revoked permissions passed at `a0871bc` | Eligible at `a0871bc` for the relational and local-storage workflow with private shared storage and authorized workers |
-| `GET reports/runs/<run UUID>/` | Requester-owned run status and authorized private artifact UUID | Included in the expanded primary BMS acceptance scenario. Host database qualification pending |
-| `GET licenses/tenants/<tenant UUID>/status/` | `LICENSE_STATUS_API_ENABLED`. Platform-only, schema and default-off checks passed locally | PostgreSQL route regression, revocation evidence, trust rotation operations and vendor continuity |
-| `GET analytics/devices/<device UUID>/consumption/`, `.../production/`, `.../peak-demand/`, and `.../interval-demand/` | `UTILITY_ANALYTICS_API_ENABLED`. Bounded consumption, production, observed peak, and interval demand | PostgreSQL and Timescale acceptance. Comparisons, efficiency and derived metrics remain |
-| BACnet controller, point and inventory administration | Platform admin and offline inventory import | HTTP validation, auditing and ownership qualification |
-| Edge registration, revision publication, credential rotation/revocation | Platform services and synthetic qualification | Administrative API, concurrent device capacity and audit review |
+| Existing authentication, catalog, organization, site, location and device APIs | Primary v1, qualified on ordinary PostgreSQL | Operational tenant mapping and context headers |
+| `PUT capabilities/tenants/<tenant UUID>/` | Platform authentication and mutation qualified | Platform administration |
+| `GET edge/v1/<collector UUID>/configuration/`, `POST .../acknowledgment/`, `POST .../heartbeat/`, `POST .../batches/` | `EDGE_API_ENABLED`. Mounted flow passed on both storage configurations, including rotation, revocation and replay | Operational continuity, credential provisioning, ingress quotas and replay controls |
+| `GET bms/devices/<device UUID>/<latest or history>/` | `BMS_TELEMETRY_API_ENABLED`. Mounted scoped reads passed on both configurations | Mapping and Timescale migration approval. History requires a metric, a range of at most 31 days and a limit of at most 500 |
+| `GET workspace/navigation/`, `workspace/options/`, `workspace/dashboards/`, `workspace/dashboards/<dashboard>/widgets/<widget>/` | `WORKSPACE_API_ENABLED`. Mounted BMS workspace visibility and data passed on both configurations | Reviewed workspace publication. Utility widgets exercised in the ordinary suite |
+| `POST reports/runs/`, `GET reports/runs/<run UUID>/`, `GET reports/artifacts/<artifact UUID>/` | `REPORT_API_ENABLED`. Mounted BMS request, progress, private download and its denial paths passed on both configurations | Private shared storage and authorized workers |
+| `GET licenses/tenants/<tenant UUID>/status/` | `LICENSE_STATUS_API_ENABLED`. Platform authorization and status schema qualified on ordinary PostgreSQL | Vendor revocation and continuity rules remain separate |
+| `GET analytics/devices/<device UUID>/consumption/`, `.../production/`, `.../peak-demand/`, and `.../interval-demand/` | `UTILITY_ANALYTICS_API_ENABLED`. Scoped period logic and mounted API qualified on ordinary PostgreSQL | Comparisons, efficiency, derived metrics and separate Timescale analytics acceptance remain |
+| `GET equipment/assets/<asset UUID>/` | `EQUIPMENT_API_ENABLED`. Detail includes scoped system, utility, template and collection references | `configuration.0003` and the detail route passed ordinary PostgreSQL |
+| `GET equipment/assets/<asset UUID>/roles/` | Independently scoped measurement devices, roles and canonical units | Passed ordinary PostgreSQL with `configuration.0004` |
+| `GET analytics/devices/<device UUID>/consumption-trend/` and `.../production-trend/` | Uses the existing utility feature, action and scope gates for a bounded per-device series | Passed ordinary PostgreSQL |
+| BACnet controller and edge administration | Platform command manifests and audited collector operations | Commissioning and owner-only credential handling passed on actual hypertables |
 
-All six switches default off. The following is a release configuration for a
-reviewed deployment of the **qualified relational workflow at `a0871bc`**,
-after private storage, workers, tenant mapping and operational prerequisites
-are verified. Timescale installations need the schema and conversion gate
-before enabling dependent groups. No operational setting was applied.
+All seven switches default off. This is the candidate configuration for the
+qualified BMS workflows on TimescaleDB, after the prerequisites in
+[ROLLOUT](ROLLOUT.md) and operational approvals are satisfied. It has not been applied.
 
 ```dotenv
-EDGE_API_ENABLED=false
-BMS_TELEMETRY_API_ENABLED=false
+EDGE_API_ENABLED=true
+BMS_TELEMETRY_API_ENABLED=true
 WORKSPACE_API_ENABLED=true
 REPORT_API_ENABLED=true
+LICENSE_STATUS_API_ENABLED=false
+UTILITY_ANALYTICS_API_ENABLED=false
+EQUIPMENT_API_ENABLED=false
 ```
+
+The qualified commissioning contract is frozen as
+[OpenAPI v1 for BMS onboarding](openapi/v1-bms-onboarding-qualified.yaml).
+It adds equipment detail to the preserved
+[OpenAPI v1 at `57803cf`](openapi/v1-57803cf.yaml).
+The [equipment roles and trends schema](openapi/v1-roles-trends-qualified.yaml)
+adds the ordinary PostgreSQL-qualified roles and trend routes. The BMS
+release selection above still enables the four groups covered by the
+mounted hypertable acceptance.
 
 Interactive resource routes use JWT, tenant and organization headers, and
 scoped action permissions. Machine routes require HTTPS and
@@ -61,3 +72,10 @@ same response schema and require `start` and `end`. They also require both
 the workspace and utility switches.
 
 See the [frontend integration contract](FRONTEND_INTEGRATION_CONTRACT.md) for session, workspace and private reporting flows.
+
+Trends take the same time and measurement parameters as the total routes,
+plus `bucket_hours`. Use an exact whole number of fixed-duration buckets,
+with up to 62 buckets, 31 days and 5,000 source readings. Each bucket returns
+its own completeness, quantity and rollover count. Counters share the
+boundary sample across adjacent buckets. Incremental readings contribute
+only to their ending bucket. Responses identify the measurement and method.

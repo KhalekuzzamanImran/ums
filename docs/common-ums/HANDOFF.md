@@ -1,10 +1,10 @@
 # Common UMS handoff
 
-The owner committed the previous release work as `a0871bc` on
-`feature/refactoring`. The 85-test isolated PostgreSQL run passed with
-three subtests and 78% coverage. The work below extends that checkpoint
-with historical composite keys, dedicated hypertable tests, platform
-license status, and utility period APIs and widgets. Run `bash scripts/qualify_common_ums.sh` from the host before changing release settings.
+The owner qualified and committed `57803cf` on `feature/refactoring` and
+then passed BMS onboarding on actual TimescaleDB and 96 ordinary
+PostgreSQL tests for the subsequent measurement-role and trends revision.
+Milestone A's functional acceptance is satisfied and its durable checkpoint
+awaits the first host commit below. The release switches remain off.
 
 ## Organization mapping workflow
 
@@ -24,30 +24,108 @@ membership provisioning before operational activation.
 
 ## Scoped commits from the host terminal
 
-The execution environment cannot write `.git/index.lock`. Run these commands
-from the repository root after the two qualification passes. They stage only
-this milestone and preserve the owner's committed ignore changes.
+The owner already ran the database qualification needed for the first
+commit. The execution environment has read-only Git metadata. From the
+host repository root, stage the qualified router patch against the index
+so the new Milestone B routes stay in the working tree.
 
 ```bash
 (
   set -e
   test "$(git branch --show-current)" = feature/refactoring
-  test "$(git rev-parse --short HEAD)" = a0871bc
+  test "$(git rev-parse --short HEAD)" = 57803cf
   git diff --cached --quiet
-  git add -- backend/apps/telemetry/{models.py,migrations/0004_historical_composite_keys.py} \
-    backend/apps/telemetry/management/commands/{configure_timescale,verify_timescale_policies}.py \
-    backend/apps/telemetry/services/{ingestion,bms_read}.py \
-    backend/apps/business/services/{counters,utility_analytics}.py \
-    backend/apps/metrics/{models.py,migrations/0002_alter_metric_semantic.py} \
-    backend/apps/workspace/{services.py,templates.py,management/commands/configure_workspace.py} \
-    backend/api/v1/{bms,licensing,reports,utility_analytics,urls,workspace}.py \
-    backend/apps/reports/services/access.py backend/config/settings/base.py \
-    backend/apps/licensing/entitlements.py \
-    backend/tests/{test_bms_vertical_slice,test_primary_release,test_primary_analytics_and_license,test_timescale_hypertables,test_utility_periods}.py \
-    pyproject.toml scripts/qualify_common_ums.sh docs/common-ums
+  git apply --cached <<'QUALIFIED_ROUTER'
+diff --git a/backend/api/v1/urls.py b/backend/api/v1/urls.py
+index 6fc6e55..776f69c 100644
+--- a/backend/api/v1/urls.py
++++ b/backend/api/v1/urls.py
+@@ -7,6 +7,7 @@ from api.v1.catalog.views import (
+     UtilityViewSet,
+ )
+ from api.v1.devices.views import DeviceViewSet
++from api.v1.equipment import EquipmentDetailView, EquipmentRolesView
+ from api.v1.licensing import LicenseStatusView
+ from api.v1.organizations.views import (
+     LocationViewSet,
+@@ -19,7 +20,9 @@ from api.v1.utility_analytics import (
+     UtilityIntervalDemandView,
+     UtilityPeakDemandView,
+     UtilityPeriodView,
++    UtilityProductionTrendView,
+     UtilityProductionView,
++    UtilityTrendView,
+ )
+ from django.urls import include, path
+ from rest_framework.routers import DefaultRouter
+@@ -74,5 +77,23 @@ urlpatterns = [
+         UtilityProductionView.as_view(),
+         name="utility-production",
+     ),
++    path(
++        "equipment/assets/<uuid:asset_id>/", EquipmentDetailView.as_view(), name="equipment-detail"
++    ),
++    path(
++        "equipment/assets/<uuid:asset_id>/roles/",
++        EquipmentRolesView.as_view(),
++        name="equipment-roles",
++    ),
++    path(
++        "analytics/devices/<uuid:device_id>/consumption-trend/",
++        UtilityTrendView.as_view(),
++        name="utility-consumption-trend",
++    ),
++    path(
++        "analytics/devices/<uuid:device_id>/production-trend/",
++        UtilityProductionTrendView.as_view(),
++        name="utility-production-trend",
++    ),
+     path("", include(router.urls)),
+ ]
+QUALIFIED_ROUTER
+  git add -- backend/api/v1/{equipment,utility_analytics}.py backend/config/settings/base.py \
+    backend/apps/business/services/utility_analytics.py \
+    backend/apps/configuration/{admin,models,measurement_roles}.py \
+    backend/apps/configuration/management/commands/configure_equipment.py \
+    backend/apps/configuration/migrations/{0003_equipmenttemplate_utilitysystem_equipmentasset_and_more,0004_equipmenttemplate_measurement_roles_and_more}.py \
+    backend/apps/configuration/services/equipment.py \
+    backend/apps/devices/bacnet_setup.py backend/apps/devices/management/commands/configure_bacnet.py \
+    backend/apps/edge/management/{__init__.py,commands/__init__.py,commands/configure_edge.py} \
+    backend/tests/{test_utility_periods,test_primary_analytics_and_license,test_bms_vertical_slice,test_equipment_configuration}.py \
+    scripts/qualify_common_ums.sh \
+    docs/common-ums/{API_INVENTORY,EDGE_INTEGRATION_CONTRACT,FRONTEND_INTEGRATION_CONTRACT,HANDOFF,LICENSING_ARCHITECTURE,PROJECT_STATE,REQUIREMENT_TRACEABILITY,RESOURCE_OWNERSHIP,ROLLOUT,TASK_REGISTER,TEST_STRATEGY}.md \
+    docs/common-ums/openapi/{v1-57803cf,v1-bms-onboarding-qualified,v1-roles-trends-qualified}.yaml
   git diff --cached --check
   git diff --cached --stat
-  git commit -m "feat(ums): prepare Timescale history and scoped utility analytics"
+  git commit -m "feat(ums): checkpoint qualified BMS onboarding and equipment trends"
+  git log -1 --oneline
+)
+```
+
+The next block qualifies and commits the independent commissioning and
+equipment analytics changes. It expects 104 ordinary tests. The previous
+TimescaleDB evidence covers the unchanged history, BMS and edge paths.
+
+```bash
+(
+  set -e
+  test "$(git branch --show-current)" = feature/refactoring
+  test "$(git log -1 --format=%s)" = "feat(ums): checkpoint qualified BMS onboarding and equipment trends"
+  git diff --cached --quiet
+  bash scripts/qualify_common_ums.sh postgres
+  git add -- backend/api/v1/{urls,equipment_analytics}.py \
+    backend/apps/business/services/equipment_analytics.py \
+    backend/apps/configuration/services/{equipment_catalog,resolver}.py \
+    backend/apps/configuration/management/commands/configure_equipment_catalog.py \
+    backend/apps/devices/protocol_setup.py backend/apps/devices/management/commands/configure_protocol.py \
+    backend/apps/workspace/{services,templates}.py \
+    backend/apps/workspace/management/commands/configure_workspace.py \
+    backend/tests/{test_milestone_b_commissioning,test_equipment_analytics_and_dashboard}.py \
+    docs/common-ums/MILESTONE_B_COMMISSIONING.md \
+    docs/common-ums/openapi/v1-equipment-analytics-candidate.yaml
+  git diff --cached --check
+  git diff --cached --stat
+  git commit -m "feat(ums): stage protocols and serve equipment role analytics"
   git status --short
 )
 ```
@@ -109,3 +187,20 @@ this milestone and preserve the owner's committed ignore changes.
   `measurements`, with `code`, `label`, `kind`, `device` and `metric` in each
   binding. Supported kinds are `consumption` and `peak_demand`. Use
   `--publish` to replace the currently published workspace definition.
+
+- Use `configure_bacnet controller.json --actor ADMIN_UUID --tenant TENANT_UUID --device DEVICE_UUID`
+  and add `--apply` after review. The manifest contains controller settings and
+  BACnet point identifiers with names and device-model metric UUIDs.
+- Use `configure_equipment asset.json --actor ADMIN_UUID --tenant TENANT_UUID`
+  and add `--apply` to link the referenced device and reusable template to
+  a utility system in its site. The manifest includes `device`, `template`
+  and a `system` object with `code`, `name`, `utility` and nullable `location`.
+  Create the template, shared profile, device and location through platform
+  administration first. A newly staged collection assignment is inactive.
+
+- Templates can declare `measurement_roles`, keyed by role code with
+  `required`, `semantic` and `unit`. Use null for state units. An equipment
+  manifest can supply a `measurements` object keyed by those roles. Each
+  binding uses the public UUIDs `device` and `metric`. Devices share the
+  equipment's site and its explicit system location when set. Existing
+  bindings and role definitions need reviewed replacements when they change.

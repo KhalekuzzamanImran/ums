@@ -31,7 +31,8 @@ This plan requires a separate deployment authorization.
    worker binaries only when their schema and task contracts are compatible.
    Escalate any database restore or data rollback for separate approval.
 
-The owner qualified the primary-router workflow in the 85-test run. Use the
+The owner qualified the primary-router workflow on actual hypertables at
+`57803cf`. Use the
 route-specific enablement in API_INVENTORY only after the corresponding
 deployment controls pass. Inventory existing edge revisions before
 republishing because older revisions lack assignment and scope pins. Plan how
@@ -44,3 +45,9 @@ apply telemetry.0004, then run the conversion preflight and inspect both
 partitioning and job schedules. Measure the maintenance window with actual
 data volume. Reverse the migration only before conversion. Rehearse the
 restore path for a failed post-conversion rollout.
+
+The configuration-driven onboarding acceptance has passed. Commit the
+qualified milestone before operational release review. Use the proposed BMS switch
+configuration in API_INVENTORY only after mapping, license continuity,
+credential delivery, storage, ingress, and recovery prerequisites have
+been reviewed. Code qualification does not authorize production conversion.

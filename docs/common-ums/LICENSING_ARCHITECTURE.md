@@ -69,3 +69,9 @@ and authenticated revocation evidence before they can be evaluated.
 
 The matrix records decisions for the owner and vendor. The current change
 adds no shutdown policy or new continuity entitlements.
+
+Vendor contract decisions cover signing trust and rotation, the revocation
+document format and scope, its monotonic sequence, and signed reinstatement.
+Owner commercial decisions cover the duration, operation permissions and
+recovery behavior in the matrix. Status authorization and transport tests
+passed in the ordinary PostgreSQL qualification at `57803cf`.

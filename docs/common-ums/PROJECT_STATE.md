@@ -1,28 +1,18 @@
 # Project state
 
-The owner committed the qualified primary-router checkpoint at `a0871bc`
-on `feature/refactoring`. The previous ignore change is included there.
-The current changes remain unstaged because the execution environment cannot
-write `.git/index.lock`. HANDOFF covers only the pending milestone.
-
-## Owner-verified PostgreSQL checkpoint
-
-The owner verified the healthy isolated PostgreSQL 17 / TimescaleDB database.
-The PostgreSQL subset passed 10 tests with 42 deselected and three warnings in
-32.23 seconds. The full run passed 52 tests and three subtests with one warning
-in 42.78 seconds. Statement coverage was 74% (2,715 measured, 700 missed).
-The lock, Ruff lint and format (185 files), Django checks, migration
-autodetection, and diff check passed. Qualified behavior includes current
-identity cases, tenant membership, explicit mapping, site action scopes, cycle
-rejection and the prior tenancy upgrade. TEST_STRATEGY records the exact cases.
+The qualified checkpoint on `feature/refactoring` is `57803cf`. The
+owner's commit includes the qualified Timescale history, utility period APIs,
+private report progress and the integration documentation. The Git index in
+this execution environment is read-only.
 
 ## Latest owner-host evidence
 
-The latest owner run passed 85 tests and three subtests in 90.54 seconds
-with 78% combined coverage (4,742 statements, 1,059 missed). The mounted
-primary workflow and warning-as-error gate passed. TEST_STRATEGY preserves
-the 83-test checkpoint and earlier evidence. The 85-test run used ordinary
-PostgreSQL history tables.
+PostgreSQL 17.12 passed 92 tests and three subtests in 93.66 seconds
+at 79% coverage (5,182 measured, 1,112 missed). Two dedicated tests on
+actual TimescaleDB 2.32.1 hypertables passed in 46.23 seconds at 69%
+(5,182 measured, 1,607 missed). The script exited 0 without reported
+teardown or targeted warning failures. Coverage was measured separately.
+TEST_STRATEGY records the exact qualified behavior and earlier checkpoints.
 
 ## Current implementation
 
@@ -75,7 +65,7 @@ Additional worktree slices:
   without backfilling ownership or changing operational retention.
 
 Docker socket access remains denied. Staging fails on the read-only Git index.
-HEAD remains `0b178d9`. HANDOFF contains the scoped commit sequence.
+HANDOFF contains the scoped commit sequence for the changes after `57803cf`.
 Operational migrations and mappings remain unapplied.
 
 ## Streaming fix and extensions qualified by the owner
@@ -94,26 +84,18 @@ Operational migrations and mappings remain unapplied.
 - Added a PostgreSQL concurrent collector capacity test using the tenant row
   lock and two independent worker sessions.
 
-## Current release and Timescale work
+## Current release and equipment work
 
-- The primary route switches remain default-off. Workspace and private local
-  reports are application-qualified on the owner's ordinary-table checkpoint.
-  API_INVENTORY records operational prerequisites and a release configuration.
-- Migration telemetry.0004 preserves historical IDs and event uniqueness
-  and switches historical primary keys to observed time plus ID.
-  A separate TimescaleDB qualification pass is ready for the host.
-- Platform license status and scoped utility analytics are wired behind
-  independent switches. Consumption supports cumulative and interval
-  increments. Observed peak demand uses a configured gauge. The utility
-  workspace template binds these same authorized handlers.
-- The latest host transcript confirmed a healthy pinned qualification container
-  and provided no database test output. The pending source adds a
-  choices-only metrics.0002 migration and a guarded historical rollback
-  path. The ordinary and actual hypertable passes remain open.
-- No live equipment, operational migrations, retention changes or
-  deployment commands were executed. Docker access remains denied.
-
-- Requesters can now poll private report progress and discover authorized
-  artifact UUIDs. The frontend contract and typed workspace schemas document
-  the mounted flow. Utility period APIs support production and aligned
-  interval-demand results. The host batch covers these additions.
+- Owner onboarding and equipment acceptance passed on PostgreSQL 17.12
+  (94 tests, three subtests, 80%, 68.97 seconds). BMS onboarding also passed
+  on actual TimescaleDB 2.32.1 hypertables (one test, 71%, 21.42 seconds).
+  The focused coverage build reported one unimported-collector warning.
+- Milestone A's implementation and host acceptance are satisfied. The
+  qualified worktree and frozen contracts still need a durable commit.
+  Deployment and live integration remain separate. Release defaults are off.
+- The owner subsequently qualified `configuration.0004`, multi-device
+  equipment measurement roles, independent scope enforcement, and bounded
+  consumption and production trends. PostgreSQL 17.12 passed 96 tests and
+  three subtests at 80% in 50.95 seconds with exit code 0. The durable branch
+  head remains `57803cf`. See [test evidence](TEST_STRATEGY.md)
+  and the [scoped checkpoint commands](HANDOFF.md).

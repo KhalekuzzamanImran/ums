@@ -51,3 +51,11 @@ against an isolated copy. Before adding NOT NULL, require zero unmapped rows
 and control concurrent organization creation during validation and migration.
 Then add tenant-scoped code uniqueness while reviewing callers that currently
 assume global code uniqueness.
+
+Equipment templates are platform-owned and use shared profiles. Utility systems
+belong to the organization's site. Their optional location must belong to that
+site. Each equipment asset binds a device to a system and matching template.
+The detail API validates the tenant, device grant, feature entitlement, system
+site, location context and device model. Exposed references contain no endpoint
+credentials or controller addresses. Indexed history continues to belong to
+the observation-time tenant and scope.

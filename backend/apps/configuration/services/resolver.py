@@ -30,11 +30,16 @@ class CollectionConfigurationService:
     @classmethod
     @transaction.atomic
     def create_revision(cls, assignment, actor=None):
-        snapshot = cls.resolve(assignment)
+        return cls.publish_snapshot(assignment.device, cls.resolve(assignment), actor=actor)
+
+    @staticmethod
+    @transaction.atomic
+    def publish_snapshot(device, snapshot, *, actor=None):
+        type(device).objects.select_for_update().get(pk=device.pk)
         canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"))
         checksum = hashlib.sha256(canonical.encode()).hexdigest()
         latest = (
-            CollectionConfigurationRevision.objects.filter(device=assignment.device)
+            CollectionConfigurationRevision.objects.filter(device=device)
             .order_by("-revision")
             .first()
         )
@@ -42,7 +47,7 @@ class CollectionConfigurationService:
             return latest
         revision = 1 if latest is None else latest.revision + 1
         return CollectionConfigurationRevision.objects.create(
-            device=assignment.device,
+            device=device,
             revision=revision,
             snapshot=snapshot,
             checksum=checksum,

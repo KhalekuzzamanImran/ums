@@ -76,18 +76,78 @@ default-off switches, request limits, OpenAPI, credential rotation and
 revocation, buffered replay and mocked vendor transport. This run used
 ordinary history tables and did not qualify actual hypertables.
 
-The next host batch selects 92 ordinary tests and then two dedicated
-TimescaleDB cases, each invocation using its own fresh pytest database
-lifecycle. Keep a separate result for the actual hypertable run. Both passes
-retain the targeted warning-as-error flags. The supplied host transcript showed the qualification container healthy
-but included no pytest execution output.
+## Owner qualification at `57803cf`
+
+The owner ran `bash scripts/qualify_common_ums.sh` against the isolated
+loopback target. The preflight identified PostgreSQL 17.12 at
+`127.0.0.1:55432` and available TimescaleDB 2.32.1. The script exited 0,
+with no reported test, teardown, or targeted warning failures.
+
+| Phase | Passed | Deselected | Subtests | Wall time | Statement coverage |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Ordinary PostgreSQL | 92 | 2 | 3 | 93.66s | 79% (5,182 measured, 1,112 missed) |
+| Actual hypertables | 2 | 92 | 0 reported | 46.23s | 69% (5,182 measured, 1,607 missed) |
+
+The coverage data has not been combined. The ordinary pass included
+`metrics.0002`, utility APIs, and the platform license status route.
+`test_upgrade_and_ingest_on_real_hypertables` checked the installed extension
+version and the exact numeric/state registration set. It upgraded populated
+history to `telemetry.0004`, verified ordered composite primary keys and
+the event unique indexes, compared all synthetic history fields including original
+IDs and ownership, and checked sequence continuity after new inserts. It
+rejected incompatible unique indexes and ordinary reversal after conversion,
+checked that the applied migration record remained, and verified time-bucket
+aggregation, configured policies and an index-backed history query.
+The two-worker test checked event deduplication, numeric/state ingestion, and
+latest-value preservation for delayed data. The mounted BMS variant checked
+collector revisions, batch receipts, workspace, widgets and private reports
+against the converted database. Operational application requires separate
+approval.
+
+## Owner onboarding and equipment qualification
+
+From base `57803cf` with the commissioning changes uncommitted, the owner ran
+`postgres` and `bms-timescale` against the verified isolated PostgreSQL 17.12
+and TimescaleDB 2.32.1 environment.
+
+| Phase | Passed | Deselected | Subtests | Wall time | Statement coverage |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Ordinary PostgreSQL | 94 | 2 | 3 | 68.97s | 80% (5,570 measured, 1,135 missed) |
+| BMS on actual hypertables | 1 | Not reported | None reported | 21.42s | 71% (5,188 measured, 1,504 missed) |
+
+The focused run reported `CoverageWarning: Module collectors was never
+imported`. Neither phase reported a test failure, teardown failure or
+targeted warning failure. Coverage was measured separately. These runs
+qualify `configuration.0003`, the equipment preview/apply and scoped detail
+flows, offline BACnet setup, and onboarding with owner-only credential
+files. The BMS case passed on actual hypertables and covered the mounted
+ingestion, workspace and private reporting paths. The migration conversion
+case remains qualified by the prior run.
+
+## Owner measurement-role and trends qualification
+
+The owner ran `bash scripts/qualify_common_ums.sh postgres` on the
+`57803cf` worktree containing `configuration.0004` and the trend APIs.
+The tool verified PostgreSQL 17.12, available TimescaleDB 2.32.1, and the
+isolated loopback qualification connection at `127.0.0.1:55432`.
+
+| Passed | Deselected | Subtests | Wall time | Statement coverage | Exit |
+| ---: | ---: | ---: | ---: | --- | ---: |
+| 96 | 2 | 3 | 50.95s | 80% (5,735 measured, 1,155 missed) | 0 |
+
+The run reported no failures, teardown errors, or targeted warning failures.
+It covers migration `configuration.0004`, required and optional equipment
+roles across multiple devices, unit and measurement validation, independent
+resource authorization, and bounded consumption and production trends.
+The earlier successful actual TimescaleDB results remain separate.
 
 ## Local database-independent checks
 
-The previous two mounted smoke scenarios passed on SQLite before the
-PostgreSQL-specific key migration. The current database-independent run
-passed 66 tests and three subtests in 6.40 seconds, with 28 PostgreSQL cases
-deselected. Local statement coverage was 56% (5,141 measured, 2,269 missed).
+The pre-commissioning database-independent run passed 69 tests and three subtests in
+3.44 seconds, with 29 PostgreSQL cases deselected. Statement coverage was
+54% (5,694 measured, 2,598 missed). The two targeted SQLite smoke tests also
+passed, including equipment role scope and required-binding validation.
+The smoke harness did not apply telemetry.0004.
 Generate and validate the primary OpenAPI schema with
 `uv run --locked python backend/manage.py spectacular --settings=config.settings.test --file /tmp/common-ums-openapi.yaml --validate --fail-on-warn`.
 
@@ -99,27 +159,17 @@ CELERY_RESULT_BACKEND=redis://127.0.0.1:1/2 \
 uv run --locked --extra dev pytest -m 'not postgres'
 ```
 
-## Isolated PostgreSQL batch
+## Next dependent host check
 
-From the host repository root, run:
+The next ordinary regression covers protocol commissioning, equipment role
+analytics, and dashboard publication and data.
+From the host repository root:
 
 ```bash
-bash scripts/qualify_common_ums.sh
+bash scripts/qualify_common_ums.sh postgres
 ```
 
-The script verifies the isolated Compose project, loopback binding, image,
-PostgreSQL 17, and availability of TimescaleDB 2.32.1. It creates a fresh
-pytest database for each invocation. Both phases show separate coverage and
-warning results. If one phase fails, the script stops. After fixing the issue,
-use the `postgres` or `timescale` argument to run that phase independently.
-The script leaves the qualification container available for diagnosis.
-
-The TimescaleDB tests require PostgreSQL 17 and extension 2.32.1. They test
-schema upgrade with populated numeric and state tables, legacy and additional
-incompatible indexes, conversion and schedule metadata, bounded query plans,
-aggregate queries, and concurrent inserts. The upgrade test compares complete
-synthetic history rows and checks that normal reverse migration fails before
-changing a converted table. The BMS variant repeats the
-primary API scenario on actual hypertables, including receipt retries.
-Keep these results separate from eventual compression, restore, and load
-measurements on a representative dataset.
+No Timescale rerun is required for this checkpoint. The new migration is
+limited to equipment metadata and relationships. It changes neither history
+tables nor the BMS collector workflow. Both completed hypertable records
+above remain the release evidence.

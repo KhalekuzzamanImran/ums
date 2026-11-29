@@ -1,6 +1,7 @@
-# Frontend integration contract
+# Frontend integration contract v1
 
-Use the deployed OpenAPI document at `/api/schema/`. The paths below start at
+Use the [frozen OpenAPI v1 contract](openapi/v1-57803cf.yaml) for the qualified
+checkpoint. The deployed version publishes its schema at `/api/schema/`. The paths below start at
 `/api/v1/`. Check the [API inventory](API_INVENTORY.md) for release eligibility.
 A disabled route responds with HTTP 404.
 
@@ -60,3 +61,37 @@ file. A run UUID and an artifact UUID identify different resources.
 
 For a failed API call, use the standard `error` envelope where present.
 Its `details` property contains the validation or authorization message.
+
+## Request examples and result limits
+
+```bash
+curl --fail-with-body -G "$API_ROOT/api/v1/bms/devices/$DEVICE_ID/history/" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "X-Tenant-ID: $TENANT_ID" -H "X-Organization-ID: $ORGANIZATION_ID" \
+  --data-urlencode "metric=$MEASUREMENT_ID" \
+  --data-urlencode "start=$START_ISO" --data-urlencode "end=$END_ISO"
+```
+
+Organization, site and device collection endpoints use `count`, `next`,
+`previous`, and `results`. Follow `next` with the same context headers.
+Workspace option sets and BMS history instead return explicit truncation
+flags. Workspace options cap each collection at 200 matches.
+
+Utility period APIs use `analytics/devices/<device UUID>/consumption/`,
+`production/`, `peak-demand/`, and `interval-demand/`. Supply the device-model
+measurement UUID and an offset-aware start and end. A quantity is encoded as
+a decimal string or null. Render the returned unit and completeness together.
+
+A mounted authenticated call may return 400 for invalid input, 401 for a
+missing or expired access token, 403 for a denied action, or 404 when a
+resource is outside the accessible scope. Preserve the request identifier
+from the error envelope when filing a support issue.
+
+## Qualified equipment and trend additions
+
+The [qualified onboarding schema](openapi/v1-bms-onboarding-qualified.yaml)
+adds the equipment detail route while preserving the original frozen
+contract. The [roles and trends revision](openapi/v1-roles-trends-qualified.yaml)
+adds the equipment roles and device trend routes qualified on ordinary PostgreSQL. The roles route returns only bindings whose devices the user
+can access independently. Trend routes return fixed-duration buckets
+with per-bucket completeness. See the API inventory for parameters and limits.

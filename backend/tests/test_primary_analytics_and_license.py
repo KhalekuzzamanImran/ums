@@ -148,6 +148,21 @@ def test_primary_utility_consumption_enforces_scope_and_quality(resources, setti
     assert float(result.json()["quantity"]) == 5
     assert result.json()["unit"] == "m³"
     assert result.json()["rollovers"] == 1
+    trend_route = reverse("utility-consumption-trend", args=[device.public_id])
+    trend = client.get(
+        trend_route,
+        {
+            **query,
+            "start": (end - timedelta(hours=1)).isoformat(),
+            "bucket_hours": 1,
+        },
+        **headers,
+    )
+    assert trend.status_code == 200
+    assert trend.json()["method"] == "cumulative_counter"
+    assert trend.json()["buckets"][0]["quantity"] is None
+    assert trend.json()["buckets"][0]["completeness"] == "MISSING_BOUNDARY"
+    assert client.get(trend_route, {**query, "bucket_hours": 1}, **headers).status_code == 400
     incomplete = client.get(
         route, {**query, "end": (end + timedelta(seconds=1)).isoformat()}, **headers
     )
@@ -282,6 +297,7 @@ def test_primary_utility_consumption_enforces_scope_and_quality(resources, setti
     assert client.get(widget, period, **headers).status_code == 404
     settings.UTILITY_ANALYTICS_API_ENABLED = True
     grant.delete()
+    assert client.get(trend_route, {**query, "bucket_hours": 1}, **headers).status_code == 404
     assert client.get(route, query, **headers).status_code == 404
     assert client.get(widget, period, **headers).status_code == 404
     OrganizationMembership.objects.create(

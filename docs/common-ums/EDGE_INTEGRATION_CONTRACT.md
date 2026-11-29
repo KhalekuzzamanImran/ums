@@ -1,4 +1,4 @@
-# Edge Integration Contract
+# Edge integration contract v1
 
 The edge collector is a separate future asynchronous Python application. It
 does not import the central Django ORM or access the central database. Existing
@@ -21,6 +21,28 @@ grouped reads, retry/backoff, durable local buffering, backpressure, and 72-hour
 offline buffering. These are qualification targets, not claims. The backend publishes read-only BACnet configurations and receives heartbeats
 and batches on the primary router behind a release switch. Legacy collection
 continues for its existing protocols.
+
+## Platform provisioning
+
+A platform administrator creates and validates the controller configuration
+with `configure_bacnet`. The collector does not create its own account.
+Provision it from the backend host with:
+
+```bash
+python backend/manage.py configure_edge --actor "$ACTOR_ID" --tenant "$TENANT_ID" \
+  register --site "$SITE_ID" --name "Site collector" --credential-out "$PRIVATE_FILE"
+python backend/manage.py configure_edge --actor "$ACTOR_ID" --tenant "$TENANT_ID" \
+  publish --collector "$COLLECTOR_ID" --controller "$CONTROLLER_ID"
+```
+
+The credential file is created exclusively with owner-only permissions.
+The token is not printed or stored in the database. Transfer the file to the
+collector via the approved secret delivery channel. `rotate --collector ...
+--credential-out ...` replaces the current credential. If exclusive file
+creation fails, credential rotation rolls back. `revoke --collector ...`
+invalidates the credential and deactivates the collector's assignments. These
+are platform commands, with site, tenant and license checks at registration
+and publication. One active collector assignment can own a controller.
 
 ## Versioned wire behavior
 
@@ -58,9 +80,37 @@ observations. POST `acknowledgment/` supplies `{ "revision": N }` and returns
 supplies `batch_id`, `revision` and `observations`. Each observation supplies
 exactly `point_id`, `observed_at`, `quality` and `value`.
 
+```json
+{
+  "batch_id": "433633dd-dd0b-47ce-9084-242cf213402a",
+  "revision": 3,
+  "observations": [
+    {
+      "point_id": "531c403f-0f42-4af1-8090-b3502485e09c",
+      "observed_at": "2026-01-01T08:30:00Z",
+      "quality": "GOOD",
+      "value": 23.5
+    }
+  ]
+}
+```
+
+Use fresh timestamps and the actual published point IDs. This payload shows
+the v1 request structure.
+
 A successful batch returns 200 with `batch_id`, `accepted`, `inserted`,
 `duplicates` and `rejected`. The primary API uses its standard error envelope
 with `status_code`, `details` and `request_id` under `error`. Invalid input
 can return 400 or 409, unverified machine access returns 403, a disabled route
 returns 404, and an oversized body returns 413. Clients can use OpenAPI for
 the versioned configuration, observation and receipt structures.
+
+For a transport timeout, transient server error, or rate-limit response,
+retry the same batch ID, revision and observation payload after backoff.
+Honor `Retry-After` when present. A 409 can indicate a stale revision, an
+invalid observation or a conflicting payload. Inspect the error before
+retrying and retain the source data. A 403 stops authenticated replay until
+the operator resolves the credential or scope problem. A 413 requires
+repacking unaccepted observations into smaller batches with fresh IDs.
+
+The machine schema is pinned in [OpenAPI v1 at 57803cf](openapi/v1-57803cf.yaml).

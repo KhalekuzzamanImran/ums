@@ -1,3 +1,4 @@
+from bisect import bisect_left, bisect_right
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -193,7 +194,42 @@ def measurement_policy(binding, feature):
     return calculate, policy, name == "incremental"
 
 
-def scoped_utility_period(user, organization, device, metric_id, *, feature, start, end):
+def utility_trend_buckets(samples, *, start, end, bucket, calculate, policy, right_edge):
+    """Slice one ordered series, sharing boundary counters but not interval increments."""
+    if bucket <= timedelta(0):
+        raise ValueError("Bucket duration must be positive.")
+    count, remainder = divmod(end - start, bucket)
+    if not 1 <= count <= 62 or remainder:
+        raise ValueError("Use a whole number of buckets, up to 62.")
+    timestamps = [sample.observed_at for sample in samples]
+    locate_start = bisect_right if right_edge else bisect_left
+    results = []
+    for index in range(count):
+        bucket_start = start + bucket * index
+        bucket_end = bucket_start + bucket
+        result = calculate(
+            samples[locate_start(timestamps, bucket_start) : bisect_right(timestamps, bucket_end)],
+            start=bucket_start,
+            end=bucket_end,
+            policy=policy,
+        )
+        results.append(_period_value(result, start=bucket_start, end=bucket_end))
+    return results
+
+
+def _period_value(result, *, start, end):
+    return {
+        "start": start,
+        "end": end,
+        "quantity": str(result.quantity) if result.quantity is not None else None,
+        "completeness": result.reason,
+        "rollovers": result.rollovers,
+    }
+
+
+def scoped_utility_period(
+    user, organization, device, metric_id, *, feature, start, end, bucket_hours=None
+):
     if not feature_allows_device(user, organization, device, feature, READ_NUMERIC_HISTORY):
         raise PermissionDenied
     if (
@@ -232,20 +268,36 @@ def scoped_utility_period(user, organization, device, metric_id, *, feature, sta
             : MAX_ROWS + 1
         ]
     )
+    summary = {
+        "device": device.public_id,
+        "metric": binding.public_id,
+        "unit": "kW"
+        if feature == UTILITY_INTERVAL_DEMAND
+        else binding.metric.canonical_unit.symbol,
+    }
+    if bucket_hours is not None:
+        if feature not in {UTILITY_CONSUMPTION, UTILITY_PRODUCTION}:
+            raise ValueError("Trends require consumption or production.")
+        if type(bucket_hours) is not int or not 1 <= bucket_hours <= 744:
+            raise ValueError("Bucket duration must be between 1 and 744 hours.")
+        if len(rows) > MAX_ROWS:
+            raise ValueError("Narrow the trend window to at most 5,000 readings.")
+        return {
+            **summary,
+            "method": "interval_increment" if right_edge else "cumulative_counter",
+            "buckets": utility_trend_buckets(
+                [CounterSample(*row) for row in rows],
+                start=start,
+                end=end,
+                bucket=timedelta(hours=bucket_hours),
+                calculate=calculate,
+                policy=policy,
+                right_edge=right_edge,
+            ),
+        }
     result = (
         MeasurementPeriod(None, "ROW_LIMIT")
         if len(rows) > MAX_ROWS
         else calculate([CounterSample(*row) for row in rows], start=start, end=end, policy=policy)
     )
-    return {
-        "device": device.public_id,
-        "metric": binding.public_id,
-        "start": start,
-        "end": end,
-        "quantity": str(result.quantity) if result.quantity is not None else None,
-        "unit": "kW"
-        if feature == UTILITY_INTERVAL_DEMAND
-        else binding.metric.canonical_unit.symbol,
-        "completeness": result.reason,
-        "rollovers": result.rollovers,
-    }
+    return {**summary, **_period_value(result, start=start, end=end)}

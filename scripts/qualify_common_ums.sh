@@ -5,8 +5,8 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 stage=${1:-all}
 case "$stage" in
-  all|postgres|timescale) ;;
-  *) printf 'Usage: bash scripts/qualify_common_ums.sh [all|postgres|timescale]\n' >&2
+  all|postgres|timescale|bms-timescale) ;;
+  *) printf 'Usage: bash scripts/qualify_common_ums.sh [all|postgres|timescale|bms-timescale]\n' >&2
      exit 2 ;;
 esac
 
@@ -61,13 +61,19 @@ pytest_args=(
   -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning
   --cov=apps --cov=api --cov=collectors --cov-report=term
 )
-if [[ "$stage" != timescale ]]; then
+if [[ "$stage" == all || "$stage" == postgres ]]; then
   printf '\nOrdinary PostgreSQL qualification\n'
   COVERAGE_FILE="$coverage_dir/postgres.coverage" \
     uv run --locked --extra dev pytest "${pytest_args[@]}" -m 'not timescale'
 fi
-if [[ "$stage" != postgres ]]; then
+if [[ "$stage" == all || "$stage" == timescale ]]; then
   printf '\nActual TimescaleDB hypertable qualification\n'
   COVERAGE_FILE="$coverage_dir/timescale.coverage" \
     uv run --locked --extra dev pytest "${pytest_args[@]}" -m timescale
+fi
+if [[ "$stage" == bms-timescale ]]; then
+  printf '\nBMS onboarding and workflow on TimescaleDB\n'
+  COVERAGE_FILE="$coverage_dir/bms-timescale.coverage" \
+    uv run --locked --extra dev pytest "${pytest_args[@]}" -m timescale \
+    'backend/tests/test_bms_vertical_slice.py::test_bms_collector_to_scoped_telemetry[timescale]'
 fi

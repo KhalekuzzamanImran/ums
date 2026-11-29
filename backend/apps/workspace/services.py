@@ -6,6 +6,7 @@ from apps.business.services.utility_analytics import (
     READ_NUMERIC_HISTORY,
     UTILITY_CONSUMPTION,
     UTILITY_PEAK_DEMAND,
+    UTILITY_PRODUCTION,
     measurement_policy,
     scoped_utility_period,
 )
@@ -46,7 +47,11 @@ WIDGETS = {
     "area": "history",
     "table": "history",
 }
-UTILITY_WIDGETS = {"consumption": UTILITY_CONSUMPTION, "peak_demand": UTILITY_PEAK_DEMAND}
+UTILITY_WIDGETS = {
+    "consumption": UTILITY_CONSUMPTION,
+    "peak_demand": UTILITY_PEAK_DEMAND,
+    "production": UTILITY_PRODUCTION,
+}
 
 
 def _validate_utility_binding(binding, feature):

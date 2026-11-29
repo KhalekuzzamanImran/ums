@@ -1,12 +1,14 @@
 import base64
 import json
 from datetime import timedelta
+from io import StringIO
+from stat import S_IMODE
 from uuid import uuid4
 
 import pytest
 from apps.capabilities.services import configure_tenant, publish_catalog
-from apps.devices.inventory import import_inventory
 from apps.devices.models import BacnetController
+from apps.edge.models import EdgeCollector
 from apps.edge.services import change_credential, publish_controller, register_collector
 from apps.licensing.models import Installation
 from apps.licensing.services import import_license
@@ -19,6 +21,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import connection
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -35,7 +38,7 @@ pytestmark = [pytest.mark.postgres, pytest.mark.django_db]
         pytest.param(True, id="timescale", marks=pytest.mark.timescale),
     ],
 )
-def test_bms_collector_to_scoped_telemetry(resources, settings, hypertables):
+def test_bms_collector_to_scoped_telemetry(resources, settings, hypertables, tmp_path):
     if hypertables:
         assert connection.settings_dict["NAME"] == "test_common_ums_qualification"
         assert connection.settings_dict["HOST"] == "127.0.0.1"
@@ -120,48 +123,104 @@ def test_bms_collector_to_scoped_telemetry(resources, settings, hypertables):
         tenant_id=tenant.public_id,
         trusted_keys={"test": vendor.public_key()},
     )
-    endpoint.protocol = "BACNET_IP"
-    endpoint.save(update_fields=["protocol"])
-    controller = BacnetController.objects.create(
-        endpoint=endpoint, host="192.0.2.10", device_instance=50
-    )
-    rows = [
-        {"object_type": 0, "object_instance": i, "property_identifier": 85, "name": name}
-        for i, name in enumerate(("Temperature", "Humidity", "CO2", "Equipment state"))
-    ]
-    assert (
-        import_inventory(
-            actor=admin, tenant_id=tenant.public_id, controller_id=controller.public_id, rows=rows
-        )
-        == 4
-    )
-    for point in controller.points.all():
-        numeric = point.object_instance != 3
-        point.metric = DeviceModelMetric.objects.create(
+    point_bindings = []
+    for index, name in enumerate(("Temperature", "Humidity", "CO2", "Equipment state")):
+        numeric = index != 3
+        binding = DeviceModelMetric.objects.create(
             device_model=device.device_model,
             metric=Metric.objects.create(
-                code=f"bms_{point.object_instance}",
-                name=point.name,
+                code=f"bms_{index}",
+                name=name,
                 semantic="GAUGE" if numeric else "STATE",
                 value_type="NUMERIC" if numeric else "STATE",
             ),
         )
-        point.location = floor
-        point.full_clean()
-        point.save()
-    collector, secret = register_collector(
-        actor=admin, tenant_id=tenant.public_id, site_id=site.public_id, name="Floor gateway"
+        point_bindings.append(
+            {
+                "object_type": 0,
+                "object_instance": index,
+                "property_identifier": 85,
+                "name": name,
+                "metric": str(binding.public_id),
+            }
+        )
+    manifest = tmp_path / "controller.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "controller": {"host": "192.0.2.10", "device_instance": 50},
+                "points": point_bindings,
+            }
+        ),
+        encoding="utf-8",
     )
+    args = (
+        str(manifest),
+        "--actor",
+        str(admin.public_id),
+        "--tenant",
+        str(tenant.public_id),
+        "--device",
+        str(device.public_id),
+    )
+    preview = StringIO()
+    call_command("configure_bacnet", *args, stdout=preview)
+    assert json.loads(preview.getvalue())["new_points"] == 4
+    assert not device.endpoints.filter(protocol="BACNET_IP").exists()
+    applied = StringIO()
+    call_command("configure_bacnet", *args, "--apply", stdout=applied)
+    controller = BacnetController.objects.get(
+        public_id=json.loads(applied.getvalue())["controller"]
+    )
+    assert controller.points.count() == 4
+    repeated = StringIO()
+    call_command("configure_bacnet", *args, "--apply", stdout=repeated)
+    assert json.loads(repeated.getvalue())["new_points"] == 0
+    actor_args = ("--actor", str(admin.public_id), "--tenant", str(tenant.public_id))
+    credentials = tmp_path / "collector.json"
+    registered = StringIO()
+    call_command(
+        "configure_edge",
+        *actor_args,
+        "register",
+        "--site",
+        str(site.public_id),
+        "--name",
+        "Floor gateway",
+        "--credential-out",
+        str(credentials),
+        stdout=registered,
+    )
+    collector = EdgeCollector.objects.get(public_id=json.loads(registered.getvalue())["collector"])
+    secret = json.loads(credentials.read_text(encoding="utf-8"))["token"]
+    assert S_IMODE(credentials.stat().st_mode) == 0o600
+    assert secret not in registered.getvalue()
+    with pytest.raises(CommandError):
+        call_command(
+            "configure_edge",
+            *actor_args,
+            "rotate",
+            "--collector",
+            str(collector.public_id),
+            "--credential-out",
+            str(credentials),
+        )
     with pytest.raises(PermissionDenied):
         register_collector(
             actor=admin, tenant_id=tenant.public_id, site_id=site.public_id, name="Over capacity"
         )
-    revision = publish_controller(
-        actor=admin,
-        tenant_id=tenant.public_id,
-        collector_id=collector.public_id,
-        controller_id=controller.public_id,
+    published = StringIO()
+    call_command(
+        "configure_edge",
+        *actor_args,
+        "publish",
+        "--collector",
+        str(collector.public_id),
+        "--controller",
+        str(controller.public_id),
+        stdout=published,
     )
+    revision = collector.revisions.get(number=json.loads(published.getvalue())["revision"])
 
     client = APIClient()
     headers = {"HTTP_AUTHORIZATION": f"Edge {secret}", "secure": True}

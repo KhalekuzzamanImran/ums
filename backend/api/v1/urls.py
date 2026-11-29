@@ -7,6 +7,13 @@ from api.v1.catalog.views import (
     UtilityViewSet,
 )
 from api.v1.devices.views import DeviceViewSet
+from api.v1.equipment import EquipmentDetailView, EquipmentRolesView
+from api.v1.equipment_analytics import (
+    EquipmentEfficiencyView,
+    EquipmentIntensityView,
+    EquipmentPeriodView,
+    EquipmentRuntimeView,
+)
 from api.v1.licensing import LicenseStatusView
 from api.v1.organizations.views import (
     LocationViewSet,
@@ -19,7 +26,9 @@ from api.v1.utility_analytics import (
     UtilityIntervalDemandView,
     UtilityPeakDemandView,
     UtilityPeriodView,
+    UtilityProductionTrendView,
     UtilityProductionView,
+    UtilityTrendView,
 )
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
@@ -73,6 +82,44 @@ urlpatterns = [
         "analytics/devices/<uuid:device_id>/production/",
         UtilityProductionView.as_view(),
         name="utility-production",
+    ),
+    path(
+        "equipment/assets/<uuid:asset_id>/", EquipmentDetailView.as_view(), name="equipment-detail"
+    ),
+    path(
+        "equipment/assets/<uuid:asset_id>/roles/",
+        EquipmentRolesView.as_view(),
+        name="equipment-roles",
+    ),
+    path(
+        "analytics/devices/<uuid:device_id>/consumption-trend/",
+        UtilityTrendView.as_view(),
+        name="utility-consumption-trend",
+    ),
+    path(
+        "analytics/devices/<uuid:device_id>/production-trend/",
+        UtilityProductionTrendView.as_view(),
+        name="utility-production-trend",
+    ),
+    path(
+        "equipment/assets/<uuid:asset_id>/analytics/period/",
+        EquipmentPeriodView.as_view(),
+        name="equipment-period",
+    ),
+    path(
+        "equipment/assets/<uuid:asset_id>/analytics/intensity/",
+        EquipmentIntensityView.as_view(),
+        name="equipment-intensity",
+    ),
+    path(
+        "equipment/assets/<uuid:asset_id>/analytics/runtime/",
+        EquipmentRuntimeView.as_view(),
+        name="equipment-runtime",
+    ),
+    path(
+        "equipment/assets/<uuid:asset_id>/analytics/energy-efficiency/",
+        EquipmentEfficiencyView.as_view(),
+        name="equipment-energy-efficiency",
     ),
     path("", include(router.urls)),
 ]
