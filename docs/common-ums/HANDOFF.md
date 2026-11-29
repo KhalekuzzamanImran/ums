@@ -261,7 +261,8 @@ coverage was 86%; execution took 463.07 seconds; exit code was 0. The focused
 receipt stage passed one test. Ruff, formatting, locked dependency, Django
 system and diff whitespace checks passed. This does not qualify the focused
 BMS path on this exact worktree or establish distributed worker, performance,
-recovery or Milestone B acceptance. The worktree is not yet committed.
+recovery or Milestone B acceptance. This source snapshot is checkpointed on
+`feature/refactoring` at `ed3db19`.
 
 The running Compose stack reported that `scheduler_collectionschedule` is
 missing. Its `schema-check` runs `migrate --check`; it does not apply

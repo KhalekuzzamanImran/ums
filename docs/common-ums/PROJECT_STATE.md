@@ -151,7 +151,7 @@ qualification passed; the latest full PostgreSQL regression passed 131 tests
 and three subtests, with two TimescaleDB tests deselected, at 86% coverage in
 463.07 seconds. The focused fake-provider receipt test also passed. See
 [`RUNTIME_MAINTENANCE_AND_PROVIDER_RECEIPTS.md`](RUNTIME_MAINTENANCE_AND_PROVIDER_RECEIPTS.md).
-The worktree remains under qualification and is not yet committed. The current
+The implementation is checkpointed on `feature/refactoring` at `ed3db19`. The current
 running Compose database has unapplied migrations; do not interpret its
 `migrate --check` failure as release qualification or apply migrations to an
 operational database without the required approval.
