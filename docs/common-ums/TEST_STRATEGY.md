@@ -225,9 +225,9 @@ The maintenance test exercises two concurrent database sessions on
 PostgreSQL. Its local SQLite run covers serial idempotency. The SQLite
 harness omits telemetry.0004 and supplies smoke evidence only.
 
-The ordinary selection collects 123 cases. Candidate PostgreSQL execution
-was blocked by permission to the host Docker socket. The new migrations
-and focused mounted TimescaleDB workflow await host execution together.
+The ordinary selection collects 123 cases. The original Ubuntu candidate
+workspace lacked permission to the Docker socket. The Windows checkpoint
+below records subsequent execution against the reviewed isolated database.
 Published historical hypertable migration evidence remains unchanged.
 The 85% target still applies to the ordinary PostgreSQL regression.
 
@@ -240,3 +240,62 @@ The 85% target still applies to the ordinary PostgreSQL regression.
 | Strict OpenAPI and frozen contract comparison | Passed. Six earlier schemas preserve all operations and components |
 
 There are no candidate performance, recovery or real worker measurements.
+
+## Native Windows qualification
+
+Use PowerShell and Docker Desktop in Linux container mode. Run from the
+repository root. The PowerShell launcher verifies the disposable Compose
+database and its loopback publication. Tests then run in a digest-pinned
+Python 3.13 Linux container that shares the database container's network
+namespace. A loopback relay maps port 55432 to PostgreSQL's port 5432 inside
+that namespace and preserves the test suite's expected database address.
+The test container mounts source read-only and copies the backend source
+and lockfile into a Linux-native temporary filesystem. It syncs from
+`uv.lock` and tests BMS credential-file permissions on that filesystem.
+The Bash runner remains the Linux host workflow.
+
+```powershell
+.\scripts\qualify_common_ums.ps1 -Stage postgres
+.\scripts\qualify_common_ums.ps1 -Stage bms-timescale
+```
+
+`-Stage timescale` selects the complete TimescaleDB subset.
+`-Stage all` runs the ordinary and complete TimescaleDB selections in order.
+Keep runs against this Compose project sequential. The runner prints the
+temporary coverage directory and uses a separate file for each stage. It
+leaves the isolated container available for reuse.
+
+For native Windows development, set
+`$env:UV_PROJECT_ENVIRONMENT = '.venv-windows'` before
+`uv sync --locked --extra dev`. The Docker runner creates its own temporary
+Linux environment.
+
+### Windows candidate checkpoint
+
+The application source and tests match
+`1f25cf860b8ef68e384543cfb412daae4366dff0` on `feature/refactoring`.
+Docker Desktop ran the tests on CPython 3.13.11 against PostgreSQL 17.12
+with TimescaleDB 2.32.1 available. The separate native Windows environment
+used CPython 3.13.17. Its first regression attempt reported 110 passed,
+13 pytest temporary-directory permission errors, two deselections, and
+three passing subtests. The Linux runner retained the existing test
+assertions and used its own temporary filesystem.
+
+| Stage | Passed | Subtests | Deselected | Wall time | Statement coverage | Exit |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| Ordinary PostgreSQL | 123 | 3 | 2 | 309.86s | 84% (9,323 measured, 1,502 missed) | 0 |
+| Focused mounted BMS on TimescaleDB | 1 | 0 | 0 | 80.02s | 54% (9,263 measured, 4,266 missed) | 0 |
+
+The ordinary run applied the candidate migrations in the test database.
+The focused run exercised the mounted BMS flow, actual telemetry hypertables,
+and existing TimescaleDB policies. An initial run failed the test's loopback
+port assertion. The verified relay corrected the runner configuration while
+preserving the test. Neither passing stage reported a targeted warning or
+teardown failure. The locked dependency sync, Ruff checks, Django system
+check, and migration autodetection passed.
+Strict schema generation with the release's `VERSION=1.3.0-rc.1` and
+`SCHEMA_PATH_PREFIX=^/api(?=/)` reproduced the frozen OpenAPI artifact.
+The development Compose migration gate rejected an unmigrated isolated
+database and accepted the running development database with migrations applied.
+A simulated nonloopback publication was rejected and the launcher restored
+the inherited process environment and working directory.

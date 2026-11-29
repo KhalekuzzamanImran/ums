@@ -15,8 +15,8 @@ qualification.
 | Edge contract | Collection profiles/revisions and poll runtime | Partial; BACnet edge identity, configuration, heartbeat and batch candidate APIs implemented. Prior candidate flow PostgreSQL-qualified. Mounted replay passed. Actual hypertable flow qualified at `57803cf`. Operator commands passed the BMS hypertable scenario. Operational controls remain |
 | Telemetry | Numeric/state tables, latest tables, ingestion/query services | Partial; persisted counts and serialized latest updates implemented. Candidate edge ingestion and bounded read APIs implemented. Owner qualified tenant/site/location provenance. Assignment-pinned offline replay implemented. Mounted PostgreSQL passed. Composite keys, historical preservation and ingestion qualified on actual hypertables |
 | Analytics/ESG | Tariffs, formulas, factors and calculations | Partial; bounded cumulative counter service uses authorized provenance. Gated cumulative, incremental, production, observed peak and interval-demand handlers require configured units and quality. Consumption and production trend handlers added. Broader analytics and ESG remain |
-| Alerts/notifications | Rule lifecycle and provider-confirmed delivery boundary; false SENT removed | Implemented in part. New measurement conditions, notifications, retries and claim recovery await PostgreSQL qualification. Derived and protocol-event rule coverage and final external receipts remain |
-| Maintenance | Maintenance windows | Implemented in part. Time-based plans, work orders, history and alert windows await PostgreSQL qualification. Runtime triggers and document workflows remain |
+| Alerts/notifications | Rule lifecycle and confirmed provider acceptance | Partial. Measurement conditions, notification routing, retries and claim recovery passed candidate PostgreSQL qualification. Derived and protocol-event rules and final external receipts remain |
+| Maintenance | Maintenance windows and scoped work orders | Partial. Time-based plans, work orders, history and suppression windows passed candidate PostgreSQL qualification. Runtime triggers and document workflows remain |
 | Reporting | Exporters, report models, storage, tasks | Partial; no built-in data handlers verified; scheduled ownership checks and tenant-prefixed storage implemented. Interactive jobs and local downloads implemented for qualification. Device history source and local scoped downloads implemented. BMS candidate flow owner-qualified. Primary local-report workflow passed PostgreSQL. Requester status and artifact discovery qualified in the mounted BMS scenario. S3 and broader report sources remain |
 | Audit/admin | Audit middleware/writer and app admins | Partial; tenant scope and onboarding workflow need review |
 | Deployment | Docker, Compose, CI, runbooks | Partial; bootstrap generates and applies migrations automatically |
@@ -43,13 +43,13 @@ focused TimescaleDB BMS workflow passed. Live integration remains open.
 
 | Requirement | Implementation and tests | Status and remaining gap |
 | --- | --- | --- |
-| ESG inventories, trends and targets | business.0005, emissions service and API, test_emissions | Implemented but PostgreSQL qualification pending. Catalog administration uses platform admin. Estimated activity, waste indicators and complete customer scenario remain |
-| Hierarchical and ESG dashboards | analytics dashboard registry and workspace publication, test_emissions | Implemented but qualification pending. Operational summaries and full reusable template coverage remain |
+| ESG inventories, trends and targets | business.0005, emissions service and API, test_emissions | Candidate PostgreSQL qualification passed. Catalog administration uses platform admin. Estimated activity, waste indicators and complete customer scenario remain |
+| Hierarchical and ESG dashboards | analytics dashboard registry and workspace publication, test_emissions | Candidate PostgreSQL qualification passed. Operational summaries and full reusable template coverage remain |
 | General alert evaluation | alerts.0004, measurement monitor and existing lifecycle, test_numeric_alerts | Partial. Derived-indicator rules, generalized event rules and broader escalation lifecycle remain |
 | Notifications and escalation | notifications.0003–0005, routing, inbox and claim recovery, test_reliable_notifications | Partial. Vendor SMS, final delivery receipt processing and actual worker qualification remain |
 | Maintenance | maintenance.0001, time-based plans and scoped work orders, test_maintenance_orders | Partial. Calendar, runtime scheduling and wider maintenance acceptance remain |
 | Registered reporting | Scoped utility, emissions, work-order and alert-history handlers | Partial. Broader scheduled reporting, notification delivery reports and report families remain |
 | Customer onboarding | Existing domain commands plus candidate publishers and admin | Partial. Unified import, readiness checks and two complete synthetic customer scenarios remain |
-| Operations qualification | Established workload and recovery objectives | Performance and recovery evidence pending. Docker access in this workspace is restricted |
+| Operations qualification | Established workload and recovery objectives | Windows Docker qualification is available. Distributed workers, performance and recovery evidence remain pending |
 
 [Candidate implementation and API details](ESG_AND_OPERATIONS_CANDIDATE.md)

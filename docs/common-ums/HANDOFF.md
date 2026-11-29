@@ -108,24 +108,23 @@ BMS TimescaleDB workflow passed. See [test strategy](TEST_STRATEGY.md).
   bindings and role definitions need reviewed replacements when they change.
 
 
-## Qualify and commit the ESG and operations candidate
+## ESG and operations candidate source checkpoint
 
-Run from `feature/refactoring` at `05f9e55` with an empty staging area.
-This workspace cannot reach the Docker API or write `.git/index.lock`.
-The qualification script manages a disposable database. The first stage
-covers the candidate migrations, including the PostgreSQL concurrency
-test. The second covers shared workspace and private reporting paths on
-mounted TimescaleDB. The telemetry hypertable conversion is unchanged.
-Record both results before staging.
+Commit `1f25cf860b8ef68e384543cfb412daae4366dff0` on `feature/refactoring`
+contains exactly the 68 reviewed paths listed below relative to `05f9e55`.
+On Windows, follow the [PowerShell qualification workflow](TEST_STRATEGY.md#native-windows-qualification).
+The first stage covers the candidate migrations, including the PostgreSQL
+concurrency test. The second covers shared workspace and private reporting
+paths on mounted TimescaleDB. The telemetry hypertable conversion is unchanged.
+See the test strategy for qualification results.
 
 ```bash
 bash scripts/qualify_common_ums.sh postgres &&
 bash scripts/qualify_common_ums.sh bms-timescale
 ```
 
-After both stages pass, record the results in `TEST_STRATEGY.md` and use
-the reviewed scope below. It includes 68 paths. Review the staged
-summary before committing.
+The original staging sequence below records the 68-path source inventory
+for the candidate transfer from `05f9e55`.
 
 ```bash
 git add -- \

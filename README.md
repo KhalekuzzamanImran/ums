@@ -32,12 +32,16 @@ SNMP Trap -> trap receiver -> TrapEvent -> alert lifecycle
 2. Start infrastructure and API:
 
 ```bash
-docker compose up -d db redis
+docker compose up -d --wait db redis
 docker compose build
-docker compose run --rm --workdir /app api python backend/manage.py migrate
-docker compose run --rm api python manage.py configure_timescale
+docker compose run --rm --no-deps api python manage.py migrate
+docker compose run --rm --no-deps api python manage.py configure_timescale
 docker compose up -d
 ```
+
+The development stack runs a read-only migration check before starting the API,
+scheduler, and workers. Run the migration step against your intended development
+database before starting the full stack.
 
 3. Create a Django superuser:
 

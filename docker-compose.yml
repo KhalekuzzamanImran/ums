@@ -40,6 +40,21 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      schema-check:
+        condition: service_completed_successfully
+
+  schema-check:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    env_file: .env
+    working_dir: /app/backend
+    command: ["python", "manage.py", "migrate", "--check"]
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
 
   celery-beat:
     build:

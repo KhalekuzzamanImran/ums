@@ -112,9 +112,11 @@ See [test evidence](TEST_STRATEGY.md) and the [execution protocol](IMPLEMENTATIO
 
 ## ESG and operations candidate
 
-The current working tree adds scoped ESG inventories, utility and ESG
-dashboards, measurement monitors, reliable notification routing and
-delivery, time-based maintenance, and new private report sources. See the
+Commit `1f25cf8` contains all 68 reviewed candidate paths. It adds scoped
+ESG inventories, utility and ESG dashboards, measurement monitors,
+reliable notification routing and delivery, time-based maintenance, and
+new private report sources. See the
 [candidate implementation](ESG_AND_OPERATIONS_CANDIDATE.md).
-Milestone B remains open. See [handoff](HANDOFF.md) for the next
-qualification and scoped checkpoint.
+Windows qualification uses the PowerShell launcher and Linux Docker
+runner. Milestone B remains open. See [test evidence](TEST_STRATEGY.md)
+and [handoff](HANDOFF.md).
