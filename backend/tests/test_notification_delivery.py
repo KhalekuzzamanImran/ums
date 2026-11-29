@@ -8,7 +8,7 @@ from apps.notifications.services.delivery import (
     NotificationProviderRegistry,
 )
 from apps.notifications.tasks import dispatch_pending
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 
 class NotificationProviderRegistryTests(SimpleTestCase):
@@ -42,60 +42,48 @@ class NotificationProviderRegistryTests(SimpleTestCase):
 
         self.assertEqual(NotificationProviderRegistry.deliver(delivery), receipt)
 
-    def test_dispatch_marks_unconfirmed_delivery_failed(self):
-        delivery = SimpleNamespace(
-            pk=1,
-            status="PENDING",
-            attempt_count=0,
-            last_error="",
-            sent_at=None,
-            channel=SimpleNamespace(channel_type="EMAIL"),
-            save=MagicMock(),
-        )
-        queryset = MagicMock()
-        queryset.select_related.return_value = queryset
-        queryset.order_by.return_value = [delivery]
-
-        with (
-            patch(
-                "apps.notifications.tasks.NotificationDelivery.objects.filter",
-                return_value=queryset,
-            ),
-            patch(
-                "apps.notifications.tasks.NotificationProviderRegistry.deliver",
-                side_effect=DeliveryProviderUnavailable,
-            ),
-        ):
-            result = dispatch_pending()
-
-        self.assertEqual(result, 0)
-        self.assertEqual(delivery.status, "FAILED")
-        self.assertIsNone(delivery.sent_at)
-        self.assertEqual(delivery.last_error, "DELIVERY_PROVIDER_UNAVAILABLE_OR_UNCONFIRMED")
-
+    @override_settings(NOTIFICATION_DELIVERY_ENABLED=True)
     def test_dispatch_skips_delivery_claimed_by_another_worker(self):
-        delivery = SimpleNamespace(
-            pk=1,
-            status="PENDING",
-            attempt_count=0,
-            sent_at=None,
-            channel=SimpleNamespace(channel_type="EMAIL"),
-            save=MagicMock(),
-        )
         queryset = MagicMock()
-        queryset.select_related.return_value = queryset
-        queryset.order_by.return_value = [delivery]
-        queryset.update.return_value = 0
+        queryset.order_by.return_value.values_list.return_value = [1]
 
         with (
+            patch("apps.notifications.tasks.recover_expired_deliveries"),
             patch(
                 "apps.notifications.tasks.NotificationDelivery.objects.filter",
                 return_value=queryset,
             ),
-            patch("apps.notifications.tasks.NotificationProviderRegistry.deliver") as deliver,
+            patch("apps.notifications.tasks.claim_delivery", return_value=None) as claim,
+            patch("apps.notifications.tasks.attempt_delivery") as deliver,
         ):
-            result = dispatch_pending()
-
-        self.assertEqual(result, 0)
+            self.assertEqual(dispatch_pending(), 0)
+        claim.assert_called_once()
         deliver.assert_not_called()
-        delivery.save.assert_not_called()
+
+    @override_settings(
+        NOTIFICATION_SMTP_ENABLED=True,
+        EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+        EMAIL_USE_TLS=True,
+        EMAIL_USE_SSL=False,
+    )
+    def test_smtp_receipt_uses_stable_reference_and_tls_backend(self):
+        from uuid import uuid4
+
+        delivery = SimpleNamespace(
+            public_id=uuid4(),
+            recipient="fixture@example.test",
+            subject="Alert",
+            body="Fixture",
+            channel=SimpleNamespace(channel_type="EMAIL"),
+        )
+        with (
+            patch("apps.notifications.services.smtp.get_connection") as connection,
+            patch("apps.notifications.services.smtp.EmailMessage") as message,
+        ):
+            message.return_value.send.return_value = 1
+            receipt = NotificationProviderRegistry.deliver(delivery)
+        assert receipt.accepted
+        assert str(delivery.public_id) in receipt.provider_reference
+        assert message.call_args.kwargs["to"] == [delivery.recipient]
+        assert connection.call_args.kwargs["timeout"] == 15
+        assert not NotificationProviderRegistry.supports_retry("EMAIL")

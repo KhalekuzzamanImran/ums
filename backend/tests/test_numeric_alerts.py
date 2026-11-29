@@ -1,10 +1,18 @@
 import json
 from datetime import UTC, datetime, timedelta
 from io import StringIO
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from apps.alerts.models import AlertInstance, AlertOccurrence, AlertRule, MaintenanceWindow
+from apps.alerts.models import (
+    AlertInstance,
+    AlertOccurrence,
+    AlertRule,
+    MaintenanceWindow,
+    MeasurementMonitor,
+)
+from apps.alerts.services.measurement_monitor import evaluate_measurement_monitor, monitor_condition
 from apps.alerts.tasks import evaluate_numeric_rule
 from apps.capabilities.services import configure_tenant, publish_catalog
 from apps.licensing.entitlements import LicenseEvaluation
@@ -164,3 +172,76 @@ def test_threshold_duration_recovery_maintenance_and_operator_scope(
     assert evaluate_numeric_rule(tenant.public_id, rule.public_id) == "RECOVERED"
     assert api.get(url, **headers).json()["status"] == "RESOLVED"
     assert api.post(url, action, format="json", **headers).status_code == 409
+
+    monitor_path = tmp_path / "stale.json"
+    monitor_path.write_text(
+        json.dumps(
+            {
+                "code": "STALE_PRESSURE",
+                "name": "Stale pressure",
+                "device": str(device.public_id),
+                "metric": str(metric.public_id),
+                "condition": "STALE",
+                "severity": "WARNING",
+                "max_age_seconds": 10,
+                "evaluation_interval": 5,
+                "abnormal_state": "",
+            }
+        ),
+        encoding="utf-8",
+    )
+    monitor_args = (
+        str(monitor_path),
+        "--actor",
+        str(admin.public_id),
+        "--organization",
+        str(org.public_id),
+    )
+    call_command("configure_measurement_monitor", *monitor_args, "--publish", stdout=StringIO())
+    monitor = MeasurementMonitor.objects.get()
+    now += timedelta(seconds=11)
+    assert evaluate_measurement_monitor(tenant.public_id, monitor.public_id) == "OPENED"
+    assert evaluate_measurement_monitor(tenant.public_id, monitor.public_id) == "NOT_DUE"
+    health = AlertInstance.objects.get(rule=monitor.rule)
+    detail = reverse("operational-alert", args=[health.public_id])
+    history = reverse("operational-alert-events", args=[health.public_id])
+    assert api.get(reverse("numeric-alert", args=[health.public_id]), **headers).status_code == 404
+    assert api.get(detail, **headers).json()["status"] == "OPEN"
+    listing = reverse("operational-alert-list")
+    visible = api.get(listing, {"device": str(device.public_id), "active_only": "true"}, **headers)
+    assert [item["id"] for item in visible.json()["results"]] == [str(health.public_id)]
+    now += timedelta(seconds=5)
+    LatestNumericTelemetry.objects.filter(pk=latest.pk).update(observed_at=now)
+    assert evaluate_measurement_monitor(tenant.public_id, monitor.public_id) == "RECOVERED"
+    assert [item["event"] for item in api.get(history, **headers).json()["results"]] == [
+        "RESOLVED",
+        "TRIGGERED",
+    ]
+    now += timedelta(seconds=11)
+    assert evaluate_measurement_monitor(tenant.public_id, monitor.public_id) == "OPENED"
+
+
+def test_monitor_distinguishes_missing_stale_and_invalid_quality():
+    now = datetime(2025, 1, 1, tzinfo=UTC)
+    monitor = SimpleNamespace(
+        condition="MISSING",
+        max_age_seconds=60,
+        created_at=now - timedelta(seconds=60),
+        abnormal_state="TRIPPED",
+    )
+    assert monitor_condition(monitor, None, now) is True
+    observation = SimpleNamespace(
+        observed_at=now - timedelta(seconds=61), quality="BAD", value="TRIPPED"
+    )
+    monitor.condition = "STALE"
+    assert monitor_condition(monitor, observation, now) is True
+    monitor.condition = "STATE"
+    assert monitor_condition(monitor, observation, now) is None
+    observation.observed_at = now
+    observation.quality = "GOOD"
+    assert monitor_condition(monitor, observation, now) is True
+    monitor.condition = "COMMUNICATION"
+    observation.quality = "TIMEOUT"
+    assert monitor_condition(monitor, observation, now) is True
+    observation.quality = "BAD"
+    assert monitor_condition(monitor, observation, now) is None

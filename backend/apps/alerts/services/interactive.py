@@ -16,14 +16,16 @@ class AlertTransitionError(ValueError):
     pass
 
 
-def get_numeric_alert(user, organization, alert_id, *, site, location, write=False):
+def get_numeric_alert(
+    user, organization, alert_id, *, site, location, write=False, schemes=(SCHEME,)
+):
     query = AlertInstance.objects
     if write:
         query = query.select_for_update(of=("self",))
     alert = query.select_related("device__site", "device__location", "rule").get(
         public_id=alert_id,
         organization=organization,
-        context__evaluator=SCHEME,
+        context__evaluator__in=schemes,
         device__isnull=False,
     )
     device = alert.device
@@ -54,9 +56,11 @@ def get_numeric_alert(user, organization, alert_id, *, site, location, write=Fal
 
 
 @transaction.atomic
-def transition_numeric_alert(user, organization, alert_id, *, site, location, action):
+def transition_numeric_alert(
+    user, organization, alert_id, *, site, location, action, schemes=(SCHEME,)
+):
     alert = get_numeric_alert(
-        user, organization, alert_id, site=site, location=location, write=True
+        user, organization, alert_id, site=site, location=location, write=True, schemes=schemes
     )
     if action == "acknowledge" and alert.status == AlertStatus.ACKNOWLEDGED:
         return alert

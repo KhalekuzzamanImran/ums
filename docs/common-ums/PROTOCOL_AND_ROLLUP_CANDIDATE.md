@@ -1,9 +1,9 @@
 # Protocol commissioning and utility rollups
 
-This working tree extends `4642582` with commissioning and rollups.
-The owner passed all 112 ordinary PostgreSQL tests, including application
-of the new migrations on the isolated test database. The scoped Git
-checkpoint remains pending. See the [qualification record](TEST_STRATEGY.md).
+The owner passed 112 ordinary PostgreSQL cases for commissioning and
+rollups, including the new migrations on the isolated test database.
+Commit `05f9e55` preserves that scope together with separately qualified
+indicator and operations changes. See the [qualification record](TEST_STRATEGY.md).
 
 ## Read-only commissioning
 

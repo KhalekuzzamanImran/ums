@@ -331,3 +331,37 @@ class UtilityRollupRevision(BaseModel):
                 fields=("organization", "code", "revision"), name="uq_utility_rollup_revision"
             )
         ]
+
+
+class EmissionInventoryRevision(BaseModel):
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
+    code = models.CharField(max_length=64)
+    version = models.PositiveIntegerField()
+    definition = models.JSONField()
+    published_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("organization", "code", "version"), name="uq_emission_inventory_version"
+            )
+        ]
+
+
+class EmissionInventoryResult(BaseModel):
+    inventory = models.ForeignKey(
+        EmissionInventoryRevision, on_delete=models.PROTECT, related_name="results"
+    )
+    period_start = models.DateTimeField()
+    period_end = models.DateTimeField()
+    evidence = models.JSONField()
+    calculation_run = models.OneToOneField(CalculationRun, on_delete=models.PROTECT)
+
+    class Meta:
+        indexes = [models.Index(fields=("inventory", "period_start", "period_end", "-id"))]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(period_end__gt=models.F("period_start")),
+                name="ck_emission_result_period",
+            )
+        ]

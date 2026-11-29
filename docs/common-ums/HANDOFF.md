@@ -6,7 +6,7 @@ and three subtests at 81% coverage. The earlier successful TimescaleDB
 qualification remains the storage evidence for BMS. See
 [qualification evidence](TEST_STRATEGY.md). The 112-case PostgreSQL run
 qualified the subsequent protocol and rollup working tree. The latest
-durable qualified commit remains `4642582`. Apply the
+durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
@@ -26,39 +26,11 @@ requests require `X-Tenant-ID`, and resource routes also require
 `X-Location-ID` headers where applicable. Plan client rollout and initial
 membership provisioning before operational activation.
 
-## Host commit for the qualified working tree
+## Durable qualification checkpoint
 
-The protocol and rollup working tree passed the owner’s 112-case ordinary
-PostgreSQL run. Git metadata is read-only in the execution environment.
-Run the scoped commit from the host repository root. A new qualification
-run is required if runtime source, migrations or tests have changed since
-the owner’s run.
-
-```bash
-(
-  set -e
-  test "$(git branch --show-current)" = feature/refactoring
-  test "$(git rev-parse --short HEAD)" = 4642582
-  git diff --cached --quiet
-  git add -- backend/api/v1/{catalog/serializers,catalog/views,urls,utility_rollups}.py \
-    backend/apps/alerts/{models.py,migrations/0003_trapevent_receiver_event_digest_and_more.py} \
-    backend/apps/business/{models.py,migrations/0004_utilityrolluprevision.py,services/utility_rollups.py} \
-    backend/apps/business/management/{__init__.py,commands/__init__.py,commands/configure_utility_rollup.py} \
-    backend/apps/devices/{models,protocol_setup}.py \
-    backend/apps/devices/migrations/{0004_alter_deviceendpoint_protocol_and_more,0005_mqttendpointconfig_delivery,0006_snmptrapendpointconfig_alter_deviceendpoint_protocol}.py \
-    backend/apps/protocols/{models.py,migrations/0003_alter_protocolcapability_protocol.py,migrations/0004_alter_protocolcapability_protocol.py} \
-    backend/apps/tenancy/worker_scope.py backend/collectors/mqtt/consumer.py \
-    backend/collectors/trap_receiver/{commissioned,processor}.py \
-    backend/tests/{test_protocol_extensions,test_utility_rollups}.py \
-    docs/common-ums/{API_INVENTORY,FRONTEND_INTEGRATION_CONTRACT,HANDOFF,IMPLEMENTATION_ROADMAP,MILESTONE_B_COMMISSIONING,PROJECT_STATE,PROTOCOL_AND_ROLLUP_CANDIDATE,REQUIREMENT_TRACEABILITY,TASK_REGISTER,TEST_STRATEGY}.md \
-    docs/common-ums/openapi/v1.1.0-rc.1-rollups.yaml
-  git diff --cached --check
-  git diff --cached --stat
-  git commit -m "feat(ums): commission RTU and event protocols and publish utility rollups"
-  git log -1 --oneline
-  git status --short
-)
-```
+Owner commit `05f9e55` includes the 37 protocol/rollup paths and the
+30 indicator/operations paths. Ordinary PostgreSQL and the focused mounted
+BMS TimescaleDB workflow passed. See [test strategy](TEST_STRATEGY.md).
 
 ## Configuration and API contracts
 
@@ -134,3 +106,100 @@ the owner’s run.
   binding uses the public UUIDs `device` and `metric`. Devices share the
   equipment's site and its explicit system location when set. Existing
   bindings and role definitions need reviewed replacements when they change.
+
+
+## Qualify and commit the ESG and operations candidate
+
+Run from `feature/refactoring` at `05f9e55` with an empty staging area.
+This workspace cannot reach the Docker API or write `.git/index.lock`.
+The qualification script manages a disposable database. The first stage
+covers the candidate migrations, including the PostgreSQL concurrency
+test. The second covers shared workspace and private reporting paths on
+mounted TimescaleDB. The telemetry hypertable conversion is unchanged.
+Record both results before staging.
+
+```bash
+bash scripts/qualify_common_ums.sh postgres &&
+bash scripts/qualify_common_ums.sh bms-timescale
+```
+
+After both stages pass, record the results in `TEST_STRATEGY.md` and use
+the reviewed scope below. It includes 68 paths. Review the staged
+summary before committing.
+
+```bash
+git add -- \
+  backend/api/urls.py \
+  backend/api/v1/analytics_dashboards.py \
+  backend/api/v1/emissions.py \
+  backend/api/v1/notification_inbox.py \
+  backend/api/v1/numeric_alerts.py \
+  backend/api/v1/work_orders.py \
+  backend/apps/alerts/admin.py \
+  backend/apps/alerts/management/commands/configure_measurement_monitor.py \
+  backend/apps/alerts/migrations/0004_measurementmonitor.py \
+  backend/apps/alerts/models.py \
+  backend/apps/alerts/services/interactive.py \
+  backend/apps/alerts/services/measurement_monitor.py \
+  backend/apps/alerts/tasks.py \
+  backend/apps/business/admin.py \
+  backend/apps/business/management/commands/configure_emission_inventory.py \
+  backend/apps/business/migrations/0005_emissioninventoryrevision_emissioninventoryresult_and_more.py \
+  backend/apps/business/models.py \
+  backend/apps/business/services/emissions.py \
+  backend/apps/business/services/utility_rollups.py \
+  backend/apps/business/tasks.py \
+  backend/apps/maintenance/__init__.py \
+  backend/apps/maintenance/admin.py \
+  backend/apps/maintenance/management/__init__.py \
+  backend/apps/maintenance/management/commands/__init__.py \
+  backend/apps/maintenance/management/commands/configure_maintenance_plan.py \
+  backend/apps/maintenance/migrations/0001_initial.py \
+  backend/apps/maintenance/migrations/__init__.py \
+  backend/apps/maintenance/models.py \
+  backend/apps/maintenance/services/__init__.py \
+  backend/apps/maintenance/services/orders.py \
+  backend/apps/maintenance/tasks.py \
+  backend/apps/notifications/admin.py \
+  backend/apps/notifications/migrations/0003_notificationdelivery_claim_expires_at_and_more.py \
+  backend/apps/notifications/migrations/0004_notificationdelivery_route_and_more.py \
+  backend/apps/notifications/migrations/0005_notificationroute_template.py \
+  backend/apps/notifications/models.py \
+  backend/apps/notifications/services/delivery.py \
+  backend/apps/notifications/services/reliable_delivery.py \
+  backend/apps/notifications/services/routing.py \
+  backend/apps/notifications/services/smtp.py \
+  backend/apps/notifications/tasks.py \
+  backend/apps/reports/services/emissions.py \
+  backend/apps/reports/services/operations.py \
+  backend/apps/reports/services/scoped_handlers.py \
+  backend/apps/reports/services/utility.py \
+  backend/apps/workspace/analytics_dashboards.py \
+  backend/apps/workspace/indicator_dashboards.py \
+  backend/apps/workspace/services.py \
+  backend/config/admin.py \
+  backend/config/settings/base.py \
+  backend/tests/test_emissions.py \
+  backend/tests/test_maintenance_orders.py \
+  backend/tests/test_notification_delivery.py \
+  backend/tests/test_numeric_alerts.py \
+  backend/tests/test_reliable_notifications.py \
+  backend/tests/test_worker_tenant_scope.py \
+  docs/common-ums/API_INVENTORY.md \
+  docs/common-ums/ESG_AND_OPERATIONS_CANDIDATE.md \
+  docs/common-ums/FRONTEND_INTEGRATION_CONTRACT.md \
+  docs/common-ums/HANDOFF.md \
+  docs/common-ums/INDICATORS_AND_OPERATIONS_CANDIDATE.md \
+  docs/common-ums/LICENSING_ARCHITECTURE.md \
+  docs/common-ums/PROJECT_STATE.md \
+  docs/common-ums/PROTOCOL_AND_ROLLUP_CANDIDATE.md \
+  docs/common-ums/REQUIREMENT_TRACEABILITY.md \
+  docs/common-ums/TASK_REGISTER.md \
+  docs/common-ums/TEST_STRATEGY.md \
+  docs/common-ums/openapi/v1.3.0-rc.1-esg-operations.yaml
+git diff --cached --check
+git diff --cached --stat
+git commit -m "feat(ums): add ESG inventories and scoped operations workflows"
+git log -1 --oneline
+git status --short
+```

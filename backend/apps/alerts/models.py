@@ -199,3 +199,28 @@ class TrapEvent(BaseModel):
                 name="uq_trap_device_receiver_event",
             )
         ]
+
+
+class MeasurementMonitor(ActiveModel):
+    class Condition(models.TextChoices):
+        MISSING = "MISSING", "Missing measurement"
+        STALE = "STALE", "Stale measurement"
+        COMMUNICATION = "COMMUNICATION", "Communication failure"
+        STATE = "STATE", "Abnormal state"
+
+    rule = models.OneToOneField(AlertRule, on_delete=models.PROTECT, related_name="monitor")
+    condition = models.CharField(max_length=16, choices=Condition.choices)
+    max_age_seconds = models.PositiveIntegerField()
+    evaluation_interval = models.PositiveIntegerField()
+    next_check_at = models.DateTimeField(db_index=True)
+    abnormal_state = models.CharField(max_length=512, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(max_age_seconds__range=(1, 86400)), name="ck_monitor_freshness"
+            ),
+            models.CheckConstraint(
+                condition=Q(evaluation_interval__range=(5, 3600)), name="ck_monitor_interval"
+            ),
+        ]

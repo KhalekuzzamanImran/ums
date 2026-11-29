@@ -83,3 +83,9 @@ boundary sample across adjacent buckets. Incremental readings contribute
 only to their ending bucket. Responses identify the measurement and method.
 
 [Rollup and protocol commissioning candidate](PROTOCOL_AND_ROLLUP_CANDIDATE.md)
+
+The [ESG and operations candidate](ESG_AND_OPERATIONS_CANDIDATE.md) adds
+emissions histories, aggregate dashboards, scoped alert occurrences, a
+recipient inbox and work orders. Default-off switches and source-specific
+permissions apply. See the
+[OpenAPI v1.3.0-rc.1 candidate](openapi/v1.3.0-rc.1-esg-operations.yaml).

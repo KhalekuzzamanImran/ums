@@ -1,10 +1,10 @@
 # Indicators and operational checks candidate
 
-The owner-qualified 112-test protocol and rollup working tree has a separate
-[commit sequence](HANDOFF.md#host-commit-for-the-qualified-working-tree).
-This candidate adds source code outside that sequence. It uses existing
-tables and has no new database migrations. The backend release settings
-remain off by default, including the new `ALERT_API_ENABLED` switch.
+Owner commit `05f9e55` combines the qualified protocol and rollup changes
+with the indicators and operations changes described below. The owner
+passed the 118-case PostgreSQL batch and the mounted BMS TimescaleDB
+workflow. See [test evidence](TEST_STRATEGY.md). The release switches
+remain off by default, including `ALERT_API_ENABLED`.
 
 ## Equipment and measurement checks
 
@@ -137,42 +137,9 @@ stage collects 118 tests and deselects two TimescaleDB cases.
 
 [OpenAPI v1.2.0-rc.1](openapi/v1.2.0-rc.1-indicators-operations.yaml) adds
 the candidate routes. PostgreSQL and focused mounted BMS TimescaleDB
-acceptance remain pending. No historical conversion code changed.
+acceptance passed at `05f9e55`. No historical conversion code changed.
 Live protocol acceptance, additional report types, broader derived models,
 ESG, general alert conditions and escalation, maintenance work orders,
 notification delivery, full synthetic acceptance, performance, recovery,
 and operational release remain open. Vendor and owner license decisions
 are tracked in the [licensing decision record](LICENSING_ARCHITECTURE.md).
-
-## Host qualification and scoped commit
-
-Commit the previously qualified working tree first using the existing
-[handoff](HANDOFF.md#host-commit-for-the-qualified-working-tree). Then run
-the block below. The focused TimescaleDB stage covers mounted BMS workspace
-and reporting behavior because this candidate shares their service paths.
-
-```bash
-(
-  set -e
-  test "$(git branch --show-current)" = feature/refactoring
-  test "$(git log -1 --format=%s)" = "feat(ums): commission RTU and event protocols and publish utility rollups"
-  git diff --cached --quiet
-  bash scripts/qualify_common_ums.sh postgres
-  bash scripts/qualify_common_ums.sh bms-timescale
-  git add -- backend/api/urls.py \
-    backend/api/v1/{indicator_dashboards,indicators,numeric_alerts,operational_inventory}.py \
-    backend/apps/alerts/management/{__init__.py,commands/__init__.py,commands/configure_numeric_alert.py} \
-    backend/apps/alerts/{tasks.py,services/interactive.py,services/numeric_evaluation.py} \
-    backend/apps/business/{tasks.py,management/commands/configure_indicator.py,services/formula_units.py,services/indicators.py} \
-    backend/apps/configuration/services/equipment_readiness.py backend/apps/telemetry/services/freshness.py \
-    backend/apps/reports/services/{access,core,indicator,interactive,scoped_handlers}.py \
-    backend/apps/workspace/{indicator_dashboards,services}.py backend/config/settings/base.py \
-    backend/tests/{test_indicators,test_numeric_alerts,test_operational_inventory}.py \
-    docs/common-ums/INDICATORS_AND_OPERATIONS_CANDIDATE.md \
-    docs/common-ums/openapi/v1.2.0-rc.1-indicators-operations.yaml
-  git diff --cached --check
-  git diff --cached --stat
-  git commit -m "feat(ums): add indicator workflows and scoped operational monitoring"
-  git status --short
-)
-```

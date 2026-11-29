@@ -6,4 +6,8 @@ urlpatterns = [
     path("v1/", include("api.v1.indicators")),
     path("v1/", include("api.v1.indicator_dashboards")),
     path("v1/", include("api.v1.numeric_alerts")),
+    path("v1/", include("api.v1.emissions")),
+    path("v1/", include("api.v1.notification_inbox")),
+    path("v1/", include("api.v1.work_orders")),
+    path("v1/", include("api.v1.analytics_dashboards")),
 ]

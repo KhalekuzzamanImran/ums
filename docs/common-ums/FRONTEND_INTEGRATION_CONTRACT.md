@@ -102,3 +102,28 @@ introduces PostgreSQL-qualified utility rollup reads and trends by published pla
 retain the existing JWT and organization context conventions. See the
 [rollup contract](PROTOCOL_AND_ROLLUP_CANDIDATE.md) for completeness,
 source provenance, and scope behavior.
+
+## ESG and operations candidate
+
+The [OpenAPI v1.3.0-rc.1 candidate](openapi/v1.3.0-rc.1-esg-operations.yaml)
+adds these gated paths under the same v1 prefix and tenant context.
+
+- `GET workspace/analytics-dashboards/` lists authorized widgets.
+  Fetch data from `workspace/analytics-dashboards/<dashboard>/widgets/<widget>/`
+  with offset-aware `start` and `end`. Rollup trends also take
+  `bucket_hours`. Keep completeness with any quantity displayed.
+- `GET esg/inventories/<revision UUID>/results/` lists results for the
+  selected period. POST to the same path with `start` and `end` to
+  calculate that period. `GET esg/results/<result UUID>/` retrieves a
+  persisted result with its source provenance.
+- `GET alerts/instances/?device=<UUID>&active_only=true` lists bounded
+  scoped alerts. The detail accepts `acknowledge` and `resolve`. Its
+  `events/` subroute presents the occurrence history.
+- `GET notifications/inbox/` lists authorized recipient items. POST to
+  `notifications/inbox/<delivery UUID>/read/` to mark one as read.
+- `GET maintenance/work-orders/?asset=<UUID>` lists work orders. POST to
+  the collection to create a corrective order. Detail includes checklist
+  status and logs and takes the actions defined in the schema.
+
+Private export sources are listed in the
+[candidate documentation](ESG_AND_OPERATIONS_CANDIDATE.md).

@@ -6,6 +6,7 @@ from .models import (
     AlertRule,
     MaintenanceScope,
     MaintenanceWindow,
+    MeasurementMonitor,
     TrapEvent,
 )
 
@@ -14,6 +15,7 @@ for model in (
     AlertInstance,
     AlertOccurrence,
     MaintenanceWindow,
+    MeasurementMonitor,
     MaintenanceScope,
     TrapEvent,
 ):

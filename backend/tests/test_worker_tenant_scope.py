@@ -116,7 +116,8 @@ def test_report_task_checks_owner_and_scopes_artifact_key(resources, settings, t
     assert (tmp_path / artifact.storage_key).is_file()
 
 
-def test_notification_dispatch_excludes_cross_tenant_channel(resources):
+def test_notification_dispatch_excludes_cross_tenant_channel(resources, settings):
+    settings.NOTIFICATION_DELIVERY_ENABLED = True
     from apps.alerts.models import AlertInstance, AlertRule
     from apps.notifications.models import NotificationChannel, NotificationDelivery
     from apps.notifications.tasks import dispatch_pending
@@ -136,10 +137,20 @@ def test_notification_dispatch_excludes_cross_tenant_channel(resources):
     channel = NotificationChannel.objects.create(
         organization=foreign.device.organization, code="C", name="Channel", channel_type="EMAIL"
     )
+    from apps.users.models import User
+
+    receiver = User.objects.create_user(email="foreign-notification@example.test")
     delivery = NotificationDelivery.objects.create(
-        alert=alert, channel=channel, event_type="OPEN", idempotency_key="test", scheduled_for=now
+        alert=alert,
+        channel=channel,
+        event_type="OPEN",
+        idempotency_key="test",
+        scheduled_for=now,
+        recipient_user=receiver,
     )
-    with patch("apps.notifications.tasks.NotificationProviderRegistry.deliver") as provider:
+    with patch(
+        "apps.notifications.services.reliable_delivery.NotificationProviderRegistry.deliver"
+    ) as provider:
         assert dispatch_pending() == 0
         provider.assert_not_called()
     delivery.refresh_from_db()

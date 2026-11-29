@@ -10,7 +10,7 @@
 | ID-06 | Normalized email uniqueness and conflict guard | Host-qualified | Three PostgreSQL tests pass; historical identity upgrade and reversal still pending |
 | ID-07 | Register custom email-based Django user admin | Implemented; integration check pending | Admin system check and form registration test pass |
 | ID-08 | PostgreSQL identity uniqueness, migration preflight, and concurrency tests | Host-qualified | Three owner-run PostgreSQL identity cases passed |
-| OPS-02 | Require provider confirmation and atomic delivery claim | Partial | Provider receipt required and claim atomic; provider retry/recovery remains |
+| OPS-02 | Require provider confirmation and atomic delivery claim | Partial | Provider receipt required and claim atomic; the candidate adds bounded retry and lease recovery |
 | TEN-01 | Independent Tenant schema and Organization ownership link | Host-qualified | Prior additive schema and upgrade passed |
 | TEN-02 | Inventory existing organization ownership | Implemented; operational mapping pending | Inventory, UUID preview and audited apply command |
 | TEN-03 | Tenant membership and organization access integration | Host-qualified | Tenant membership and lifecycle cases passed |
@@ -22,10 +22,14 @@
 | EDGE-01 | Edge identity/config/health/batch APIs | Partial | Prior candidates owner-qualified. Primary machine routes wired. Primary PostgreSQL and buffered replay passed. Actual hypertables passed at `57803cf`. Expanded onboarding passed on hypertables. Milestone A closed at `4642582`. Operational gates remain |
 | TEL-01 | Accurate idempotency and atomic latest values | Partial | Migration, persisted counts, latest rows and offline replay qualified at `57803cf` |
 | DASH-01 | Configurable dashboards/widget registry | Partial | Primary dashboard/widget reads wired behind a switch. Environmental and utility templates available. BMS widget acceptance passed on TimescaleDB and the utility period widgets passed ordinary PostgreSQL. Broader dashboard handlers remain |
-| OPS-01 | Confirmed notification delivery | Partial | False success removed; provider integrations and retry/recovery remain |
-| QUAL-01 | Isolated PG/Timescale/security/load qualification | Partial | Owner passed 112 ordinary tests and three subtests for the protocol and rollup working tree. Two dedicated hypertable tests and one focused mounted BMS case passed earlier. Durable rollup commit, load and recovery remain open |
+| OPS-01 | Confirmed notification delivery | Partial | False success removed; candidate SMTP, retry and recovery await host qualification |
+| QUAL-01 | Isolated PG/Timescale/security/load qualification | Partial | 118 ordinary cases and three subtests, plus focused BMS on TimescaleDB, at `05f9e55`. Dedicated hypertable evidence remains valid. Candidate host qualification, load and recovery remain open |
 | QUAL-02 | PostgreSQL warning cleanup | Host-qualified | Latest run passed with warnings promoted to errors |
 | UTIL-01 | Cumulative interval calculator | Partial | Scoped, bounded counter read and explicit quality and rollover handling. Counter calculation cases passed in the owner batch. Gated cumulative, incremental, production, observed peak and interval-demand APIs and utility period widgets qualified on PostgreSQL |
 | EQUIP-01 | Equipment manifests and scoped inventory | Implemented | configuration.0003 and default-off detail API passed host PostgreSQL. Roles, trends and equipment analytics qualified at `4642582` |
-| COMM-02 | RTU and event commissioning | Host-qualified working tree | Serial RTU, RTU over TCP, SNMPv3 trap and advanced MQTT configuration. Trusted callback processing present. Field runtime and broker connectivity qualification remain |
-| UTIL-02 | Published metering plans and distribution | Host-qualified working tree | Owner passed scoped period, trend and authorization cases. Durable commit pending |
+| COMM-02 | RTU and event commissioning | Host-qualified at `05f9e55` | Serial RTU, RTU over TCP, SNMPv3 trap and advanced MQTT configuration. Trusted callback processing present. Field runtime and broker connectivity qualification remain |
+| UTIL-02 | Published metering plans and distribution | Host-qualified at `05f9e55` | Owner passed scoped period, trend and authorization cases. |
+| ESG-01 | Published and reproducible period inventories | Implemented; host qualification pending | Versioned factor snapshots, period results and ESG dashboard/report sources |
+| OPS-03 | Monitor stale, missing, communication and state measurements | Partial | Candidate monitors and occurrence APIs implemented. General derived and event rules remain |
+| OPS-04 | Scoped routing, inbox and escalation | Partial | Candidate preferences, group and role routes, delay, receipt and retry handling. Vendor SMS and final delivery evidence remain |
+| MAINT-01 | Maintenance plans and work orders | Partial | Candidate time-based and corrective orders, checklist, scoped assignment and maintenance windows. Runtime triggers and calendar remain |

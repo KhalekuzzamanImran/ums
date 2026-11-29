@@ -11,9 +11,9 @@ from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 WIDGET_LIMIT = 20
 
 
-def validate_indicator_dashboards(organization, dashboards):
+def validate_bound_dashboards(dashboards, extra_fields, validate_binding):
     if not isinstance(dashboards, list) or len(dashboards) > 8:
-        raise ValueError("Use at most eight indicator dashboards.")
+        raise ValueError("Use at most eight bound dashboards.")
     seen, count = set(), 0
     for dashboard in dashboards:
         if (
@@ -24,7 +24,7 @@ def validate_indicator_dashboards(organization, dashboards):
             or not _label(dashboard["label"])
             or not isinstance(dashboard["widgets"], list)
         ):
-            raise ValueError("Invalid indicator dashboard.")
+            raise ValueError("Invalid dashboard.")
         seen.add(dashboard["code"])
         codes, occupied = set(), set()
         for widget in dashboard["widgets"]:
@@ -32,22 +32,30 @@ def validate_indicator_dashboards(organization, dashboards):
             if (
                 count > WIDGET_LIMIT
                 or not isinstance(widget, dict)
-                or widget.keys() != {"code", "label", "formula", "x", "y", "width", "height"}
+                or widget.keys() != {"code", "label", "x", "y", "width", "height"} | extra_fields
                 or not _code(widget["code"])
                 or widget["code"] in codes
                 or not _label(widget["label"])
-                or not isinstance(widget["formula"], str)
             ):
                 raise ValueError("Invalid indicator widget or widget limit exceeded.")
             codes.add(widget["code"])
             validate_widget_layout(widget, occupied)
-            try:
-                formula_id = UUID(widget["formula"])
-                if str(formula_id) != widget["formula"]:
-                    raise ValueError("Indicator bindings must use canonical UUIDs.")
-                scoped_formula(organization, formula_id)
-            except ObjectDoesNotExist as exc:
-                raise ValueError("Indicator binding is unavailable in this organization.") from exc
+            validate_binding(widget)
+
+
+def validate_indicator_dashboards(organization, dashboards):
+    def bind(widget):
+        if not isinstance(widget["formula"], str):
+            raise ValueError("Indicator bindings must use canonical UUIDs.")
+        try:
+            formula_id = UUID(widget["formula"])
+            if str(formula_id) != widget["formula"]:
+                raise ValueError("Indicator bindings must use canonical UUIDs.")
+            scoped_formula(organization, formula_id)
+        except ObjectDoesNotExist as exc:
+            raise ValueError("Indicator binding is unavailable in this organization.") from exc
+
+    validate_bound_dashboards(dashboards, {"formula"}, bind)
 
 
 def visible_indicator_dashboards(request, *, start, end):

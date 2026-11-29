@@ -92,7 +92,8 @@ def validate_widget_layout(widget, occupied):
 def validate_definition(definition):
     required = {"navigation", "dashboards"}
     if not isinstance(definition, dict) or not required <= definition.keys() <= required | {
-        "indicator_dashboards"
+        "indicator_dashboards",
+        "analytics_dashboards",
     }:
         raise ValueError("Expected navigation and dashboards.")
     node_codes = set()
@@ -209,6 +210,10 @@ def save_workspace(organization_id, definition, *, actor, publish=False):
                 if not binding.metric.is_active:
                     raise ValueError("The utility widget measurement must be active.")
                 _validate_utility_binding(binding, feature)
+    if "analytics_dashboards" in definition:
+        from apps.workspace.analytics_dashboards import validate_analytics_dashboards
+
+        validate_analytics_dashboards(organization, definition["analytics_dashboards"])
     if "indicator_dashboards" in definition:
         from apps.workspace.indicator_dashboards import validate_indicator_dashboards
 

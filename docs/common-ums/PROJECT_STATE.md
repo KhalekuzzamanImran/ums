@@ -104,9 +104,17 @@ Operational migrations and mappings remain unapplied.
   authoritative for their scopes. See [test evidence](TEST_STRATEGY.md).
 
 The owner qualified the RTU, authenticated event processing and utility
-rollup working tree on PostgreSQL 17.12 with 112 tests and three subtests
-passing at 82% in 88.33 seconds. Durable HEAD is still `4642582`, and the
-qualified source awaits the scoped commit. Milestone A remains closed.
-The established TimescaleDB evidence and operational gate remain in place.
-See [test evidence](TEST_STRATEGY.md), the [host commit](HANDOFF.md), and the
-[execution protocol](IMPLEMENTATION_ROADMAP.md).
+rollup working tree, then combined it with the indicator and operations
+scope in `05f9e55`. The combined scope passed 118 ordinary PostgreSQL
+tests and three subtests at 83%, plus the focused mounted BMS workflow on
+TimescaleDB 2.32.1. Milestone A remains closed at `4642582`.
+See [test evidence](TEST_STRATEGY.md) and the [execution protocol](IMPLEMENTATION_ROADMAP.md).
+
+## ESG and operations candidate
+
+The current working tree adds scoped ESG inventories, utility and ESG
+dashboards, measurement monitors, reliable notification routing and
+delivery, time-based maintenance, and new private report sources. See the
+[candidate implementation](ESG_AND_OPERATIONS_CANDIDATE.md).
+Milestone B remains open. See [handoff](HANDOFF.md) for the next
+qualification and scoped checkpoint.

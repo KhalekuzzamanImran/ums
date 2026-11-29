@@ -75,3 +75,14 @@ document format and scope, its monotonic sequence, and signed reinstatement.
 Owner commercial decisions cover the duration, operation permissions and
 recovery behavior in the matrix. Status authorization and transport tests
 passed in the ordinary PostgreSQL qualification at `57803cf`.
+
+The vendor still owns the signed revocation format, affected entitlement
+scope, signature trust, sequence and replay or rollback handling, trusted
+key rotation, and reinstatement authority and rules. Vendor integration
+requires the separate authority and synthetic end-to-end qualification.
+
+The owner still decides the grace duration and continuity policy for
+established collection, buffered replay, latest and historical viewing,
+dashboards, alert evaluation, notification delivery, report generation and
+download, configuration edits, and new device and collector allocations.
+The new ESG and operations features use ordinary verified entitlements.

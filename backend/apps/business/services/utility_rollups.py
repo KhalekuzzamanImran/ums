@@ -308,9 +308,7 @@ def _summarize(results, allow_partial):
     }
 
 
-def read_utility_rollup(
-    user, organization, revision, *, site, location, start, end, allow_partial, bucket_hours=None
-):
+def authorize_utility_rollup(user, organization, revision, *, site, location):
     if revision.organization_id != organization.pk:
         raise PermissionDenied
     config = revision.definition
@@ -351,6 +349,16 @@ def read_utility_rollup(
             )
         ):
             raise PermissionDenied
+    return utility, unit, inputs, feature
+
+
+def read_utility_rollup(
+    user, organization, revision, *, site, location, start, end, allow_partial, bucket_hours=None
+):
+    utility, unit, inputs, feature = authorize_utility_rollup(
+        user, organization, revision, site=site, location=location
+    )
+    config = revision.definition
     results = [
         (
             provenance,

@@ -1,61 +1,93 @@
-from apps.notifications.models import DeliveryStatus, NotificationDelivery
-from apps.notifications.services.delivery import (
-    DeliveryProviderError,
-    NotificationProviderRegistry,
+from datetime import timedelta
+
+from apps.alerts.models import AlertOccurrence
+from apps.notifications.models import (
+    DeliveryStatus,
+    NotificationDelivery,
+    NotificationOccurrenceRouting,
+)
+from apps.notifications.services.reliable_delivery import (
+    MAX_ATTEMPTS,
+    attempt_delivery,
+    claim_delivery,
+    delivery_ownership,
+    recover_expired_deliveries,
+)
+from apps.notifications.services.routing import (
+    RoutingConfigurationError,
+    RoutingLimitExceeded,
+    enqueue_occurrence,
 )
 from apps.tenancy.worker_scope import scoped_organizations
 from celery import shared_task
-from django.db.models import F, Q
+from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 
-@shared_task(name="apps.notifications.tasks.dispatch_pending")
+@shared_task(name="apps.notifications.tasks.dispatch_pending", soft_time_limit=50, time_limit=60)
 def dispatch_pending(batch_size=100):
-    ownership = (
-        scoped_organizations("alert__organization")
-        & Q(channel__organization_id=F("alert__organization_id"), channel__is_active=True)
-        & (
-            Q(channel__credential__isnull=True)
-            | Q(
-                channel__credential__organization_id=F("alert__organization_id"),
-                channel__credential__is_active=True,
-            )
-        )
-    )
-    qs = (
+    if type(batch_size) is not int or not 1 <= batch_size <= 100:
+        raise ValueError("Use a notification batch size from 1 to 100.")
+    if not settings.NOTIFICATION_DELIVERY_ENABLED:
+        return 0
+    now = timezone.now()
+    recover_expired_deliveries(batch_size)
+    candidates = list(
         NotificationDelivery.objects.filter(
-            ownership, status=DeliveryStatus.PENDING, scheduled_for__lte=timezone.now()
+            delivery_ownership(),
+            status=DeliveryStatus.PENDING,
+            scheduled_for__lte=now,
+            recipient_user__isnull=False,
+            attempt_count__lt=MAX_ATTEMPTS,
         )
-        .select_related("channel", "alert__organization")
-        .order_by("scheduled_for", "pk")[:batch_size]
+        .order_by("scheduled_for", "pk")
+        .values_list("pk", flat=True)[:batch_size]
     )
     sent_count = 0
-    for delivery in qs:
-        claimed = NotificationDelivery.objects.filter(
-            ownership,
-            pk=delivery.pk,
-            status=DeliveryStatus.PENDING,
-        ).update(
-            status=DeliveryStatus.SENDING,
-            attempt_count=F("attempt_count") + 1,
-            updated_at=timezone.now(),
-        )
-        if not claimed:
-            continue
-
-        delivery.status = DeliveryStatus.SENDING
-        delivery.attempt_count += 1
-        try:
-            NotificationProviderRegistry.deliver(delivery)
-        except DeliveryProviderError:
-            delivery.status = DeliveryStatus.FAILED
-            delivery.last_error = "DELIVERY_PROVIDER_UNAVAILABLE_OR_UNCONFIRMED"
-            delivery.save(update_fields=["status", "last_error", "updated_at"])
-            continue
-
-        delivery.status = DeliveryStatus.SENT
-        delivery.sent_at = timezone.now()
-        delivery.last_error = ""
-        delivery.save(update_fields=["status", "sent_at", "updated_at"])
-        sent_count += 1
+    for delivery_id in candidates:
+        delivery = claim_delivery(delivery_id, now=timezone.now())
+        if delivery and attempt_delivery(delivery):
+            sent_count += 1
     return sent_count
+
+
+@shared_task(
+    name="apps.notifications.tasks.route_recent_occurrences", soft_time_limit=25, time_limit=30
+)
+@transaction.atomic
+def route_recent_occurrences():
+    if not settings.NOTIFICATION_ROUTING_ENABLED:
+        return 0
+    occurrences = (
+        AlertOccurrence.objects.select_for_update(skip_locked=True, of=("self",))
+        .filter(
+            scoped_organizations("alert__organization"),
+            notification_routing__isnull=True,
+            alert__context__ownership__isnull=False,
+            occurred_at__gte=timezone.now() - timedelta(days=1),
+        )
+        .select_related("alert__organization__tenant")
+        .order_by("pk")[:100]
+    )
+    routed = 0
+    for occurrence in occurrences:
+        try:
+            count = enqueue_occurrence(
+                occurrence.alert.organization.tenant.public_id, occurrence.public_id
+            )
+        except RoutingConfigurationError:
+            NotificationOccurrenceRouting.objects.create(
+                occurrence=occurrence, outcome="INVALID_TEMPLATE"
+            )
+            continue
+        except RoutingLimitExceeded:
+            NotificationOccurrenceRouting.objects.create(
+                occurrence=occurrence, outcome="LIMIT_EXCEEDED"
+            )
+            continue
+        NotificationOccurrenceRouting.objects.create(
+            occurrence=occurrence, deliveries_created=count
+        )
+        routed += count
+    return routed

@@ -1,3 +1,4 @@
+from config.admin import ReadOnlyModelAdmin
 from django.contrib import admin
 
 from .models import (
@@ -7,6 +8,8 @@ from .models import (
     DerivedMetricFormula,
     DerivedMetricValue,
     EmissionFactor,
+    EmissionInventoryResult,
+    EmissionInventoryRevision,
     FormulaVariable,
     FormulaVariableBinding,
     ReferenceQuantity,
@@ -32,3 +35,16 @@ for model in (
     DerivedMetricValue,
 ):
     admin.site.register(model)
+
+
+@admin.register(EmissionInventoryRevision)
+class EmissionInventoryAdmin(ReadOnlyModelAdmin):
+    list_display = ("code", "version", "organization", "created_at")
+    list_filter = ("organization",)
+    search_fields = ("code",)
+
+
+@admin.register(EmissionInventoryResult)
+class EmissionResultAdmin(ReadOnlyModelAdmin):
+    list_display = ("public_id", "inventory", "period_start", "period_end")
+    list_filter = ("period_end",)

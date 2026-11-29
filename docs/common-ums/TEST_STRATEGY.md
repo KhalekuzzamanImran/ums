@@ -199,5 +199,44 @@ passed in 4.71 seconds with 38 deselected and 52% statement coverage.
 The SQLite smoke harness passed 16 focused cases in 16.23 seconds with
 telemetry.0004 excluded.
 
-The tested source is still a working tree. The latest durable qualified
-commit is `4642582`. See [handoff](HANDOFF.md) for the scoped commit sequence.
+The tested changes were committed in `05f9e55`, alongside the separate
+indicators and operations scope. The 37 protocol paths and 30 indicator
+paths match the combined commit's changed files.
+
+## Owner qualification of checkpoint 05f9e55
+
+| Stage | Passed | Subtests | Deselected | Wall time | Coverage |
+| --- | ---: | ---: | ---: | ---: | --- |
+| PostgreSQL 17.12 | 118 | 3 | 2 | 69.30s | 83% (7,774 measured, 1,320 missed) |
+| Mounted BMS on TimescaleDB 2.32.1 | 1 | — | — | 21.61s | 60% (7,225 measured, 2,914 missed) |
+
+The focused stage reported the existing collectors module coverage warning.
+Neither stage reported test or teardown failures. The focused test covers
+the mounted BMS workflow and shared workspace/report paths. The earlier
+dedicated hypertable qualification remains recorded separately.
+
+## ESG and operations candidate
+
+Local checks exercised factor validity and immutable factor snapshots,
+source ownership, dashboard and report authorization, measurement
+evaluation and recovery, recipient revocation, delayed escalation,
+provider retries and abandoned claims, and the work-order lifecycle.
+The maintenance test exercises two concurrent database sessions on
+PostgreSQL. Its local SQLite run covers serial idempotency. The SQLite
+harness omits telemetry.0004 and supplies smoke evidence only.
+
+The ordinary selection collects 123 cases. Candidate PostgreSQL execution
+was blocked by permission to the host Docker socket. The new migrations
+and focused mounted TimescaleDB workflow await host execution together.
+Published historical hypertable migration evidence remains unchanged.
+The 85% target still applies to the ordinary PostgreSQL regression.
+
+| Local verification | Result |
+| --- | --- |
+| Database-independent suite | 81 passed, three subtests, 44 deselected in 8.45 seconds; 50% (9,078 statements, 4,577 missed) |
+| Focused SQLite smoke | 18 passed in 37.03 seconds |
+| Ruff, formatting, offline lock, Django checks and Git whitespace | Passed |
+| Django migration autodetection | No changes detected. The database-history probe warned that the local PostgreSQL test endpoint was unreachable |
+| Strict OpenAPI and frozen contract comparison | Passed. Six earlier schemas preserve all operations and components |
+
+There are no candidate performance, recovery or real worker measurements.

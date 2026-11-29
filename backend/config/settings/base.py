@@ -78,6 +78,7 @@ LOCAL_APPS = [
     "apps.business",
     "apps.alerts",
     "apps.notifications",
+    "apps.maintenance",
     "apps.reports",
     "apps.audit",
 ]
@@ -135,6 +136,15 @@ REPORT_STORAGE_ROOT = Path(env("REPORT_STORAGE_ROOT", str(BASE_DIR / "report-art
 CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS")
 
 ALERT_API_ENABLED = env_bool("ALERT_API_ENABLED", False)
+ALERT_MONITORING_ENABLED = env_bool("ALERT_MONITORING_ENABLED", False)
+ESG_API_ENABLED = env_bool("ESG_API_ENABLED", False)
+ESG_SCHEDULING_ENABLED = env_bool("ESG_SCHEDULING_ENABLED", False)
+NOTIFICATION_API_ENABLED = env_bool("NOTIFICATION_API_ENABLED", False)
+NOTIFICATION_SMTP_ENABLED = env_bool("NOTIFICATION_SMTP_ENABLED", False)
+MAINTENANCE_API_ENABLED = env_bool("MAINTENANCE_API_ENABLED", False)
+MAINTENANCE_SCHEDULING_ENABLED = env_bool("MAINTENANCE_SCHEDULING_ENABLED", False)
+NOTIFICATION_DELIVERY_ENABLED = env_bool("NOTIFICATION_DELIVERY_ENABLED", False)
+NOTIFICATION_ROUTING_ENABLED = env_bool("NOTIFICATION_ROUTING_ENABLED", False)
 EDGE_API_ENABLED = env_bool("EDGE_API_ENABLED", False)
 BMS_TELEMETRY_API_ENABLED = env_bool("BMS_TELEMETRY_API_ENABLED", False)
 WORKSPACE_API_ENABLED = env_bool("WORKSPACE_API_ENABLED", False)
@@ -177,10 +187,19 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
     "ENUM_NAME_OVERRIDES": {
+        "ActionEnum": ("acknowledge", "resolve"),
         "MeasurementFreshnessStatus": "apps.telemetry.services.freshness.FRESHNESS_STATUSES",
         "StatusEnum": "apps.devices.models.DeviceStatus",
     },
 }
+
+EMAIL_HOST = env("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(env("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", False)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "notifications@localhost")
 
 REDIS_BROKER_URL = env("REDIS_BROKER_URL", "redis://localhost:6379/0")
 REDIS_CACHE_URL = env("REDIS_CACHE_URL", "redis://localhost:6379/1")
@@ -199,13 +218,23 @@ CELERY_TASK_ROUTES = {
     "apps.business.tasks.*": {"queue": "business"},
     "apps.alerts.tasks.*": {"queue": "operations"},
     "apps.notifications.tasks.*": {"queue": "notifications"},
+    "apps.maintenance.tasks.*": {"queue": "operations"},
     "apps.reports.tasks.*": {"queue": "reports"},
 }
 CELERY_BEAT_SCHEDULE = {
     "scheduler-dispatch": {"task": "apps.scheduler.tasks.dispatch_due_schedules", "schedule": 1.0},
     "stale-poll-runs": {"task": "apps.scheduler.tasks.recover_stale_runs", "schedule": 60.0},
+    "alert-monitors": {"task": "apps.alerts.tasks.dispatch_measurement_monitors", "schedule": 15.0},
+    "notification-routing": {
+        "task": "apps.notifications.tasks.route_recent_occurrences",
+        "schedule": 5.0,
+    },
     "notification-dispatch": {"task": "apps.notifications.tasks.dispatch_pending", "schedule": 5.0},
     "report-dispatch": {"task": "apps.reports.tasks.dispatch_due_reports", "schedule": 60.0},
+    "maintenance-due": {
+        "task": "apps.maintenance.tasks.dispatch_due_maintenance",
+        "schedule": 60.0,
+    },
 }
 
 CACHES = {
