@@ -28,6 +28,7 @@ from apps.notifications.tasks import dispatch_pending, route_recent_occurrences
 from apps.organizations.models import OrganizationMembership, Role
 from apps.tenancy.models import TenantMembership
 from apps.users.models import User
+from apps.workspace.services import save_workspace
 from django.contrib.auth.models import Permission
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -41,6 +42,8 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
     resources, settings, monkeypatch
 ):
     settings.NOTIFICATION_API_ENABLED = True
+    settings.ALERT_API_ENABLED = True
+    settings.WORKSPACE_API_ENABLED = True
     settings.NOTIFICATION_ROUTING_ENABLED = True
     settings.NOTIFICATION_DELIVERY_ENABLED = True
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
@@ -126,12 +129,13 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
         first_triggered_at=now,
         last_triggered_at=now,
         context={
+            "evaluator": "numeric-threshold.v1",
             "ownership": {
                 "observed_tenant_id": str(tenant.public_id),
                 "observed_organization_id": str(org.public_id),
                 "observed_site_id": str(device.site.public_id),
                 "observed_location_id": None,
-            }
+            },
         },
     )
     AlertOccurrence.objects.create(alert=alert, occurrence_type="TRIGGERED", occurred_at=now)
@@ -192,6 +196,35 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
         "HTTP_X_ORGANIZATION_ID": str(org.public_id),
     }
     url = reverse("notification-inbox")
+    widget = reverse("operations-widget", args=["operations", "inbox"])
+    dashboards = reverse("operations-dashboards")
+    definition = {
+        "navigation": [],
+        "dashboards": [],
+        "operations_dashboards": [
+            {
+                "code": "operations",
+                "label": "Operations",
+                "widgets": [
+                    {
+                        "code": "inbox",
+                        "label": "Unread notifications",
+                        "kind": "unread_notifications",
+                        "sources": [str(alert.public_id)],
+                        "x": 0,
+                        "y": 0,
+                        "width": 4,
+                        "height": 2,
+                    }
+                ],
+            }
+        ],
+    }
+    save_workspace(org.public_id, definition, actor=admin)
+    assert client.get(widget, **headers).status_code == 404
+    save_workspace(org.public_id, definition, actor=admin, publish=True)
+    assert "sources" not in client.get(dashboards, **headers).json()["dashboards"][0]["widgets"][0]
+    assert client.get(widget, **headers).json()["counts"] == {"unread": 2}
     read = reverse("notification-inbox-read", args=[web.public_id])
     inbox = client.get(url, **headers).json()["results"]
     assert len(inbox) == 2
@@ -199,6 +232,7 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
     stamp = client.post(read, **headers).json()["read_at"]
     assert stamp
     assert client.post(read, **headers).json()["read_at"] == stamp
+    assert client.get(widget, **headers).json()["counts"] == {"unread": 1}
     AlertOccurrence.objects.create(alert=alert, occurrence_type="TRIGGERED", occurred_at=now)
     assert route_recent_occurrences() == 2
     role.permissions.remove(permission)
@@ -206,6 +240,8 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
     assert NotificationDelivery.objects.filter(status="SUPPRESSED").count() == 2
     assert client.get(url, **headers).json()["results"] == []
     assert client.post(read, **headers).status_code == 404
+    assert client.get(widget, **headers).status_code == 404
+    assert client.get(dashboards, **headers).json()["dashboards"] == []
 
     role.permissions.add(permission)
     NotificationRoute.objects.update(is_active=False)

@@ -55,6 +55,11 @@ focused TimescaleDB BMS workflow passed. Live integration remains open.
 
 ## Derived-indicator alert checkpoint
 
+Gate 1 remains open. The evaluator and its background identity have focused
+PostgreSQL evidence. The existing interactive operational alert paths accept
+device-bound numeric and measurement-monitor incidents, so derived incident
+interaction and further protocol-event coverage remain to be verified.
+
 `alerts.0006` adds bounded maximum result age and `alerts.0007` adds the
 persisted scoped evaluation identity and scheduling cursor. The audited
 `configure_derived_alert` command validates the evaluation identity against

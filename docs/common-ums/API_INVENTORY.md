@@ -91,3 +91,9 @@ permissions apply. See the
 [OpenAPI v1.3.0-rc.1 candidate](openapi/v1.3.0-rc.1-esg-operations.yaml).
 The authenticated provider receipt callback is added in the strictly validated
 [OpenAPI v1.4.0-rc.1 candidate](openapi/v1.4.0-rc.1-provider-receipts.yaml).
+
+The operations dashboard API lists visible widgets at
+`GET /api/v1/workspace/operations-dashboards/` and reads a widget at
+`GET /api/v1/workspace/operations-dashboards/{dashboard}/widgets/{widget}/`.
+Both routes require the workspace release switch and normal tenant and
+organization context. [OpenAPI v1.5.0-rc.1](openapi/v1.5.0-rc.1-operations-dashboards.yaml).

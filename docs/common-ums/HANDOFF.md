@@ -271,3 +271,49 @@ and that a backup exists, then apply the tracked migrations with
 `docker compose run --rm --no-deps api python manage.py migrate` while the
 database service is running. Do not run this against an operational database
 without the required approval.
+
+## Development Compose migration follow-up
+
+The owner applied five pending migrations across alerts, maintenance and
+notifications. The one-shot schema check exited 0 and the API and workers
+started. The scheduler initial migration was already recorded in the database
+before this operation, so the earlier missing-table traceback cannot be
+attributed to these five migrations. A subsequent database query confirmed
+the scheduler relation in `public` on the Compose development database.
+A log sample showed 98 successful scheduler dispatches and zero missing-table
+matches. The Compose service names for diagnostics are `scheduler-worker`
+and `celery-beat`.
+
+## Operations dashboard widgets
+
+Workspace manifests can declare `operations_dashboards` alongside the existing
+dashboard groups. Each operations widget specifies its registered `kind`,
+layout, and one to twenty distinct source UUIDs in `sources`. Use alert UUIDs
+for alert and unread widgets. Use work order UUIDs for maintenance widgets.
+Publication validates organization ownership. Listing and data requests
+revalidate every binding against current grants and the active context. A
+widget with an inaccessible binding is hidden, and its data route returns 404.
+Published metadata omits source IDs.
+
+The registered kinds are `active_alerts`, `critical_alerts`,
+`unacknowledged_alerts`, `alert_severity`, `unread_notifications`,
+`open_work_orders`, `overdue_work_orders`, and `work_order_status`.
+Counts reflect current state for the published sources. Unread count examines
+up to the 100 newest unread inbox rows for the current recipient and bound
+alerts. Counts are limited to those rows and those sources.
+
+Ordinary PostgreSQL 17.12 qualification passed 131 tests and three subtests,
+with two TimescaleDB tests deselected. Coverage was 85.59% (10,070 statements,
+1,451 missed), runtime was 294.28 seconds, and the stage exited successfully.
+The regression exercises publication, inbox count changes and permission
+revocation through the mounted dashboard routes. The dependency lock, Ruff,
+Django system check, migration autodetection and strict OpenAPI validation
+passed. There are no model or migration changes in this slice.
+The mounted BMS regression on TimescaleDB 2.32.1 passed in 105.00 seconds
+with 52% focused statement coverage and exit code 0.
+
+Rule-bound operational summaries, additional widget types, reusable templates,
+scheduled report authorization, unified onboarding and customer acceptance
+remain open. The derived alert evaluator is implemented and has focused
+PostgreSQL evidence at `70f9d34`. Gate 1 formal acceptance remains open for
+remaining protocol events and derived alert lifecycle integration.
