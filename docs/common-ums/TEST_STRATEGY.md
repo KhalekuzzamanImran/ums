@@ -299,3 +299,29 @@ The development Compose migration gate rejected an unmigrated isolated
 database and accepted the running development database with migrations applied.
 A simulated nonloopback publication was rejected and the launcher restored
 the inherited process environment and working directory.
+The corrected launcher repeated the 123-case candidate regression in
+258.08 seconds with the same coverage, subtests, and deselections.
+
+## Alert lifecycle and scheduler follow-up
+
+The follow-up adds the `alerts.0005_trap_clear_oid` migration and synthetic
+tests for SNMPv3 recovery, replay, entitlement revocation, and maintenance
+suppression. The notification tests cover cooldown eligibility and the
+concurrent-trigger case verifies one incident with two occurrences.
+
+The scheduler tests use fake SNMP and Modbus dispatch and a fake collector
+adapter. They exercise tenant scoping, measurement selection, retries,
+partial results, and expiry of a poll attempt while the adapter is running.
+The watchdog marks both records failed and the late result cannot replace
+the latest measurement. Distributed worker and broker acceptance remain open.
+
+The focused mounted BMS stage passed one case on actual TimescaleDB 2.32.1
+in 88.12 seconds at 54% statement coverage (9,320 measured, 4,313 missed).
+The qualification test database was removed. Strict OpenAPI validation
+reproduced the frozen artifact and migration autodetection found no drift.
+
+The final ordinary regression on PostgreSQL 17.12 passed 128 cases and
+three subtests with two TimescaleDB cases deselected in 252.28 seconds.
+It covered 8,050 of 9,380 statements, or 85.82%. Both stages exited zero
+and reported no targeted warning or teardown failures. The ordinary and
+focused coverage data were recorded separately.

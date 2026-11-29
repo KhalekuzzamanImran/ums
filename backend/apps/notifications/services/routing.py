@@ -209,6 +209,11 @@ def enqueue_occurrence(tenant_id, occurrence_id):
         not alert.device_id
         or occurrence.occurrence_type not in ALERT_EVENTS
         or alert.severity not in SEVERITIES
+        or (
+            occurrence.occurrence_type == "REPEATED"
+            and isinstance(occurrence.details, dict)
+            and occurrence.details.get("notification_eligible") is False
+        )
     ):
         return 0
     routes = list(

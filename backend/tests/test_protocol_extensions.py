@@ -11,6 +11,7 @@ from apps.alerts.models import (
     MaintenanceWindow,
     TrapEvent,
 )
+from apps.capabilities.effective import EffectiveCapabilities
 from apps.catalog.models import Unit
 from apps.configuration.models import CollectionProfile, CollectionProfileMetric
 from apps.credentials.models import CredentialProfile
@@ -238,8 +239,18 @@ def test_mqtt_pins_subscription_and_preserves_event_identity(commissioning_stati
 
 @pytest.mark.postgres
 @pytest.mark.django_db
-def test_authenticated_trap_normalizes_and_routes_a_scoped_event_once(commissioning_station):
+def test_authenticated_trap_normalizes_and_routes_a_scoped_event_once(
+    commissioning_station, monkeypatch, settings
+):
     tenant, foreign, measurement, new_device, execute = commissioning_station
+    settings.ALERT_MONITORING_ENABLED = True
+    entitled = True
+    monkeypatch.setattr(
+        "collectors.trap_receiver.processor.effective_capabilities",
+        lambda _: EffectiveCapabilities(
+            frozenset({"alerts"}), {"alerts.monitoring": ()} if entitled else {}, 0, 0
+        ),
+    )
     device = new_device("TRAP-1")
     ProtocolCapability.objects.create(
         device_model=device.device_model,
@@ -258,6 +269,7 @@ def test_authenticated_trap_normalizes_and_routes_a_scoped_event_once(commission
         device_model_metric=measurement, oid="1.3.6.1.4.1.20.4", scale=Decimal("0.1")
     )
     enterprise, notification = "1.3.6.1.4.1.20", "1.3.6.1.4.1.20.1"
+    recovery = "1.3.6.1.4.1.20.2"
     manifest = {
         "protocol": "SNMP_TRAP",
         "address": "192.0.2.9",
@@ -271,9 +283,10 @@ def test_authenticated_trap_normalizes_and_routes_a_scoped_event_once(commission
             "notifications": [
                 {
                     "enterprise_oid": enterprise,
-                    "notification_oid": notification,
+                    "notification_oid": oid,
                     "mappings": [str(mapping.public_id)],
-                },
+                }
+                for oid in (notification, recovery)
             ],
         },
     }
@@ -289,6 +302,7 @@ def test_authenticated_trap_normalizes_and_routes_a_scoped_event_once(commission
         code="VOLTAGE",
         name="Voltage",
         trap_oid=notification,
+        trap_clear_oid=recovery,
     )
     args = {
         "tenant_id": tenant.public_id,
@@ -317,7 +331,11 @@ def test_authenticated_trap_normalizes_and_routes_a_scoped_event_once(commission
     assert process_authenticated_trap(**args).pk == event.pk
     assert Decimal(event.varbinds[0]["value"]) == 25
     assert event.varbinds[0]["measurement"] == str(measurement.public_id)
-    assert AlertInstance.objects.get().occurrence_count == 1
+    first = AlertInstance.objects.get()
+    assert first.occurrence_count == 1
+    assert first.occurrences.get(occurrence_type="TRIGGERED").details == {
+        "trap_event": str(event.public_id)
+    }
     with pytest.raises(WorkerScopeError, match="reused"):
         process_authenticated_trap(**{**args, "varbinds": {mapping.oid: 300}})
     assert TrapEvent.objects.count() == 1
@@ -332,3 +350,38 @@ def test_authenticated_trap_normalizes_and_routes_a_scoped_event_once(commission
     process_authenticated_trap(**{**args, "event_id": uuid4()})
     assert TrapEvent.objects.count() == 2
     assert AlertInstance.objects.get().occurrence_count == 1
+
+    process_authenticated_trap(**{**args, "event_id": uuid4(), "notification_oid": recovery})
+    assert AlertInstance.objects.get().status == "OPEN"
+    window.is_active = False
+    window.save(update_fields=["is_active"])
+    with monkeypatch.context() as delayed:
+        delayed.setattr(
+            "collectors.trap_receiver.commissioned.timezone.now",
+            lambda: now - timedelta(minutes=5),
+        )
+        process_authenticated_trap(**{**args, "event_id": uuid4(), "notification_oid": recovery})
+    assert AlertInstance.objects.get().status == "OPEN"
+
+    clear_args = {**args, "event_id": uuid4(), "notification_oid": recovery}
+    clear_event = process_authenticated_trap(**clear_args)
+    assert process_authenticated_trap(**clear_args).pk == clear_event.pk
+    alert = AlertInstance.objects.get()
+    assert alert.status == "RESOLVED"
+    assert alert.occurrences.get(occurrence_type="RESOLVED").details == {
+        "trap_event": str(clear_event.public_id)
+    }
+    with monkeypatch.context() as delayed:
+        delayed.setattr(
+            "collectors.trap_receiver.commissioned.timezone.now", lambda: event.received_at
+        )
+        process_authenticated_trap(**{**args, "event_id": uuid4()})
+    assert not AlertInstance.objects.filter(status="OPEN").exists()
+
+    entitled = False
+    process_authenticated_trap(**{**args, "event_id": uuid4()})
+    assert not AlertInstance.objects.filter(status="OPEN").exists()
+    entitled = True
+    process_authenticated_trap(**{**args, "event_id": uuid4()})
+    assert AlertInstance.objects.get(status="OPEN").pk != alert.pk
+    assert TrapEvent.objects.count() == 8

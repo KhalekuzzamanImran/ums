@@ -202,3 +202,14 @@ git commit -m "feat(ums): add ESG inventories and scoped operations workflows"
 git log -1 --oneline
 git status --short
 ```
+
+## Alert and scheduler follow-up
+
+The Windows setup and ESG and operations qualification were recorded at
+`043da71`. The follow-up ordinary PostgreSQL regression passed 128 cases
+at 85.82% coverage, and the focused BMS TimescaleDB test passed. See the
+[qualification record](TEST_STRATEGY.md#alert-lifecycle-and-scheduler-follow-up).
+
+Continue with derived-indicator alert rules and validate every underlying
+source at evaluation and delivery. The [task register](TASK_REGISTER.md)
+tracks the remaining implementation and acceptance work.

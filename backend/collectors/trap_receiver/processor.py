@@ -1,7 +1,10 @@
-from apps.alerts.models import AlertRule, TrapEvent
+from apps.alerts.models import AlertInstance, AlertRule, AlertStatus, TrapEvent
 from apps.alerts.services.lifecycle import AlertLifecycleService
+from apps.alerts.services.numeric_evaluation import ALERT_FEATURE
+from apps.capabilities.effective import effective_capabilities
 from apps.devices.models import DeviceEndpoint
 from apps.tenancy.worker_scope import WorkerScopeError, device_relationships, scoped_organizations
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -44,19 +47,56 @@ class TrapProcessor:
         return event
 
 
+@transaction.atomic
 def route_trap_alerts(event, device):
-    for rule in AlertRule.objects.filter(
-        Q(site__isnull=True) | Q(site=device.site),
-        Q(device__isnull=True) | Q(device=device),
-        organization=device.organization,
-        source_type="SNMP_TRAP",
-        trap_oid=event.trap_oid,
-        is_active=True,
-    ):
+    if event.device_id != device.pk or event.organization_id != device.organization_id:
+        raise WorkerScopeError("Trap event is outside the declared device scope.")
+    matching_event = Q(trap_oid=event.trap_oid)
+    if event.receiver_event_id and event.trap_oid:
+        matching_event |= Q(trap_clear_oid=event.trap_oid)
+    rules = (
+        AlertRule.objects.select_for_update()
+        .filter(
+            matching_event,
+            Q(site__isnull=True) | Q(site=device.site),
+            Q(device__isnull=True) | Q(device=device),
+            organization=device.organization,
+            source_type="SNMP_TRAP",
+            is_active=True,
+        )
+        .order_by("pk")
+    )
+    for rule in rules:
+        if rule.trap_clear_oid:
+            if (
+                not event.receiver_event_id
+                or not settings.ALERT_MONITORING_ENABLED
+                or ALERT_FEATURE not in effective_capabilities(device.organization.tenant).features
+            ):
+                continue
+            alert = (
+                AlertInstance.objects.select_for_update()
+                .filter(rule=rule, device=device)
+                .order_by("-pk")
+                .first()
+            )
+            if alert and (
+                alert.organization_id != device.organization_id
+                or alert.site_id != device.site_id
+                or event.received_at <= (alert.resolved_at or alert.last_triggered_at)
+            ):
+                continue
+            if event.trap_oid == rule.trap_clear_oid:
+                if alert and alert.status in (AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED):
+                    AlertLifecycleService.resolve(
+                        alert, details={"trap_event": str(event.public_id)}
+                    )
+                continue
         AlertLifecycleService.trigger(
             rule,
             device=device,
             title=rule.name,
             message=f"SNMP trap received: {event.trap_oid}",
             context={"trap_event_id": event.id},
+            occurrence_details={"trap_event": str(event.public_id)},
         )

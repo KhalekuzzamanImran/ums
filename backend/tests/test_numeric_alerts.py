@@ -1,6 +1,8 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from io import StringIO
+from threading import Barrier
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -12,7 +14,9 @@ from apps.alerts.models import (
     MaintenanceWindow,
     MeasurementMonitor,
 )
+from apps.alerts.services.lifecycle import AlertLifecycleService
 from apps.alerts.services.measurement_monitor import evaluate_measurement_monitor, monitor_condition
+from apps.alerts.services.numeric_evaluation import _condition_continuous, _policy
 from apps.alerts.tasks import evaluate_numeric_rule
 from apps.capabilities.services import configure_tenant, publish_catalog
 from apps.licensing.entitlements import LicenseEvaluation
@@ -24,6 +28,7 @@ from apps.tenancy.models import TenantMembership
 from apps.users.models import User
 from django.contrib.auth.models import Permission
 from django.core.management import call_command
+from django.db import connections
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -245,3 +250,88 @@ def test_monitor_distinguishes_missing_stale_and_invalid_quality():
     assert monitor_condition(monitor, observation, now) is True
     observation.quality = "BAD"
     assert monitor_condition(monitor, observation, now) is None
+
+
+@pytest.mark.parametrize(
+    ("trigger", "clear", "trigger_value", "clear_value"),
+    [("EQ", "NE", 10, 11), ("NE", "EQ", 11, 10)],
+)
+def test_discrete_numeric_conditions_are_complementary(trigger, clear, trigger_value, clear_value):
+    rule = AlertRule(
+        operator=trigger,
+        threshold_value=10,
+        clear_operator=clear,
+        clear_threshold_value=10,
+        device_model_metric=DeviceModelMetric(
+            metric=Metric(value_type="NUMERIC"), metadata={"alert_max_age_seconds": 60}
+        ),
+    )
+    _, gap = _policy(rule)
+    condition = {"device": None, "measurement": None, "scope": {}, "duration": 0, "gap": gap}
+    assert _condition_continuous(
+        SimpleNamespace(value=trigger_value),
+        comparison=trigger,
+        boundary=rule.threshold_value,
+        **condition,
+    )
+    assert not _condition_continuous(
+        SimpleNamespace(value=trigger_value),
+        comparison=clear,
+        boundary=rule.clear_threshold_value,
+        **condition,
+    )
+    assert _condition_continuous(
+        SimpleNamespace(value=clear_value),
+        comparison=clear,
+        boundary=rule.clear_threshold_value,
+        **condition,
+    )
+    rule.clear_threshold_value = 11
+    with pytest.raises(ValueError, match="complementary"):
+        _policy(rule)
+    rule.clear_threshold_value = 10
+    rule.clear_operator = trigger
+    with pytest.raises(ValueError, match="complementary"):
+        _policy(rule)
+
+
+@pytest.mark.postgres
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_first_triggers_share_one_incident(resources, monkeypatch):
+    _, (endpoint, _) = resources
+    device = endpoint.device
+    rule = AlertRule.objects.create(
+        organization=device.organization,
+        site=device.site,
+        device=device,
+        code="CONCURRENT_TRAP",
+        name="Concurrent trap",
+        source_type="SNMP_TRAP",
+        repeat_notification_seconds=60,
+    )
+    now = datetime(2025, 2, 1, 12, tzinfo=UTC)
+    monkeypatch.setattr("apps.alerts.services.lifecycle.timezone.now", lambda: now)
+    ready = Barrier(2)
+
+    def trigger(value):
+        try:
+            ready.wait(timeout=10)
+            _, created = AlertLifecycleService.trigger(rule, device=device, numeric_value=value)
+            return created
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        assert sorted(executor.map(trigger, (1, 2))) == [False, True]
+
+    incident = AlertInstance.objects.get(rule=rule, device=device)
+    assert incident.occurrence_count == 2
+    occurrences = incident.occurrences.order_by("pk").values_list("occurrence_type", flat=True)
+    assert list(occurrences) == ["TRIGGERED", "REPEATED"]
+    assert incident.occurrences.get(occurrence_type="REPEATED").details == {
+        "notification_eligible": False
+    }
+    now += timedelta(seconds=60)
+    AlertLifecycleService.trigger(rule, device=device)
+    latest = incident.occurrences.latest("pk")
+    assert latest.details == {"notification_eligible": True}

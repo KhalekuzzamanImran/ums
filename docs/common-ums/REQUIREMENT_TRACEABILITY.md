@@ -45,11 +45,12 @@ focused TimescaleDB BMS workflow passed. Live integration remains open.
 | --- | --- | --- |
 | ESG inventories, trends and targets | business.0005, emissions service and API, test_emissions | Candidate PostgreSQL qualification passed. Catalog administration uses platform admin. Estimated activity, waste indicators and complete customer scenario remain |
 | Hierarchical and ESG dashboards | analytics dashboard registry and workspace publication, test_emissions | Candidate PostgreSQL qualification passed. Operational summaries and full reusable template coverage remain |
-| General alert evaluation | alerts.0004, measurement monitor and existing lifecycle, test_numeric_alerts | Partial. Derived-indicator rules, generalized event rules and broader escalation lifecycle remain |
+| General alert evaluation | Measurement monitors, numeric threshold rules, `alerts.0005` and commissioned SNMPv3 recovery | Partial. Includes cooldown, occurrence history and concurrent deduplication. Derived-indicator rules, additional protocol-event coverage and broader escalation lifecycle remain |
 | Notifications and escalation | notifications.0003–0005, routing, inbox and claim recovery, test_reliable_notifications | Partial. Vendor SMS, final delivery receipt processing and actual worker qualification remain |
 | Maintenance | maintenance.0001, time-based plans and scoped work orders, test_maintenance_orders | Partial. Calendar, runtime scheduling and wider maintenance acceptance remain |
 | Registered reporting | Scoped utility, emissions, work-order and alert-history handlers | Partial. Broader scheduled reporting, notification delivery reports and report families remain |
 | Customer onboarding | Existing domain commands plus candidate publishers and admin | Partial. Unified import, readiness checks and two complete synthetic customer scenarios remain |
 | Operations qualification | Established workload and recovery objectives | Windows Docker qualification is available. Distributed workers, performance and recovery evidence remain pending |
+| Legacy poll recovery | Poll run and attempt watchdog, current-attempt check before ingestion, synthetic scheduler tests | Implemented. Distributed worker restart qualification remains |
 
 [Candidate implementation and API details](ESG_AND_OPERATIONS_CANDIDATE.md)

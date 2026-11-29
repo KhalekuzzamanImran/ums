@@ -31,7 +31,7 @@ FIELDS = {
 
 
 class Command(BaseCommand):
-    help = "Preview or publish an audited numeric alert rule with explicit hysteresis."
+    help = "Preview or publish an audited numeric alert rule with an explicit clear condition."
 
     def add_arguments(self, parser):
         parser.add_argument("manifest", type=Path)

@@ -77,10 +77,20 @@ class AlertRule(ActiveModel):
     clear_duration_seconds = models.PositiveIntegerField(default=0)
     repeat_notification_seconds = models.PositiveIntegerField(null=True, blank=True)
     trap_oid = models.CharField(max_length=255, blank=True)
+    trap_clear_oid = models.CharField(max_length=255, blank=True)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["organization", "code"], name="uq_alert_rule_code")
+            models.UniqueConstraint(fields=["organization", "code"], name="uq_alert_rule_code"),
+            models.CheckConstraint(
+                condition=Q(trap_clear_oid="")
+                | (
+                    Q(source_type=AlertSourceType.SNMP_TRAP)
+                    & ~Q(trap_oid="")
+                    & ~Q(trap_clear_oid=F("trap_oid"))
+                ),
+                name="ck_alert_rule_distinct_trap_oids",
+            ),
         ]
 
 

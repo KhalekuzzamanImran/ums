@@ -1,7 +1,9 @@
 import hashlib
+from datetime import timedelta
 
-from apps.alerts.models import AlertInstance, AlertOccurrence, AlertStatus
+from apps.alerts.models import AlertInstance, AlertOccurrence, AlertRule, AlertStatus
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 
@@ -21,7 +23,14 @@ class AlertLifecycleService:
         numeric_value=None,
         state_value="",
         context=None,
+        occurrence_details=None,
     ):
+        # Serialize the first trigger as well as updates to an existing incident.
+        repeat_seconds = (
+            AlertRule.objects.select_for_update()
+            .values_list("repeat_notification_seconds", flat=True)
+            .get(pk=rule.pk)
+        )
         now = timezone.now()
         key = cls.dedup_key(rule.id, device.id if device else None)
         alert = (
@@ -30,6 +39,7 @@ class AlertLifecycleService:
             .first()
         )
         created = alert is None
+        details = dict(occurrence_details or {})
         if created:
             alert = AlertInstance.objects.create(
                 rule=rule,
@@ -53,12 +63,22 @@ class AlertLifecycleService:
                 update_fields=["last_triggered_at", "occurrence_count", "message", "updated_at"]
             )
             occurrence = "REPEATED"
+            if repeat_seconds:
+                cutoff = now - timedelta(seconds=repeat_seconds)
+                recent_notification = alert.occurrences.filter(
+                    Q(details__notification_eligible=True)
+                    | Q(details__notification_eligible__isnull=True),
+                    occurrence_type__in=("TRIGGERED", "REPEATED"),
+                    occurred_at__gt=cutoff,
+                ).exists()
+                details["notification_eligible"] = not recent_notification
         AlertOccurrence.objects.create(
             alert=alert,
             occurrence_type=occurrence,
             occurred_at=now,
             numeric_value=numeric_value,
             state_value=state_value,
+            details=details,
         )
         return alert, created
 
@@ -79,13 +99,16 @@ class AlertLifecycleService:
 
     @staticmethod
     @transaction.atomic
-    def resolve(alert):
+    def resolve(alert, *, details=None):
         locked = AlertInstance.objects.select_for_update().get(id=alert.id)
         if locked.status != AlertStatus.RESOLVED:
             locked.status = AlertStatus.RESOLVED
             locked.resolved_at = timezone.now()
             locked.save(update_fields=["status", "resolved_at", "updated_at"])
             AlertOccurrence.objects.create(
-                alert=locked, occurrence_type="RESOLVED", occurred_at=timezone.now()
+                alert=locked,
+                occurrence_type="RESOLVED",
+                occurred_at=timezone.now(),
+                details=details or {},
             )
         return locked

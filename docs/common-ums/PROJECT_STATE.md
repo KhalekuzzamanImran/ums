@@ -120,3 +120,10 @@ new private report sources. See the
 Windows qualification uses the PowerShell launcher and Linux Docker
 runner. Milestone B remains open. See [test evidence](TEST_STRATEGY.md)
 and [handoff](HANDOFF.md).
+
+The alert and scheduler follow-up adds complementary numeric comparisons,
+commissioned SNMPv3 recovery, concurrent trigger serialization, notification
+cooldown and protection against late poll results. The `alerts.0005`
+migration adds the optional clear-event OID. The task register tracks
+derived-indicator alerts, distributed execution and the other open
+Milestone B requirements.

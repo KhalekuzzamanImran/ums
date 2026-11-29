@@ -14,7 +14,14 @@ from django.db.models import Q
 from django.utils import timezone
 
 ALERT_FEATURE = "alerts.monitoring"
-COMPARISONS = {"GT": operator.gt, "GTE": operator.ge, "LT": operator.lt, "LTE": operator.le}
+COMPARISONS = {
+    "GT": operator.gt,
+    "GTE": operator.ge,
+    "LT": operator.lt,
+    "LTE": operator.le,
+    "EQ": operator.eq,
+    "NE": operator.ne,
+}
 SCHEME = "numeric-threshold.v1"
 MAX_ROWS = 5000
 
@@ -45,13 +52,19 @@ def _policy(rule):
             rule.clear_operator in ("LT", "LTE")
             and rule.clear_threshold_value < rule.threshold_value
         )
-    else:
+    elif rule.operator in ("LT", "LTE"):
         compatible = (
             rule.clear_operator in ("GT", "GTE")
             and rule.clear_threshold_value > rule.threshold_value
         )
+    else:
+        complementary = {rule.operator, rule.clear_operator} == {"EQ", "NE"}
+        compatible = complementary and rule.clear_threshold_value == rule.threshold_value
     if not compatible:
-        raise ValueError("The clear boundary must define a distinct hysteresis band.")
+        raise ValueError(
+            "Use a distinct hysteresis band or complementary equality conditions "
+            "at the same threshold."
+        )
     duration = rule.duration_seconds or rule.clear_duration_seconds
     return timedelta(seconds=freshness), timedelta(seconds=gap if duration else 0)
 

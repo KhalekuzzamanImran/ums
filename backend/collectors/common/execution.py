@@ -5,6 +5,7 @@ from apps.telemetry.services.ingestion import TelemetryIngestionService
 from apps.tenancy.worker_scope import WorkerScopeError
 from collectors.common.base import CollectorError, CollectorRuntimeContext, ProtocolAdapterRegistry
 from collectors.common.security import sanitize_error_message
+from django.db import transaction
 from libs.metrics import COLLECTOR_DURATION, COLLECTOR_ERRORS, COLLECTOR_POINTS, COLLECTOR_RUNS
 
 
@@ -25,24 +26,29 @@ class CollectorExecutionService:
             result = adapter.execute(
                 CollectorRuntimeContext(run, run.device, run.endpoint, timeout)
             )
-            ingestion = TelemetryIngestionService.ingest(
-                result.envelopes,
-                source_protocol=protocol,
-                tenant_id=tenant_id,
-                endpoint_id=run.endpoint_id,
-                poll_run=run,
-            )
+            with transaction.atomic():
+                if not PollRunService.lock_current_attempt(run, attempt):
+                    run.refresh_from_db()
+                    return run
+                ingestion = TelemetryIngestionService.ingest(
+                    result.envelopes,
+                    source_protocol=protocol,
+                    tenant_id=tenant_id,
+                    endpoint_id=run.endpoint_id,
+                    poll_run=run,
+                )
+                finished = PollRunService.finish(
+                    run,
+                    attempt,
+                    succeeded=len(result.envelopes),
+                    failed=len(result.errors),
+                    metadata={"ingestion_batch_id": ingestion.batch_id, **result.metadata},
+                )
             status = "success" if not result.errors else "partial" if result.envelopes else "failed"
             COLLECTOR_RUNS.labels(protocol=protocol, status=status).inc()
             COLLECTOR_POINTS.labels(protocol=protocol, status="success").inc(len(result.envelopes))
             COLLECTOR_POINTS.labels(protocol=protocol, status="failed").inc(len(result.errors))
-            return PollRunService.finish(
-                run,
-                attempt,
-                succeeded=len(result.envelopes),
-                failed=len(result.errors),
-                metadata={"ingestion_batch_id": ingestion.batch_id, **result.metadata},
-            )
+            return finished
         except WorkerScopeError:
             PollRunService.fail(
                 run, attempt, "INGESTION_SCOPE_REJECTED", "Ingestion ownership check rejected."

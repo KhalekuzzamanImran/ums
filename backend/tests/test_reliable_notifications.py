@@ -227,3 +227,25 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
     now = delayed.scheduled_for
     assert dispatch_pending() == 0
     assert NotificationDelivery.objects.get(pk=delayed.pk).status == "SUPPRESSED"
+    repeat_route = NotificationRoute.objects.create(
+        channel=web.channel,
+        event_type="REPEATED",
+        minimum_severity="WARNING",
+        recipient_user=recipient,
+    )
+    AlertOccurrence.objects.create(
+        alert=alert,
+        occurrence_type="REPEATED",
+        occurred_at=now,
+        details={"notification_eligible": False},
+    )
+    assert route_recent_occurrences() == 0
+    assert not NotificationDelivery.objects.filter(route=repeat_route).exists()
+    AlertOccurrence.objects.create(
+        alert=alert,
+        occurrence_type="REPEATED",
+        occurred_at=now,
+        details={"notification_eligible": True},
+    )
+    assert route_recent_occurrences() == 1
+    assert NotificationDelivery.objects.filter(route=repeat_route).count() == 1

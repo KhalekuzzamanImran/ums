@@ -98,7 +98,8 @@ to preview and add `--publish` to save. The manifest declares `code`,
 `name`, `device`, `metric`, `severity`, `operator`, decimal-string
 `threshold`, `clear_operator`, decimal-string `clear_threshold`,
 `duration_seconds` and `clear_duration_seconds`. Use upper or lower
-comparisons with a distinct clear boundary. The measurement must configure
+comparisons with a distinct clear boundary, or pair `EQ` and `NE` at the
+same boundary. The measurement must configure
 `alert_max_age_seconds` and, for nonzero durations, `alert_max_gap_seconds`.
 These limits are 1–86,400 seconds.
 
@@ -117,6 +118,19 @@ threshold. Workers call this task only for explicitly scheduled rules.
 `{"action":"resolve"}`. Repeating the same transition is idempotent.
 Transitions require current change permission and produce audit records.
 These operations do not expose legacy alerts without evaluator provenance.
+
+For authenticated SNMPv3 event recovery, publish both notification OIDs
+in the endpoint profile. Set `trap_oid` and the distinct `trap_clear_oid`
+on the applicable alert rule in platform administration. The evaluator
+requires `ALERT_MONITORING_ENABLED` and the tenant's effective
+`alerts.monitoring` entitlement. It preserves accepted traps during
+maintenance and checks server receipt order before changing the incident.
+A qualifying clear event resolves the active incident and records the
+event UUID in its history. A later trigger can open a new incident.
+
+Set `repeat_notification_seconds` on a rule to space eligible repeat
+notifications within an incident. The alert retains each occurrence and
+the router honors the eligibility recorded at evaluation time.
 
 ## Verification and traceability
 

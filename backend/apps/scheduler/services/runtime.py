@@ -16,6 +16,16 @@ from django.utils import timezone
 
 class PollRunService:
     @staticmethod
+    def lock_current_attempt(run, attempt):
+        if attempt.poll_run_id != run.pk:
+            return False
+        return (
+            PollRun.objects.select_for_update()
+            .filter(pk=run.pk, status=PollRunStatus.RUNNING, attempt_count=attempt.attempt_number)
+            .exists()
+        )
+
+    @staticmethod
     @transaction.atomic
     def claim(run_id, *, tenant_id, protocol, worker_id=""):
         run = (
@@ -53,6 +63,9 @@ class PollRunService:
     @staticmethod
     @transaction.atomic
     def finish(run, attempt, *, succeeded, failed, metadata=None):
+        if not PollRunService.lock_current_attempt(run, attempt):
+            run.refresh_from_db()
+            return run
         now = timezone.now()
         status = (
             PollRunStatus.SUCCEEDED
@@ -83,6 +96,9 @@ class PollRunService:
     @staticmethod
     @transaction.atomic
     def fail(run, attempt, code, message, retryable=False):
+        if not PollRunService.lock_current_attempt(run, attempt):
+            run.refresh_from_db()
+            return False
         now = timezone.now()
         can_retry = retryable and run.attempt_count < run.max_attempts
         run.status = PollRunStatus.QUEUED if can_retry else PollRunStatus.FAILED
@@ -183,12 +199,26 @@ class SchedulerService:
         return created
 
     @staticmethod
-    def recover_stale(max_age_seconds=300):
-        cutoff = timezone.now() - timedelta(seconds=max_age_seconds)
-        stale = PollRun.objects.filter(status=PollRunStatus.RUNNING, started_at__lt=cutoff)
-        return stale.update(
-            status=PollRunStatus.FAILED,
-            error_code="STALE_RUN",
-            error_message="Worker did not finish within watchdog window",
-            finished_at=timezone.now(),
+    @transaction.atomic
+    def recover_stale(max_age_seconds=300, batch_size=100):
+        now = timezone.now()
+        cutoff = now - timedelta(seconds=max_age_seconds)
+        stale_ids = list(
+            PollRun.objects.select_for_update(skip_locked=True)
+            .filter(status=PollRunStatus.RUNNING, started_at__lt=cutoff)
+            .order_by("started_at", "pk")
+            .values_list("pk", flat=True)[:batch_size]
         )
+        outcome = {
+            "status": PollRunStatus.FAILED,
+            "error_code": "STALE_RUN",
+            "error_message": "Worker did not finish within watchdog window",
+            "finished_at": now,
+            "updated_at": now,
+        }
+        PollRunAttempt.objects.filter(
+            poll_run_id__in=stale_ids,
+            attempt_number=F("poll_run__attempt_count"),
+            status=PollRunStatus.RUNNING,
+        ).update(**outcome)
+        return PollRun.objects.filter(pk__in=stale_ids).update(**outcome)
