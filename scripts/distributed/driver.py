@@ -1,0 +1,583 @@
+"""Distributed Celery/Redis qualification driver (runs inside the isolated project).
+
+Each phase is invoked by scripts/qualify_distributed.ps1 between fault injections.
+Tasks are published through the real Redis broker and executed by separate worker
+containers; the driver only seeds data, publishes, holds database locks for
+deterministic fault windows and observes durable outcomes. Evidence is written to
+/qualification/evidence.
+"""
+
+import json
+import sys
+import time
+from datetime import timedelta
+from pathlib import Path
+
+sys.path.insert(0, "/workspace/backend")
+
+import django  # noqa: E402
+
+django.setup()
+
+from config.celery import app  # noqa: E402
+from django.conf import settings  # noqa: E402
+from django.db import connection, transaction  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
+EXCHANGE = Path("/qualification")
+STATE = EXCHANGE / "state.json"
+EVIDENCE = EXCHANGE / "evidence"
+QUEUES = ("scheduler", "operations", "notifications", "business", "reports", "telemetry")
+
+
+def record(phase, **values):
+    EVIDENCE.mkdir(parents=True, exist_ok=True)
+    payload = {"phase": phase, "recorded_at": timezone.now().isoformat(), **values}
+    (EVIDENCE / f"{phase}.json").write_text(json.dumps(payload, indent=2, default=str))
+    print(json.dumps(payload, default=str), flush=True)
+
+
+def wait_for(description, predicate, timeout, interval=1.0):
+    started, last_error = time.monotonic(), None
+    while time.monotonic() - started < timeout:
+        try:
+            value = predicate()
+        except Exception as exc:  # noqa: BLE001 - transient broker errors while recovering
+            value, last_error = None, f"{exc.__class__.__name__}: {exc}"
+        if value:
+            return value, round(time.monotonic() - started, 2)
+        time.sleep(interval)
+    raise SystemExit(
+        f"Timed out after {timeout}s waiting for {description}; last error: {last_error}."
+    )
+
+
+def state():
+    return json.loads(STATE.read_text())
+
+
+def verify():
+    import redis
+
+    config = connection.settings_dict
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT current_database(), inet_server_addr() IS NOT NULL")
+        database, remote = cursor.fetchone()
+    if (
+        config["NAME"] != settings.QUALIFICATION_DATABASE_NAME
+        or database != settings.QUALIFICATION_DATABASE_NAME
+        or config["HOST"] != "postgres"
+        or not remote
+    ):
+        raise SystemExit("Unexpected qualification database identity.")
+    broker = redis.Redis.from_url(settings.CELERY_BROKER_URL)
+    info = broker.info("server")
+    if broker.connection_pool.connection_kwargs["host"] != settings.QUALIFICATION_BROKER_HOST:
+        raise SystemExit("Unexpected qualification broker identity.")
+    record(
+        "verify",
+        database=database,
+        database_host=config["HOST"],
+        broker_host=settings.QUALIFICATION_BROKER_HOST,
+        redis_version=info["redis_version"],
+        redis_run_id=info["run_id"],
+        always_eager=settings.CELERY_TASK_ALWAYS_EAGER,
+        acks_late=settings.CELERY_TASK_ACKS_LATE,
+        reject_on_worker_lost=settings.CELERY_TASK_REJECT_ON_WORKER_LOST,
+        prefetch_multiplier=settings.CELERY_WORKER_PREFETCH_MULTIPLIER,
+        visibility_timeout=getattr(settings, "CELERY_BROKER_TRANSPORT_OPTIONS", {}).get(
+            "visibility_timeout", "kombu default (3600 s)"
+        ),
+    )
+
+
+def seed():
+    from django.core.management import call_command
+
+    call_command("migrate", verbosity=0)
+    from apps.configuration.services.onboarding_activation import activate_onboarding
+    from apps.devices.models import Device
+    from tests.test_customer_scenarios import Platform, _reading, utility_manifest
+
+    platform = Platform(settings)
+    manifest = utility_manifest()
+    result = platform.onboard(
+        manifest, ["alerts", "business", "maintenance", "notifications", "utility"]
+    )
+    refs = result["references"]
+    genset = Device.objects.get(public_id=refs["genset"])
+    ownership = {
+        "observed_tenant_id": result["tenant"],
+        "observed_organization_id": result["organization"],
+        "observed_site_id": str(genset.site.public_id),
+        "observed_location_id": str(genset.location.public_id),
+    }
+    _reading(
+        genset, refs["hours_m"], timezone.now() - timedelta(seconds=30), 100, ownership, latest=True
+    )
+    from apps.users.models import User
+
+    operator = User.objects.get(email="operator@scenario-utility.test")
+    activation = {
+        "schema": "common_ums.activation.v1",
+        "organization": result["organization"],
+        "alerts": {
+            "numeric": [
+                {
+                    "ref": "high_energy",
+                    "document": {
+                        "code": "HIGH_ENERGY",
+                        "name": "High genset energy",
+                        "device": refs["genset"],
+                        "metric": refs["energy_m"],
+                        "severity": "WARNING",
+                        "operator": "GT",
+                        "threshold": "90",
+                        "clear_operator": "LT",
+                        "clear_threshold": "80",
+                        "duration_seconds": 0,
+                        "clear_duration_seconds": 0,
+                    },
+                }
+            ]
+        },
+        "maintenance": {
+            "runtime": [
+                {
+                    "ref": "genset_service",
+                    "document": {
+                        "asset": refs["genset_asset"],
+                        "code": "GENSET_SERVICE",
+                        "title": "Genset service",
+                        "runtime_role": "operating_hours",
+                        "runtime_threshold": "1.5",
+                        "max_age_seconds": 3600,
+                        "max_gap_seconds": 3600,
+                        "modulus": None,
+                        "wrap_band": None,
+                        "evaluation_actor": str(operator.public_id),
+                        "checklist": [],
+                    },
+                }
+            ]
+        },
+        "schedules": [
+            {
+                "ref": "hourly_energy",
+                "definition": "@energy_report",
+                "name": "Hourly energy",
+                "expression": "0 * * * *",
+                "zone": "UTC",
+                "output_format": "CSV",
+                "parameters": {"revision": refs["org_energy"]},
+                "lookback_hours": 1,
+                "execution_user": "@energy_analyst",
+            }
+        ],
+    }
+    activated = activate_onboarding(activation, actor=platform.admin)
+    payload = {
+        "tenant": result["tenant"],
+        "organization": result["organization"],
+        "references": {**refs, **activated["references"]},
+        "ownership": ownership,
+    }
+    STATE.write_text(json.dumps(payload, indent=2))
+    (EXCHANGE / "license_keys.json").write_text(settings.LICENSE_VERIFICATION_KEYS)
+    record("seed", organization=result["organization"], status=activated["status"])
+
+
+def _inspect():
+    return app.control.inspect(timeout=5)
+
+
+def registration():
+    inspect = _inspect()
+    registered = inspect.registered() or {}
+    queues = inspect.active_queues() or {}
+    expected = {
+        "apps.alerts.tasks.evaluate_numeric_rule",
+        "apps.notifications.tasks.route_recent_occurrences",
+        "apps.notifications.tasks.dispatch_pending",
+        "apps.reports.tasks.dispatch_due_reports",
+        "apps.reports.tasks.generate_report",
+        "apps.maintenance.tasks.dispatch_due_maintenance",
+    }
+    workers = sorted(registered)
+    if len(workers) < 2:
+        raise SystemExit(f"Expected two workers, found {workers}.")
+    for worker in workers:
+        missing = expected - set(registered[worker])
+        if missing:
+            raise SystemExit(f"{worker} lacks tasks {sorted(missing)}.")
+        consumed = {queue["name"] for queue in queues.get(worker, [])}
+        if not set(QUEUES) <= consumed:
+            raise SystemExit(f"{worker} does not consume {sorted(set(QUEUES) - consumed)}.")
+    record("registration", workers=workers, queues=list(QUEUES), checked_tasks=sorted(expected))
+
+
+def _latest_energy(value):
+    from apps.devices.models import Device
+    from tests.test_customer_scenarios import _reading
+
+    current = state()
+    genset = Device.objects.get(public_id=current["references"]["genset"])
+    _reading(
+        genset,
+        current["references"]["energy_m"],
+        timezone.now(),
+        value,
+        current["ownership"],
+        latest=True,
+    )
+
+
+def alerts():
+    from apps.alerts.models import AlertInstance, AlertOccurrence, AlertRule
+    from apps.alerts.tasks import evaluate_numeric_rule
+    from apps.notifications.models import NotificationDelivery
+
+    current = state()
+    rule = AlertRule.objects.get(
+        organization__public_id=current["organization"], code="HIGH_ENERGY"
+    )
+    _latest_energy(97)
+    # Ten concurrent evaluations across two workers must open exactly one incident.
+    results = [
+        evaluate_numeric_rule.delay(current["tenant"], str(rule.public_id)) for _ in range(10)
+    ]
+    _, elapsed = wait_for("evaluations", lambda: all(result.ready() for result in results), 90)
+    failures = [str(result.result) for result in results if result.failed()]
+    alerts_ = AlertInstance.objects.filter(rule=rule)
+    triggered = AlertOccurrence.objects.filter(alert__rule=rule, occurrence_type="TRIGGERED")
+    if failures or alerts_.count() != 1 or triggered.count() != 1:
+        raise SystemExit(
+            f"Evaluation produced {alerts_.count()} alerts and {triggered.count()} "
+            f"triggers; failures {failures}."
+        )
+    deliveries = NotificationDelivery.objects.filter(alert__rule=rule)
+    _, routed = wait_for(
+        "beat routing and web delivery",
+        lambda: deliveries.filter(status="SENT").count() >= 1,
+        120,
+    )
+    sent = deliveries.filter(status="SENT").count()
+    escalation = deliveries.filter(route__delay_seconds__gt=0)
+    record(
+        "alerts",
+        concurrent_evaluations=10,
+        evaluation_seconds=elapsed,
+        incidents=alerts_.count(),
+        triggered_occurrences=triggered.count(),
+        delivery_seconds=routed,
+        sent_deliveries=sent,
+        pending_escalations=escalation.filter(status="PENDING").count(),
+        escalation_scheduled_for=[row.scheduled_for for row in escalation],
+    )
+
+
+def _due_run(trigger_slot):
+    from apps.reports.models import ReportRun, ReportRunStatus, ReportSchedule
+    from apps.reports.services.scheduling import authorized_scheduled_parameters
+
+    current = state()
+    schedule = ReportSchedule.objects.get(public_id=current["references"]["hourly_energy"])
+    # Mirrors the dispatcher's durable run creation for a pinned slot.
+    run, _ = ReportRun.objects.get_or_create(
+        schedule=schedule,
+        scheduled_for=trigger_slot,
+        defaults={
+            "organization": schedule.organization,
+            "definition": schedule.definition,
+            "requested_by": schedule.execution_actor,
+            "trigger_type": "SCHEDULED",
+            "scheduled_handler_key": schedule.definition.handler_key,
+            "status": ReportRunStatus.QUEUED,
+            "output_format": schedule.output_format,
+            "parameters": authorized_scheduled_parameters(schedule, trigger_slot),
+            "requested_at": timezone.now(),
+        },
+    )
+    return run
+
+
+def _hold_generation(phase, *, minutes_ago):
+    """Hold the run row so a real worker blocks inside generate_report, then signal."""
+    from apps.reports.models import ReportRun
+    from apps.reports.tasks import generate_report
+
+    slot = timezone.now().replace(second=0, microsecond=0) - timedelta(minutes=minutes_ago)
+    run = _due_run(slot)
+    ready, release = EXCHANGE / f"{phase}.ready", EXCHANGE / f"{phase}.release"
+    for marker in (ready, release):
+        marker.unlink(missing_ok=True)
+    with transaction.atomic():
+        ReportRun.objects.select_for_update().get(pk=run.pk)
+        generate_report.delay(run.pk, state()["tenant"])
+
+        def holder():
+            for worker, tasks in (_inspect().active() or {}).items():
+                if any(task["name"] == "apps.reports.tasks.generate_report" for task in tasks):
+                    return worker
+            return None
+
+        worker, _ = wait_for("a worker blocked in generate_report", holder, 60)
+        ready.write_text(worker)
+        wait_for("orchestrator release", release.exists, 300)
+    released = time.monotonic()
+    return run, worker, released
+
+
+def report_crash():
+    from apps.reports.models import ReportArtifact, ReportRun
+
+    run, worker, released = _hold_generation("report_crash", minutes_ago=10)
+    run_rows = ReportRun.objects.filter(pk=run.pk)
+    _, recovered = wait_for(
+        "dispatcher re-offer and successful generation",
+        lambda: run_rows.filter(status="SUCCEEDED").exists(),
+        240,
+        interval=2,
+    )
+    artifacts = ReportArtifact.objects.filter(report_run=run)
+    files = [Path(settings.REPORT_STORAGE_ROOT) / artifact.storage_key for artifact in artifacts]
+    if artifacts.count() != 1 or not all(path.exists() for path in files):
+        raise SystemExit(f"Expected one stored artifact, found {artifacts.count()}.")
+    record(
+        "report_crash",
+        killed_worker=worker,
+        recovery_seconds_after_release=recovered,
+        run_status="SUCCEEDED",
+        runs_for_slot=ReportRun.objects.filter(
+            schedule=run.schedule, scheduled_for=run.scheduled_for
+        ).count(),
+        artifacts=artifacts.count(),
+        recovery_mechanism="dispatcher re-offers QUEUED runs; killed transaction rolled back",
+        released_monotonic=released,
+    )
+
+
+def report_revocation_check():
+    from apps.reports.models import ReportArtifact, ReportRun
+
+    current = state()
+    run = (
+        ReportRun.objects.filter(schedule__public_id=current["references"]["hourly_energy"])
+        .order_by("-scheduled_for")
+        .first()
+    )
+    rows = ReportRun.objects.filter(pk=run.pk)
+    wait_for("revoked run to fail", lambda: rows.filter(status="FAILED").exists(), 240, interval=2)
+    run.refresh_from_db()
+    record(
+        "report_revocation",
+        run_status=run.status,
+        error_code=run.error_code,
+        artifacts=ReportArtifact.objects.filter(report_run=run).count(),
+    )
+
+
+def revoke_analyst_source():
+    from apps.users.models import User
+    from django.contrib.auth.models import Permission
+
+    analyst = User.objects.get(email="analyst@scenario-utility.test")
+    role = analyst.organization_memberships.get().role
+    role.permissions.remove(Permission.objects.get(codename="view_numerictelemetry"))
+    record("revoke_analyst_source", role=role.code)
+
+
+def restore_analyst_source():
+    from apps.users.models import User
+    from django.contrib.auth.models import Permission
+
+    analyst = User.objects.get(email="analyst@scenario-utility.test")
+    analyst.organization_memberships.get().role.permissions.add(
+        Permission.objects.get(codename="view_numerictelemetry")
+    )
+    record("restore_analyst_source")
+
+
+def hold_revocation():
+    """Hold a queued run while a separate driver process revokes the owner's source grant."""
+    _hold_generation("report_revocation", minutes_ago=5)
+
+
+def maintenance():
+    from apps.devices.models import Device
+    from apps.maintenance.models import MaintenancePlan, WorkOrder
+    from apps.maintenance.tasks import dispatch_due_maintenance
+    from tests.test_customer_scenarios import _reading
+
+    current = state()
+    plan = MaintenancePlan.objects.get(public_id=current["references"]["genset_service"])
+    genset = Device.objects.get(public_id=current["references"]["genset"])
+    _reading(
+        genset,
+        current["references"]["hours_m"],
+        timezone.now(),
+        102,
+        current["ownership"],
+        latest=True,
+    )
+    results = [dispatch_due_maintenance.delay() for _ in range(6)]
+    _, elapsed = wait_for(
+        "maintenance dispatch", lambda: all(result.ready() for result in results), 90
+    )
+    orders = WorkOrder.objects.filter(plan=plan)
+    wait_for("work order", orders.exists, 90)
+    if orders.count() != 1:
+        raise SystemExit(f"Concurrent maintenance dispatch created {orders.count()} work orders.")
+    record(
+        "maintenance", concurrent_dispatches=6, dispatch_seconds=elapsed, work_orders=orders.count()
+    )
+
+
+def schedule_due():
+    from apps.reports.models import ReportSchedule
+
+    slot = timezone.now().replace(second=0, microsecond=0)
+    current = state()
+    ReportSchedule.objects.filter(public_id=current["references"]["hourly_energy"]).update(
+        next_run_at=slot
+    )
+    (EXCHANGE / "beat_slot").write_text(slot.isoformat())
+    record("schedule_due", slot=slot)
+
+
+def schedule_verify():
+    from datetime import datetime
+
+    from apps.reports.models import ReportRun
+
+    slot = datetime.fromisoformat((EXCHANGE / "beat_slot").read_text())
+    current = state()
+    runs = ReportRun.objects.filter(
+        schedule__public_id=current["references"]["hourly_energy"], scheduled_for=slot
+    )
+    _, elapsed = wait_for("beat dispatch after restarts", runs.exists, 240, interval=2)
+    time.sleep(70)  # One further beat dispatch interval must not duplicate the slot.
+    if runs.count() != 1:
+        raise SystemExit(f"Scheduler restarts produced {runs.count()} runs for one slot.")
+    wait_for(
+        "scheduled generation", lambda: runs.filter(status="SUCCEEDED").exists(), 180, interval=2
+    )
+    record(
+        "schedule_verify",
+        slot=slot,
+        runs_for_slot=runs.count(),
+        dispatch_seconds=elapsed,
+        status="SUCCEEDED",
+    )
+
+
+def broker_outage():
+    from apps.alerts.models import AlertRule
+    from apps.alerts.tasks import evaluate_numeric_rule
+
+    current = state()
+    rule = AlertRule.objects.get(
+        organization__public_id=current["organization"], code="HIGH_ENERGY"
+    )
+    started = time.monotonic()
+    try:
+        evaluate_numeric_rule.apply_async(
+            (current["tenant"], str(rule.public_id)),
+            retry=True,
+            retry_policy={"max_retries": 2, "interval_start": 0.5, "interval_step": 0.5},
+        )
+        outcome = "PUBLISHED"
+    except Exception as exc:  # noqa: BLE001 - record the actual publication failure type
+        outcome = f"PUBLISH_FAILED:{exc.__class__.__name__}"
+    publish_seconds = round(time.monotonic() - started, 2)
+    # Durable work committed while the broker is down must be recovered afterwards.
+    slot = timezone.now().replace(second=0, microsecond=0) - timedelta(minutes=20)
+    run = _due_run(slot)
+    (EXCHANGE / "outage_run").write_text(str(run.pk))
+    record(
+        "broker_outage",
+        publish_outcome=outcome,
+        publish_seconds=publish_seconds,
+        durable_run=run.pk,
+    )
+    if outcome == "PUBLISHED":
+        raise SystemExit("Publication unexpectedly succeeded while the broker was stopped.")
+
+
+def broker_recovery():
+    from apps.reports.models import ReportRun
+
+    started = time.monotonic()
+    workers, _ = wait_for(
+        "worker reconnection", lambda: len(_inspect().ping() or {}) >= 2, 180, interval=3
+    )
+    reconnected = round(time.monotonic() - started, 2)
+    run = ReportRun.objects.filter(pk=int((EXCHANGE / "outage_run").read_text()))
+    _, recovered = wait_for(
+        "durable queued run recovery",
+        lambda: run.filter(status="SUCCEEDED").exists(),
+        240,
+        interval=2,
+    )
+    record(
+        "broker_recovery",
+        reconnected_workers=sorted(workers),
+        reconnect_seconds=reconnected,
+        durable_run_recovery_seconds=recovered,
+    )
+
+
+def observability():
+    import redis
+
+    broker = redis.Redis.from_url(settings.CELERY_BROKER_URL)
+    inspect = _inspect()
+    stats = inspect.stats() or {}
+    record(
+        "observability",
+        queue_depths={queue: broker.llen(queue) for queue in QUEUES},
+        workers={
+            name: {
+                "pool": data.get("pool", {}).get("max-concurrency"),
+                "total": data.get("total", {}),
+                "uptime": data.get("uptime"),
+            }
+            for name, data in stats.items()
+        },
+        reserved={name: len(tasks) for name, tasks in (inspect.reserved() or {}).items()},
+        active={name: len(tasks) for name, tasks in (inspect.active() or {}).items()},
+    )
+
+
+PHASES = {
+    "verify": verify,
+    "seed": seed,
+    "registration": registration,
+    "alerts": alerts,
+    "report_crash": report_crash,
+    "hold_revocation": hold_revocation,
+    "revoke_analyst_source": revoke_analyst_source,
+    "restore_analyst_source": restore_analyst_source,
+    "report_revocation_check": report_revocation_check,
+    "maintenance": maintenance,
+    "schedule_due": schedule_due,
+    "schedule_verify": schedule_verify,
+    "broker_outage": broker_outage,
+    "broker_recovery": broker_recovery,
+    "observability": observability,
+}
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1] not in PHASES:
+        raise SystemExit(f"Use one of: {', '.join(PHASES)}")
+    try:
+        PHASES[sys.argv[1]]()
+    except SystemExit as exc:
+        if exc.code not in (None, 0):
+            print(json.dumps({"phase": sys.argv[1], "failure": str(exc.code)}), flush=True)
+        raise
+    except Exception:
+        import traceback
+
+        print(json.dumps({"phase": sys.argv[1], "failure": traceback.format_exc()}), flush=True)
+        raise

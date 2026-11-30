@@ -498,3 +498,51 @@ OpenAPI `1.14.0-rc.1` was generated strictly. Compared with 1.13.0-rc.1, the
 only changes are the documented comparison additions: the widget-kind enum
 values, the `assets` and `comparison` properties, and `asset` becoming
 optional on the equipment widget definition.
+
+## Gate 3 distributed Celery/Redis qualification (in progress)
+
+`.\scripts\qualify_distributed.ps1` builds the disposable Compose project
+`common-ums-distributed` from `infrastructure/docker/compose.distributed.yml`.
+
+**Infrastructure:**
+- TimescaleDB 2.32.1 on tmpfs and Redis 7 with no persistence.
+- Two real Celery workers on queues `scheduler`, `operations`,
+  `notifications`, `business`, `reports` and `telemetry`, plus Celery Beat.
+- A driver using the locked environment (`uv sync --locked`) in the pinned
+  runner image.
+- Runtime services share an `internal: true` network: no host ports and no
+  egress, so no operational database, queue, device or provider is reachable.
+- The driver refuses to run unless it sees database `common_ums_distributed`
+  on host `postgres` and broker host `redis`.
+- Production Celery semantics are kept: late acknowledgment, reject on worker
+  loss, prefetch 1 and the kombu default visibility timeout of 3600 s.
+- Faults are deterministic. The driver holds the report-run row lock, so a
+  real worker blocks inside `generate_report`; the orchestrator then
+  SIGKILLs that worker container. Teardown removes only the project's
+  containers, networks and volumes.
+
+**Two complete runs (worker concurrency 2) recorded identical outcomes:**
+
+| Phase | Result |
+| --- | --- |
+| Identity | `common_ums_distributed` on `postgres`, Redis 7.4.12, eager false, late acknowledgment and reject-on-lost true, prefetch 1 |
+| Registration | Two workers consuming all six queues, with the alert, routing, dispatch, report and maintenance tasks registered |
+| Alerts | Ten concurrent `evaluate_numeric_rule` messages produced one incident and one TRIGGERED occurrence. Beat-driven routing and dispatch delivered the web notification in 9.04 s; the delayed escalation tier stayed PENDING until its scheduled time |
+| Worker crash | Worker SIGKILLed while blocked inside `generate_report`. The killed transaction rolled back, the run stayed QUEUED, and `dispatch_due_reports` re-offered it; it succeeded 48.18 s after the lock was released, with one run for the slot and one stored artifact |
+| Background authorization | The execution user's source grant was revoked by a separate process after the run was queued and claimed. The worker failed it with `REPORT_SCOPE_OR_PARAMETERS` and no artifact |
+| Maintenance | Six concurrent `dispatch_due_maintenance` messages produced one work order |
+| Scheduler restart | Two Beat restarts around a due slot left one run for the slot, which succeeded |
+| Broker outage | With Redis stopped, publication failed after 20.2 s (`RuntimeError` after bounded retries). The durable report run committed to PostgreSQL during the outage |
+
+**Broker recovery.** Worker and Beat logs show both workers reconnecting and
+processing `dispatch_due_reports` and `generate_report` after Redis
+restarted. The driver's recovery assertion still failed in both runs. It
+called the broker inside its polling predicate, which raised during
+reconnection. The driver now treats transient errors as "not yet", reports
+the last error on timeout, and prints tracebacks to stdout. The third run,
+with worker concurrency 1 to reduce memory, was stopped by host memory
+pressure (0.5 to 1.3 GB free while another Docker stack ran) before
+reaching this phase.
+
+Broker-recovery evidence, the observability snapshot and complete stage
+acceptance are therefore still outstanding. Gate 3 is not accepted.
