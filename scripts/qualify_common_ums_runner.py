@@ -62,6 +62,8 @@ STAGES = {
         "faulthandler_timeout=240",
         "backend/tests/test_equipment_reports.py",
         "backend/tests/test_workspace_templates.py",
+        "backend/tests/test_onboarding.py",
+        "backend/tests/test_customer_scenarios.py",
     ],
     "equipment-analytics": [
         "-m",

@@ -229,3 +229,11 @@ The platform-superuser routes `POST onboarding/preview/`,
 `common_ums.onboarding.v1` manifests. Apply returns 201 when anything was
 created and 200 for an unchanged reapplication. These routes are for platform
 administration tools, not tenant end users.
+
+## Onboarding activation (v1.13.0-rc.1)
+
+The platform-superuser routes `POST onboarding/activation/preview/` and
+`POST onboarding/activation/apply/` accept `{"manifest": <common_ums.activation.v1>}`.
+Apply responses carry `Cache-Control: no-store`. Any `collector_credentials`
+are returned exactly once and must be delivered to the collector host
+securely.

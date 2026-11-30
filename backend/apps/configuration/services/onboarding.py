@@ -54,17 +54,25 @@ REF = re.compile(r"[a-z][a-z0-9_]{0,62}")
 SECTIONS = (
     "tenant",
     "organization",
+    "license",
     "hierarchy",
     "catalog",
+    "collection",
     "capabilities",
     "roles",
     "users",
     "memberships",
+    "credentials",
     "equipment_catalog",
     "devices",
+    "protocols",
+    "bacnet",
     "equipment",
     "indicators",
     "rollups",
+    "emissions",
+    "notifications",
+    "report_definitions",
     "workspace",
 )
 SECRET_KEYS = re.compile(r"(password|secret|token|private_key|api_key|passphrase)", re.I)
@@ -152,12 +160,14 @@ def _upsert(ctx, section, ref, model, lookup, values):
         instance.save()
         ctx.define(ref, instance, section=section, action="CREATED")
         return instance
-    differences = sorted(
-        field
-        for field, value in values.items()
-        if (getattr(existing, f"{field}_id") if hasattr(value, "pk") else getattr(existing, field))
-        != (value.pk if hasattr(value, "pk") else value)
-    )
+
+    def differs(field, value):
+        model_field = model._meta.get_field(field)
+        if model_field.is_relation:
+            return getattr(existing, model_field.attname) != (value.pk if value else None)
+        return getattr(existing, field) != model_field.to_python(value)
+
+    differences = sorted(field for field, value in values.items() if differs(field, value))
     if differences:
         raise OnboardingConflict(
             f"{section} {ref or lookup}: existing values differ for {', '.join(differences)}."
@@ -546,6 +556,8 @@ def _checksum(manifest):
 
 
 def _run(ctx, manifest, publish_workspace):
+    from apps.configuration.services import onboarding_sections as sections
+
     _tenant(ctx, manifest["tenant"])
     _organization(ctx, manifest["organization"])
     steps = {
@@ -560,6 +572,14 @@ def _run(ctx, manifest, publish_workspace):
         "equipment": _equipment,
         "indicators": _indicators,
         "rollups": _rollups,
+        "license": sections.license_section,
+        "collection": sections.collection_section,
+        "credentials": sections.credentials_section,
+        "protocols": sections.protocols_section,
+        "bacnet": sections.bacnet_section,
+        "emissions": sections.emissions_section,
+        "notifications": sections.notifications_section,
+        "report_definitions": sections.report_definitions_section,
     }
     for section in SECTIONS[2:]:
         if section not in manifest:
@@ -617,11 +637,9 @@ def apply_onboarding(manifest, *, actor, publish_workspace=False):
     ctx = _Context(actor)
     _run(ctx, manifest, publish_workspace=publish_workspace)
     checksum = _checksum(manifest)
-    latest = (
-        OnboardingRevision.objects.filter(organization=ctx.organization)
-        .order_by("-version")
-        .first()
-    )
+    revisions = OnboardingRevision.objects.filter(organization=ctx.organization)
+    latest = revisions.filter(schema=SCHEMA).order_by("-version").first()
+    newest = revisions.order_by("-version").first()
     changed = any(action["action"] == "CREATED" for action in ctx.actions)
     if latest and latest.checksum == checksum and not changed:
         return _result(ctx, manifest, revision=latest, preview=False) | {"created": False}
@@ -629,7 +647,7 @@ def apply_onboarding(manifest, *, actor, publish_workspace=False):
     revision = OnboardingRevision.objects.create(
         tenant=ctx.tenant,
         organization=ctx.organization,
-        version=latest.version + 1 if latest else 1,
+        version=newest.version + 1 if newest else 1,
         schema=SCHEMA,
         checksum=checksum,
         manifest=manifest,
@@ -652,7 +670,7 @@ def export_onboarding(organization_id, *, actor):
     """Return the latest applied manifest and resolved references (never secrets)."""
     _require(actor)
     revision = (
-        OnboardingRevision.objects.filter(organization__public_id=organization_id)
+        OnboardingRevision.objects.filter(organization__public_id=organization_id, schema=SCHEMA)
         .order_by("-version")
         .first()
     )

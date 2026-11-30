@@ -192,3 +192,12 @@ the existing dashboard groups and are PostgreSQL-qualified (see
 NAV-01 is PostgreSQL-qualified. DASH-01 remains open for trend, comparison
 and recent-event handlers. Gate 2 additionally requires the remaining report
 handlers, unified onboarding and both synthetic customer scenarios.
+
+## Onboarding activation and customer scenarios
+
+Unified onboarding now has a complete configure phase and a separate explicit
+activation phase. Synthetic customers A (BMS) and B (utility) are qualified
+end to end through manifests (see
+[test evidence](TEST_STRATEGY.md#onboarding-activation-and-synthetic-customer-acceptance)).
+Gate 2 remains open only for the DASH-01 comparison widgets. Gate 3 (distributed
+workers) and Gate 4 (performance, recovery, deployment) are next.

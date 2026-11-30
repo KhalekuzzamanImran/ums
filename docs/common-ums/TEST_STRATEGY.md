@@ -423,3 +423,56 @@ empty database through one manifest and covers:
 - export, history, and superuser-only access
 - reads by a floor-scoped user through the primary router
 - access from another tenant
+
+## Onboarding activation and synthetic customer acceptance
+
+`tests/test_customer_scenarios.py` declares two customers only through
+onboarding and activation manifests. Each uses a synthetic Ed25519-signed
+license imported through the manifest.
+
+Scenario A (BMS), exercised through the primary router:
+- BACnet controller commissioning and edge collector activation.
+- The collector heartbeat, configuration pull, acknowledgment and batch
+  ingestion.
+- A KPI dashboard read.
+- A numeric alert that routes a WEB notification to the recipient group's
+  inbox.
+- A scheduled report owned by the declared engineer, generated and downloaded
+  privately with the ingested value.
+- A floor-scoped user denied the other floor's equipment.
+
+Scenario B (utility):
+- Two concerns and two sites, staged Modbus TCP commissioning, and electricity
+  and steam utility systems.
+- Multi-device roles, a derived indicator, organization rollups and a Scope 2
+  inventory.
+- Executive, electricity, steam and maintenance templates.
+- Alert routing with a delayed escalation tier that is suppressed on
+  acknowledgment.
+- Runtime maintenance producing exactly one work order.
+- A scheduled rollup report owned by the analyst and kept private.
+- Site-scoped operator isolation.
+- Revocation of one source grant hiding only the emissions widget.
+
+Across both customers, no user reaches the other tenant, its dashboards or
+its artifacts. Preview of configuration and activation leaves no collectors,
+rules or revisions. Collector credentials never appear in revision evidence.
+
+Focused `dashboards-reports` stage in the pinned Linux runner: six passed in
+137.75 seconds. Iterations before that exposed and fixed:
+- three fixture errors (event-key collisions and length, report slot timing);
+- three wrong test expectations: the readiness state, the work-order query
+  parameter and a related name;
+- one real onboarding gap: notification preferences could not be declared.
+
+Ordinary PostgreSQL 17.12: 141 passed, three subtests passed, two TimescaleDB
+cases deselected, 291.14 seconds (launcher 327.11 seconds), exit 0. Coverage
+was 86.59% (12,398 statements, 1,662 missed). The focused mounted BMS stage on
+TimescaleDB 2.32.1 passed one case in 56.23 seconds, exit 0, with 48.90%
+focused coverage. No targeted warning or teardown failures were reported.
+Lock, Ruff, Django check, migration autodetection and diff checks passed.
+Strict OpenAPI `1.13.0-rc.1` adds two activation paths and no other changes.
+These tests call worker task bodies (`evaluate_numeric_alert`,
+`route_recent_occurrences`, `dispatch_pending`, `dispatch_due_reports`,
+`generate_report` and `schedule_due_plan`) in-process. They do not establish
+distributed Celery and Redis acceptance (Gate 3).

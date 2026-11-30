@@ -164,3 +164,14 @@ Rejected inputs are:
 | Requirement | Evidence | Remaining gap |
 | --- | --- | --- |
 | ONB-01 configure phase | `apps/configuration/services/onboarding.py`, `configure_onboarding`, `api/v1/onboarding.py`, `configuration.0005`, `tests/test_onboarding.py`, OpenAPI `1.12.0-rc.1` | Activation phase and the remaining sections listed in HANDOFF; synthetic scenarios A and B |
+
+## Activation lifecycle and synthetic customers
+
+| Requirement | Evidence | Remaining gap |
+| --- | --- | --- |
+| ONB-01 | `onboarding_sections.py`, `onboarding_activation.py`, `activate_onboarding`, activation API, OpenAPI `1.13.0-rc.1` | Tenant-facing (non-platform) administration remains out of scope until separately qualified |
+| SCN-A / SCN-B | `tests/test_customer_scenarios.py` | Distributed worker execution of the same flows (Gate 3) |
+
+Gate 2 status: onboarding, reporting, templates, navigation and both
+synthetic customers are qualified. DASH-01 still lacks multi-asset and site
+comparison widgets, so Gate 2 remains open.

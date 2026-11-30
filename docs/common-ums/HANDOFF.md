@@ -540,16 +540,44 @@ their UUIDs. The equipment catalog also defines `@template_<code>` and
   readiness per equipment role, and workspace template readiness.
 - `collection_active` is always false.
 
-**Not yet covered by the manifest:**
-- Activation-phase items with live effects: edge controller publication,
-  alert rules, maintenance plans and report schedule activation.
-- Protocol endpoints (`configure_protocol`, `configure_bacnet`).
-- Notification channels and routes.
-- Report definitions.
-- Emission factors and inventories.
-- Credential references.
-- Signed license import.
+**More configure-phase sections:**
+- `license`: the signed vendor response, verified against the installation's
+  trusted keys. Enroll the tenant with a manifest containing only `tenant` and
+  `organization`, obtain the license for that tenant UUID, then apply the full
+  manifest.
+- `collection`: protocol capabilities, shared collection profiles, and
+  Modbus/SNMP/MQTT mappings.
+- `credentials`: references to existing credential profiles only.
+- `protocols`: staged and published endpoint revisions that stay inactive.
+- `bacnet`: controllers and points.
+- `emissions`: factors and inventories.
+- `notifications`: channels, recipient groups, opt-in `preferences`,
+  templates, and routes. Delayed routes with `suppress_if_acknowledged` are
+  the escalation tiers.
+- `report_definitions`: registered scoped sources only.
 
-These currently use their existing commands. The next executable action is
-an explicit `activate` phase plus these sections, followed by synthetic
-customer scenarios A and B built on manifests.
+**Activation is a separate, explicit step.** Use
+`python backend/manage.py activate_onboarding activation.json --actor ADMIN_UUID`.
+It previews by default; `--apply` activates, and edge activation needs
+`--credential-out FILE`. The admin API is `/api/v1/onboarding/activation/`
+([OpenAPI 1.13.0-rc.1](openapi/v1.13.0-rc.1-onboarding-activation.yaml)).
+
+The `common_ums.activation.v1` manifest names the `organization`. It resolves
+`@refs` from the latest onboarding revision and may contain:
+- `edge`: collector registration and controller publication. New collector
+  credentials are returned once and never stored.
+- `alerts`: `numeric`, `monitors` and `derived`.
+- `maintenance`: `time` and `runtime` plans.
+- `schedules`: owned by the declared `execution_user` and activated.
+- `deactivate`: schedules, alert rules, maintenance plans and collector
+  revocation.
+
+**Activation guarantees:**
+- Preview rolls back.
+- An unchanged activation records no revision.
+- The status block reports collector revision acknowledgment, last heartbeat,
+  and counts of active rules, plans and schedules.
+
+**Customer acceptance.** `backend/tests/test_customer_scenarios.py` builds
+Scenario A (BMS) and Scenario B (utility) entirely from these manifests and
+exercises them through the primary router.

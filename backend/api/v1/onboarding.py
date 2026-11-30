@@ -138,3 +138,72 @@ urlpatterns = [
         name="onboarding-history",
     ),
 ]
+
+
+class ActivationRequest(serializers.Serializer):
+    manifest = serializers.JSONField()
+
+
+class ActivationAction(serializers.Serializer):
+    section = serializers.CharField()
+    ref = serializers.CharField(allow_null=True)
+    action = serializers.ChoiceField(choices=("CREATED", "UNCHANGED", "ACTIVATED", "DEACTIVATED"))
+    id = serializers.UUIDField()
+
+
+class ActivationResult(serializers.Serializer):
+    preview = serializers.BooleanField()
+    revision = serializers.UUIDField(required=False)
+    version = serializers.IntegerField(required=False)
+    actions = ActivationAction(many=True)
+    references = serializers.DictField(child=serializers.CharField(), required=False)
+    status = serializers.JSONField()
+    collector_credentials = serializers.DictField(
+        child=serializers.CharField(),
+        required=False,
+        help_text="Newly issued collector credentials; returned once and never stored.",
+    )
+
+
+def _activation(request, function):
+    from apps.configuration.services import onboarding_activation as activation
+
+    serializer = ActivationRequest(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        return getattr(activation, function)(
+            serializer.validated_data["manifest"], actor=request.user
+        )
+    except ObjectDoesNotExist as exc:
+        raise _invalid(exc) from exc
+    except ValueError as exc:
+        raise _invalid(exc) from exc
+
+
+class ActivationPreviewView(PlatformAdminView):
+    @extend_schema(request=ActivationRequest, responses=ActivationResult)
+    def post(self, request):
+        return Response(ActivationResult(_activation(request, "preview_activation")).data)
+
+
+class ActivationApplyView(PlatformAdminView):
+    @extend_schema(request=ActivationRequest, responses=ActivationResult)
+    def post(self, request):
+        result = _activation(request, "activate_onboarding")
+        response = Response(ActivationResult(result).data)
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+urlpatterns += [
+    path(
+        "onboarding/activation/preview/",
+        ActivationPreviewView.as_view(),
+        name="onboarding-activation-preview",
+    ),
+    path(
+        "onboarding/activation/apply/",
+        ActivationApplyView.as_view(),
+        name="onboarding-activation-apply",
+    ),
+]
