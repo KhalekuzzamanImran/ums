@@ -86,6 +86,7 @@ try {
     Invoke-Compose @('up', '-d', 'worker-a', 'worker-b', 'beat')
     Start-Sleep -Seconds 15
     Invoke-Driver 'registration'
+    Invoke-Driver 'observability_baseline'
     Invoke-Driver 'alerts'
 
     # Worker crash while generate_report is blocked on a held row lock.
@@ -94,6 +95,7 @@ try {
     $victim = Get-ServiceForWorker $holder
     Write-Host "Killing $victim ($holder) during report generation"
     Invoke-Compose @('kill', '-s', 'SIGKILL', $victim)
+    Invoke-Driver 'observability_degraded'
     Invoke-Compose @('exec', '-T', 'beat', 'touch', '/qualification/report_crash.release')
     Invoke-Compose @('start', $victim)
     Wait-Container 'ums-dist-crash'
@@ -108,6 +110,8 @@ try {
     Invoke-Driver 'restore_analyst_source'
 
     Invoke-Driver 'maintenance'
+    Invoke-Driver 'monitors'
+    Invoke-Driver 'calculations'
 
     # Scheduler restarts around a due slot must not duplicate the slot's run.
     Invoke-Driver 'schedule_due'
@@ -117,9 +121,11 @@ try {
     Invoke-Driver 'schedule_verify'
 
     # Broker interruption: publication fails, durable database work is recovered.
+    $outage = [Diagnostics.Stopwatch]::StartNew()
     Invoke-Compose @('stop', 'redis')
     Invoke-Driver 'broker_outage' -NoDeps
     Invoke-Compose @('start', 'redis')
+    Write-Host ("Redis outage window {0:N1}s from stop to start" -f $outage.Elapsed.TotalSeconds)
     Invoke-Driver 'broker_recovery'
     Invoke-Driver 'observability'
 

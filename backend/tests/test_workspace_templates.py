@@ -1014,6 +1014,7 @@ def test_equipment_comparisons_site_comparison_and_distribution(
                 "overview",
                 [
                     comparison("intensity", "intensity_comparison", **ratio),
+                    _equipment("single", "intensity", customer, **ratio),
                     rollup("sites", "site_comparison"),
                     rollup("distribution", "utility_distribution"),
                 ],
@@ -1028,6 +1029,19 @@ def test_equipment_comparisons_site_comparison_and_distribution(
         bad = {**manifest, "instances": [_instance("equipment_monitoring", "bad", [invalid])]}
         with pytest.raises(ValueError, match=message):
             preview_templates(org.public_id, bad)
+    # Widget shapes are discriminated by kind: one asset or a list of assets, never both.
+    for invalid in (
+        {**comparison("bad", "intensity_comparison", **ratio), "asset": assets[0]},
+        {**_equipment("bad", "intensity", customer, **ratio), "assets": assets},
+        {
+            k: v
+            for k, v in comparison("bad", "intensity_comparison", **ratio).items()
+            if k != "assets"
+        },
+    ):
+        bad = {**manifest, "instances": [_instance("equipment_monitoring", "bad", [invalid])]}
+        with pytest.raises(ValueError, match="do not match|2 to 10|Invalid"):
+            preview_templates(org.public_id, bad)
     apply_templates(org.public_id, manifest, actor=admin, publish=True)
 
     client = APIClient()
@@ -1037,6 +1051,17 @@ def test_equipment_comparisons_site_comparison_and_distribution(
         "HTTP_X_ORGANIZATION_ID": str(org.public_id),
     }
     period = customer["period"]
+    listing = client.get("/api/v1/workspace/equipment-analytics-dashboards/", **headers).json()
+    shapes = {w["code"]: w for w in listing["dashboards"][0]["widgets"]}
+    # Existing single-asset clients keep receiving `asset`; comparisons use `assets` only.
+    assert shapes["single"]["asset"] == assets[0] and "assets" not in shapes["single"]
+    assert shapes["intensity"]["assets"] == assets and "asset" not in shapes["intensity"]
+    single = client.get(
+        "/api/v1/workspace/equipment-analytics-dashboards/overview/widgets/single/",
+        period,
+        **headers,
+    ).json()
+    assert single["comparison"] is None and Decimal(single["value"]) == 8
     url = "/api/v1/workspace/equipment-analytics-dashboards/overview/widgets/intensity/"
     body = client.get(url, period, **headers).json()
     assert body["kind"] == "intensity_comparison" and body["unit"] == "kWh/kg"
@@ -1059,5 +1084,6 @@ def test_equipment_comparisons_site_comparison_and_distribution(
     water.is_active = False
     water.save(update_fields=["is_active"])
     listing = client.get("/api/v1/workspace/equipment-analytics-dashboards/", **headers).json()
-    assert listing["dashboards"] == []
+    # The comparison disappears while the unrelated single-asset widget stays visible.
+    assert [w["code"] for w in listing["dashboards"][0]["widgets"]] == ["single"]
     assert client.get(url, period, **headers).status_code == 404

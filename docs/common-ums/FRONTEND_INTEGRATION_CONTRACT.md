@@ -267,3 +267,30 @@ Widgets of every earlier kind still carry `asset`. Clients must branch on
 `kind`, and must tolerate the extended `EquipmentAnalyticsWidgetKind`
 enumeration. All other 1.13.0-rc.1 paths, operations and components are
 unchanged.
+
+### Equipment widget shape compatibility (1.14.0-rc.1 review)
+
+Equipment widget definitions are discriminated by `kind`:
+
+| Kind family | Carries | Never carries |
+| --- | --- | --- |
+| Single-asset kinds (`runtime`, `availability`, `energy_efficiency`, `intensity`, `energy_intensity`, `specific_fuel_consumption`, `readiness`, `freshness` and the four `*_trend` kinds) | `asset` | `assets` |
+| Comparison kinds (`*_comparison`) | `assets` (2–10) | `asset` |
+
+**Effect on existing clients:**
+- Existing single-asset widgets keep exactly their 1.9.0–1.13.0 request and
+  response shape, including `asset` in the listing. Their data responses have
+  `comparison: null`.
+- A 1.13.0 client that treats `asset` as always present is safe as long as
+  the workspace publishes no comparison widgets.
+- When comparisons are published, such a client must branch on `kind` or
+  skip unknown kinds. The schema change from required `asset` to optional
+  `asset` is therefore a behavioral change, not a transparent extension.
+
+Publication rejects:
+- a comparison that also declares `asset`;
+- a single-asset widget that declares `assets`;
+- a comparison without `assets`.
+
+`test_equipment_comparisons_site_comparison_and_distribution` covers all
+three rejections and the listing shapes of both families.

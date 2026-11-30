@@ -112,6 +112,17 @@ def seed():
         "observed_site_id": str(genset.site.public_id),
         "observed_location_id": str(genset.location.public_id),
     }
+    from apps.devices.models import Device as _Device
+
+    boiler = _Device.objects.get(public_id=refs["boiler"])
+    _reading(
+        genset,
+        refs["output_m"],
+        timezone.now() - timedelta(hours=2),
+        1,
+        ownership,
+        latest=True,
+    )
     _reading(
         genset, refs["hours_m"], timezone.now() - timedelta(seconds=30), 100, ownership, latest=True
     )
@@ -139,7 +150,37 @@ def seed():
                         "clear_duration_seconds": 0,
                     },
                 }
-            ]
+            ],
+            "monitors": [
+                {
+                    "ref": "boiler_missing",
+                    "document": {
+                        "code": "BOILER_MISSING",
+                        "name": "Boiler energy missing",
+                        "device": refs["boiler"],
+                        "metric": refs["energy_m"],
+                        "condition": "MISSING",
+                        "severity": "WARNING",
+                        "max_age_seconds": 600,
+                        "evaluation_interval": 15,
+                        "abnormal_state": "",
+                    },
+                },
+                {
+                    "ref": "output_stale",
+                    "document": {
+                        "code": "OUTPUT_STALE",
+                        "name": "Genset output stale",
+                        "device": refs["genset"],
+                        "metric": refs["output_m"],
+                        "condition": "STALE",
+                        "severity": "WARNING",
+                        "max_age_seconds": 600,
+                        "evaluation_interval": 15,
+                        "abnormal_state": "",
+                    },
+                },
+            ],
         },
         "maintenance": {
             "runtime": [
@@ -176,6 +217,7 @@ def seed():
         ],
     }
     activated = activate_onboarding(activation, actor=platform.admin)
+    _ = boiler
     payload = {
         "tenant": result["tenant"],
         "organization": result["organization"],
@@ -420,12 +462,24 @@ def maintenance():
         current["ownership"],
         latest=True,
     )
+    # Make the plan due now: a prior "not yet due" evaluation defers it by 60 s.
+    MaintenancePlan.objects.filter(pk=plan.pk).update(next_due_at=timezone.now())
     results = [dispatch_due_maintenance.delay() for _ in range(6)]
     _, elapsed = wait_for(
         "maintenance dispatch", lambda: all(result.ready() for result in results), 90
     )
     orders = WorkOrder.objects.filter(plan=plan)
-    wait_for("work order", orders.exists, 90)
+    try:
+        wait_for("work order", orders.exists, 150)
+    except SystemExit:
+        plan.refresh_from_db()
+        raise SystemExit(
+            f"No work order: next_due_at={plan.next_due_at}, "
+            f"accumulated={plan.runtime_accumulated}, "
+            f"last_observed={plan.runtime_last_observed_at}, "
+            f"baseline={plan.runtime_baseline_at}, "
+            f"results={[repr(r.result) for r in results]}"
+        ) from None
     if orders.count() != 1:
         raise SystemExit(f"Concurrent maintenance dispatch created {orders.count()} work orders.")
     record(
@@ -530,14 +584,113 @@ def broker_recovery():
     )
 
 
-def observability():
+def monitors():
+    """Beat-dispatched stale and missing monitors open exactly one incident each."""
+    from apps.alerts.models import AlertInstance, AlertOccurrence
+
+    current = state()
+    codes = ("BOILER_MISSING", "OUTPUT_STALE")
+    alerts_ = AlertInstance.objects.filter(
+        rule__organization__public_id=current["organization"], rule__code__in=codes
+    )
+    _, opened = wait_for("monitor incidents", lambda: alerts_.count() == len(codes), 120, 2)
+    time.sleep(35)  # At least two further beat cycles must not duplicate incidents.
+    triggered = AlertOccurrence.objects.filter(
+        alert__in=alerts_, occurrence_type="TRIGGERED"
+    ).count()
+    if alerts_.count() != len(codes) or triggered != len(codes):
+        raise SystemExit(f"Monitors produced {alerts_.count()} incidents, {triggered} triggers.")
+    record(
+        "monitors",
+        conditions=["MISSING", "STALE"],
+        incidents=alerts_.count(),
+        triggered_occurrences=triggered,
+        open_seconds=opened,
+    )
+
+
+def calculations():
+    """Concurrent indicator and ESG calculations persist one result each."""
+    from apps.business.models import DerivedMetricValue, EmissionInventoryResult
+    from apps.business.tasks import calculate_emissions, calculate_indicator
+    from apps.devices.models import Device
+    from apps.users.models import User
+    from django.contrib.auth.models import Permission
+    from tests.test_customer_scenarios import _reading
+
+    current = state()
+    refs = current["references"]
+    # A past hour isolated from readings written by the other phases.
+    end = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=6)
+    start = end - timedelta(hours=1)
+    genset = Device.objects.get(public_id=refs["genset"])
+    boiler = Device.objects.get(public_id=refs["boiler"])
+    boiler_ownership = {**current["ownership"], "observed_site_id": str(boiler.site.public_id)}
+    boiler_ownership["observed_location_id"] = None
+    for device, ref, value, ownership in (
+        (genset, "energy_m", 96, current["ownership"]),
+        (genset, "output_m", 12, current["ownership"]),
+        (boiler, "energy_m", 40, boiler_ownership),
+    ):
+        _reading(device, refs[ref], end, value, ownership)
+    analyst = User.objects.get(email="analyst@scenario-utility.test")
+    common = (current["tenant"], current["organization"])
+    period = (start.isoformat(), end.isoformat())
+    indicator_tasks = [
+        calculate_indicator.delay(
+            *common, refs["genset_intensity"], str(analyst.public_id), *period
+        )
+        for _ in range(4)
+    ]
+    emission_tasks = [
+        calculate_emissions.delay(*common, refs["scope2"], str(analyst.public_id), *period)
+        for _ in range(4)
+    ]
+    tasks = indicator_tasks + emission_tasks
+    _, elapsed = wait_for("calculations", lambda: all(task.ready() for task in tasks), 120, 2)
+    failures = [repr(task.result) for task in tasks if task.failed()]
+    values = DerivedMetricValue.objects.filter(formula__public_id=refs["genset_intensity"])
+    results = EmissionInventoryResult.objects.filter(inventory__public_id=refs["scope2"])
+    indicator_ids = {task.result for task in indicator_tasks}
+    emission_ids = {task.result for task in emission_tasks}
+    if failures or values.count() != 1 or results.count() != 1:
+        raise SystemExit(
+            f"Calculations: {values.count()} values, {results.count()} results, {failures}."
+        )
+    value = values.get()
+    # A revoked source grant prevents a further background calculation.
+    role = analyst.organization_memberships.get().role
+    role.permissions.remove(Permission.objects.get(codename="view_derivedmetric"))
+    later = (end.isoformat(), (end + timedelta(hours=1)).isoformat())
+    denied = calculate_indicator.delay(
+        *common, refs["genset_intensity"], str(analyst.public_id), *later
+    )
+    wait_for("revoked calculation", denied.ready, 60, 1)
+    role.permissions.add(Permission.objects.get(codename="view_derivedmetric"))
+    record(
+        "calculations",
+        concurrent_indicator_tasks=4,
+        concurrent_emission_tasks=4,
+        seconds=elapsed,
+        indicator_values=values.count(),
+        indicator_value=str(value.value),
+        distinct_indicator_results=len(indicator_ids),
+        emission_results=results.count(),
+        distinct_emission_results=len(emission_ids),
+        revoked_task_failed=denied.failed(),
+        revoked_task_error=type(denied.result).__name__ if denied.failed() else None,
+        values_after_revocation=values.count(),
+    )
+
+
+def observability(label="observability"):
     import redis
 
     broker = redis.Redis.from_url(settings.CELERY_BROKER_URL)
     inspect = _inspect()
     stats = inspect.stats() or {}
     record(
-        "observability",
+        label,
         queue_depths={queue: broker.llen(queue) for queue in QUEUES},
         workers={
             name: {
@@ -563,11 +716,15 @@ PHASES = {
     "restore_analyst_source": restore_analyst_source,
     "report_revocation_check": report_revocation_check,
     "maintenance": maintenance,
+    "monitors": monitors,
+    "calculations": calculations,
     "schedule_due": schedule_due,
     "schedule_verify": schedule_verify,
     "broker_outage": broker_outage,
     "broker_recovery": broker_recovery,
     "observability": observability,
+    "observability_baseline": lambda: observability("observability_baseline"),
+    "observability_degraded": lambda: observability("observability_degraded"),
 }
 
 if __name__ == "__main__":
