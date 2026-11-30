@@ -161,7 +161,7 @@ def seed():
                         "metric": refs["energy_m"],
                         "condition": "MISSING",
                         "severity": "WARNING",
-                        "max_age_seconds": 600,
+                        "max_age_seconds": 60,
                         "evaluation_interval": 15,
                         "abnormal_state": "",
                     },
@@ -175,7 +175,7 @@ def seed():
                         "metric": refs["output_m"],
                         "condition": "STALE",
                         "severity": "WARNING",
-                        "max_age_seconds": 600,
+                        "max_age_seconds": 60,
                         "evaluation_interval": 15,
                         "abnormal_state": "",
                     },
@@ -446,6 +446,7 @@ def hold_revocation():
 
 
 def maintenance():
+    """Beat re-evaluation creates one order; concurrent forced dispatches add none."""
     from apps.devices.models import Device
     from apps.maintenance.models import MaintenancePlan, WorkOrder
     from apps.maintenance.tasks import dispatch_due_maintenance
@@ -454,6 +455,7 @@ def maintenance():
     current = state()
     plan = MaintenancePlan.objects.get(public_id=current["references"]["genset_service"])
     genset = Device.objects.get(public_id=current["references"]["genset"])
+    orders = WorkOrder.objects.filter(plan=plan)
     _reading(
         genset,
         current["references"]["hours_m"],
@@ -462,28 +464,31 @@ def maintenance():
         current["ownership"],
         latest=True,
     )
-    # Make the plan due now: a prior "not yet due" evaluation defers it by 60 s.
-    MaintenancePlan.objects.filter(pk=plan.pk).update(next_due_at=timezone.now())
-    results = [dispatch_due_maintenance.delay() for _ in range(6)]
-    _, elapsed = wait_for(
-        "maintenance dispatch", lambda: all(result.ready() for result in results), 90
-    )
-    orders = WorkOrder.objects.filter(plan=plan)
+    # 1. Normal Beat scheduling: due deferral is at most 60 s, Beat runs every 60 s.
     try:
-        wait_for("work order", orders.exists, 150)
+        _, natural = wait_for("Beat-created work order", orders.exists, 180, 2)
     except SystemExit:
         plan.refresh_from_db()
         raise SystemExit(
-            f"No work order: next_due_at={plan.next_due_at}, "
+            f"No work order from Beat: next_due_at={plan.next_due_at}, "
             f"accumulated={plan.runtime_accumulated}, "
             f"last_observed={plan.runtime_last_observed_at}, "
-            f"baseline={plan.runtime_baseline_at}, "
-            f"results={[repr(r.result) for r in results]}"
+            f"baseline={plan.runtime_baseline_at}"
         ) from None
-    if orders.count() != 1:
-        raise SystemExit(f"Concurrent maintenance dispatch created {orders.count()} work orders.")
+    # 2. Concurrent duplicate dispatch while the order is active must create nothing.
+    MaintenancePlan.objects.filter(pk=plan.pk).update(next_due_at=timezone.now())
+    results = [dispatch_due_maintenance.delay() for _ in range(6)]
+    _, elapsed = wait_for("maintenance dispatch", lambda: all(r.ready() for r in results), 90)
+    failures = [repr(r.result) for r in results if r.failed()]
+    if failures or orders.count() != 1:
+        raise SystemExit(f"Maintenance produced {orders.count()} orders; failures {failures}.")
     record(
-        "maintenance", concurrent_dispatches=6, dispatch_seconds=elapsed, work_orders=orders.count()
+        "maintenance",
+        beat_created_seconds=natural,
+        concurrent_dispatches=6,
+        dispatch_seconds=elapsed,
+        dispatch_results=[r.result for r in results],
+        work_orders=orders.count(),
     )
 
 
@@ -590,6 +595,7 @@ def monitors():
 
     current = state()
     codes = ("BOILER_MISSING", "OUTPUT_STALE")
+    # MISSING applies a grace period of max_age_seconds after monitor creation.
     alerts_ = AlertInstance.objects.filter(
         rule__organization__public_id=current["organization"], rule__code__in=codes
     )

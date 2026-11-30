@@ -587,3 +587,24 @@ observability snapshot.
   inside scheduled tasks, such as indicator, ESG and poll dispatch. Report
   and derived-alert enqueueing use `on_commit`. Preview rollback therefore
   has no broker or external side effects.
+
+**Fourth run** (3.8 GB free at start, worker concurrency 1). Passed phases:
+
+| Phase | Result |
+| --- | --- |
+| Identity, registration | Passed |
+| `observability_baseline` | Both workers responding, all six queue depths 0 |
+| Alerts | Ten concurrent evaluations produced one incident and one trigger in 2.01 s; web delivery 6.02 s; escalation pending |
+| Worker crash | worker-a SIGKILLed |
+| `observability_degraded` | Only worker-b responding while worker-a was down; queues 0 |
+| Crash recovery | Recovered 8.03 s after release; one run, one artifact |
+| Revocation after queueing | FAILED run, no artifact |
+| Maintenance, now split | (1) normal Beat re-evaluation created the work order 62.09 s after the threshold-crossing reading, with no forced due date. (2) The plan was then forced due and six concurrent `dispatch_due_maintenance` messages all returned 0, leaving one work order. The earlier 90 s failure was a test race against the scheduler's 60 s due deferral, not a defect |
+
+**Monitors phase failed.** The `MISSING` condition applies a grace period
+of `max_age_seconds` measured from monitor creation; a monitor that has
+never had a reading triggers only after that period. The test configured
+600 s and evaluated about eight minutes after seeding, so this is correct
+behavior and a test configuration error. Both monitors now use 60 s. The
+remaining phases did not run. A further full run is required. Teardown
+exit code was 0.
