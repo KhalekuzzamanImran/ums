@@ -616,3 +616,29 @@ extended with a `workers` profile:
      observability.
 4. **Evidence.** Record actual timings and outcomes, and keep eager or
    in-process results out of the Gate 3 evidence.
+
+## Resume point: Gate 3 distributed stage
+
+The distributed qualification infrastructure is committed at `7c544ab`.
+Before resuming, make sure the host has at least about 3 GB of free memory.
+Stop unneeded Docker stacks yourself if necessary: the qualification never
+stops owner containers. Then run:
+
+```powershell
+.\scripts\qualify_distributed.ps1 6>&1 | Tee-Object -FilePath "$env:TEMP\ums-distributed.log"
+```
+
+Expect every phase through `broker_recovery` and `observability` to pass.
+Evidence JSON is copied to the printed evidence directory; record it in
+TEST_STRATEGY.
+
+After that:
+1. Add stale-data, derived and ESG task, telemetry replay and late-result
+   phases.
+2. Do the security review and migration and upgrade qualification.
+3. Do the API compatibility review of the 1.14.0-rc.1 `asset`/`assets`
+   discrimination.
+4. Move to Gate 4 (performance, backup and recovery, deployment).
+
+`GATE_ACCEPTANCE.md` holds the prepared Gate 2 record and the Gate 1 boundary
+recommendation for owner decision.
