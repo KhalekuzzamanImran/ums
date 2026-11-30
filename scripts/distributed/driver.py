@@ -508,9 +508,12 @@ def broker_recovery():
     from apps.reports.models import ReportRun
 
     started = time.monotonic()
-    workers, _ = wait_for(
-        "worker reconnection", lambda: len(_inspect().ping() or {}) >= 2, 180, interval=3
-    )
+
+    def _both_workers():
+        replies = _inspect().ping() or {}
+        return replies if len(replies) >= 2 else None
+
+    workers, _ = wait_for("worker reconnection", _both_workers, 180, interval=3)
     reconnected = round(time.monotonic() - started, 2)
     run = ReportRun.objects.filter(pk=int((EXCHANGE / "outage_run").read_text()))
     _, recovered = wait_for(

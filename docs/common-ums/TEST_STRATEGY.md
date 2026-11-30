@@ -546,3 +546,44 @@ reaching this phase.
 
 Broker-recovery evidence, the observability snapshot and complete stage
 acceptance are therefore still outstanding. Gate 3 is not accepted.
+
+**Third run** (worker concurrency 1, run under host memory load). Every phase
+through the broker outage passed again:
+- Ten concurrent evaluations produced one incident and one trigger;
+  evaluation took 3.06 s and web delivery 7.21 s.
+- worker-b, the other worker this time, was SIGKILLed during report
+  generation; the run recovered 36.13 s after release, with one run and one
+  artifact.
+- Revocation failed the held run with no artifact.
+- Six concurrent maintenance dispatches produced one work order.
+- Two Beat restarts left one run for the slot, which succeeded.
+- Publication failed after 19.5 s while the broker was stopped.
+
+In `broker_recovery`, both waits completed for the first time:
+- both workers answered `ping` after Redis restarted;
+- the run committed during the outage reached SUCCEEDED.
+
+The phase then failed while writing its evidence (a boolean predicate result
+used as the worker list), so the reconnection and recovery durations were not
+recorded and `observability` did not run. The driver is fixed. A final
+complete run is still required for timed broker-recovery evidence and the
+observability snapshot.
+
+### Security audit notes (read-only review)
+
+- **Defaults.** JWT authentication and `IsAuthenticated` are the defaults.
+  The only unauthenticated views are:
+  - login and refresh;
+  - the edge collector API, which uses its own `Edge` token, compares a
+    SHA-256 digest in constant time and requires HTTPS;
+  - the provider receipt callback, which uses HMAC-SHA256 over the timestamp
+    and exact body with constant-time comparison and a five-minute window.
+- **Raw SQL** appears only in `configure_timescale` and health and dependency
+  checks, with constant table names, `quote_name` and bound parameters.
+- **Unsafe constructs.** No `mark_safe`, `eval`, `pickle`, unsafe YAML
+  loading or logging of tokens and passwords.
+- **Preview isolation.** Onboarding and activation preview call only
+  configuration services. Direct broker publication (`.delay`) appears only
+  inside scheduled tasks, such as indicator, ESG and poll dispatch. Report
+  and derived-alert enqueueing use `on_commit`. Preview rollback therefore
+  has no broker or external side effects.
