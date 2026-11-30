@@ -83,7 +83,7 @@ try {
     Invoke-Driver 'verify'
     Invoke-Driver 'seed'
     $env:UMS_LICENSE_KEYS = (& docker compose -p $project -f $composeFile @profiles run --rm --entrypoint cat driver /qualification/license_keys.json) -join ''
-    Invoke-Compose @('up', '-d', 'worker-a', 'worker-b', 'beat')
+    Invoke-Compose @('up', '-d', 'worker-a', 'worker-b', 'modbus-worker', 'modbus-sim', 'beat')
     Start-Sleep -Seconds 15
     Invoke-Driver 'registration'
     Invoke-Driver 'observability_baseline'
@@ -112,6 +112,7 @@ try {
     Invoke-Driver 'maintenance'
     Invoke-Driver 'monitors'
     Invoke-Driver 'calculations'
+    Invoke-Driver 'collection_late'
 
     # Scheduler restarts around a due slot must not duplicate the slot's run.
     Invoke-Driver 'schedule_due'

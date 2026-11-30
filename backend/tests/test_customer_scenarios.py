@@ -32,6 +32,7 @@ from apps.notifications.models import NotificationDelivery
 from apps.notifications.tasks import dispatch_pending, route_recent_occurrences
 from apps.reports.models import ReportRun, ReportSchedule
 from apps.reports.tasks import dispatch_due_reports, generate_report
+from apps.scheduler.models import CollectionSchedule
 from apps.telemetry.models import LatestNumericTelemetry, NumericTelemetry
 from apps.tenancy.models import Tenant
 from apps.users.models import User
@@ -1151,10 +1152,35 @@ def _scenario_b(platform, settings, tmp_path):
         "collectors": [],
         "active_alert_rules": 1,
         "active_maintenance_plans": 2,
+        "active_collection_schedules": 0,
         "active_schedules": 1,
     }
     again = activate_onboarding(activation, actor=platform.admin)
     assert again["version"] == activated["version"], "Unchanged activation must not add a revision."
+
+    # Staged polling is activated only by an explicit, audited, idempotent request.
+    polling = {
+        "schema": ACTIVATION,
+        "organization": result["organization"],
+        "collection": [{"ref": "genset_polling", "device": "@genset"}],
+    }
+    preview = preview_activation(polling, actor=platform.admin)
+    assert preview["status"]["active_collection_schedules"] == 1
+    assert not CollectionSchedule.objects.filter(device=genset, is_active=True).exists()
+    started = activate_onboarding(polling, actor=platform.admin)
+    assert started["status"]["active_collection_schedules"] == 1
+    assert {action["action"] for action in started["actions"]} == {"ACTIVATED"}
+    assert activate_onboarding(polling, actor=platform.admin)["version"] == started["version"]
+    stopped = activate_onboarding(
+        {
+            "schema": ACTIVATION,
+            "organization": result["organization"],
+            "deactivate": {"collection": ["@genset"]},
+        },
+        actor=platform.admin,
+    )
+    assert stopped["status"]["active_collection_schedules"] == 0
+    assert not genset.endpoints.filter(is_active=True).exists()
 
     period = {"start": start.isoformat(), "end": now.isoformat()}
     analyst_client, operator_client = _client(analyst), _client(operator)

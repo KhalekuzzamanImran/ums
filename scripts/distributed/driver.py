@@ -101,6 +101,11 @@ def seed():
 
     platform = Platform(settings)
     manifest = utility_manifest()
+    # Synthetic Modbus endpoint on the isolated network; never real equipment.
+    document = manifest["protocols"][0]["document"]
+    document.update({"address": "modbus-sim", "port": 5020})
+    document["options"]["timeout_seconds"] = 25
+    manifest["collection"]["profiles"][0]["timeout_seconds"] = 25
     result = platform.onboard(
         manifest, ["alerts", "business", "maintenance", "notifications", "utility"]
     )
@@ -245,9 +250,15 @@ def registration():
         "apps.reports.tasks.generate_report",
         "apps.maintenance.tasks.dispatch_due_maintenance",
     }
-    workers = sorted(registered)
-    if len(workers) < 2:
-        raise SystemExit(f"Expected two workers, found {workers}.")
+    workers = sorted(name for name in registered if name.startswith("worker-"))
+    collectors = sorted(name for name in registered if name.startswith("modbus@"))
+    if len(workers) < 2 or len(collectors) != 1:
+        raise SystemExit(
+            f"Expected two general and one collector worker, found {sorted(registered)}."
+        )
+    collector_queues = {queue["name"] for queue in queues.get(collectors[0], [])}
+    if collector_queues != {"collector.modbus"}:
+        raise SystemExit(f"Collector worker consumes {sorted(collector_queues)}.")
     for worker in workers:
         missing = expected - set(registered[worker])
         if missing:
@@ -255,7 +266,14 @@ def registration():
         consumed = {queue["name"] for queue in queues.get(worker, [])}
         if not set(QUEUES) <= consumed:
             raise SystemExit(f"{worker} does not consume {sorted(set(QUEUES) - consumed)}.")
-    record("registration", workers=workers, queues=list(QUEUES), checked_tasks=sorted(expected))
+    record(
+        "registration",
+        workers=workers,
+        collector_workers=collectors,
+        queues=list(QUEUES),
+        collector_queues=sorted(collector_queues),
+        checked_tasks=sorted(expected),
+    )
 
 
 def _latest_energy(value):
@@ -689,6 +707,103 @@ def calculations():
     )
 
 
+def collection_late():
+    """A late poll result after watchdog expiry is rejected; the next poll ingests once."""
+    from apps.configuration.services.onboarding_activation import activate_onboarding
+    from apps.devices.models import Device
+    from apps.scheduler.models import PollRun, PollRunAttempt
+    from apps.scheduler.services.runtime import SchedulerService
+    from apps.telemetry.models import NumericTelemetry
+    from apps.users.models import User
+
+    current = state()
+    refs = current["references"]
+    hold, release = EXCHANGE / "modbus.hold", EXCHANGE / "modbus.release"
+    release.unlink(missing_ok=True)
+    hold.write_text("hold")
+    admin = User.objects.get(email="scenario-platform@example.test")
+    activation = {
+        "schema": "common_ums.activation.v1",
+        "organization": current["organization"],
+        "collection": [{"ref": "genset_polling", "device": refs["genset"]}],
+    }
+    activated = activate_onboarding(activation, actor=admin)
+    genset = Device.objects.get(public_id=refs["genset"])
+    runs = PollRun.objects.filter(device=genset)
+    telemetry = NumericTelemetry.objects.filter(device=genset, source_protocol="MODBUS_TCP")
+
+    def blocked_attempt():
+        return PollRunAttempt.objects.filter(
+            poll_run__device=genset, status="RUNNING", poll_run__status="RUNNING"
+        ).first()
+
+    attempt, claimed = wait_for("a collector blocked in its Modbus read", blocked_attempt, 90, 0.5)
+    run = attempt.poll_run
+    before = telemetry.count()
+    expired = SchedulerService.recover_stale(max_age_seconds=0)
+    release.write_text("release")
+
+    def finished():
+        active = _inspect().active() or {}
+        return not any(
+            task["name"] == "collectors.modbus.execute_poll_run"
+            for tasks in active.values()
+            for task in tasks
+        )
+
+    wait_for("the late collector result", finished, 90, 1)
+    time.sleep(3)
+    run.refresh_from_db()
+    attempt.refresh_from_db()
+    late_rows = telemetry.count() - before
+    if run.status != "FAILED" or run.error_code != "STALE_RUN" or late_rows:
+        raise SystemExit(
+            f"Late result was not rejected: run {run.status}/{run.error_code}, rows {late_rows}."
+        )
+    hold.unlink(missing_ok=True)
+    release.unlink(missing_ok=True)
+    succeeded = runs.filter(status="SUCCEEDED")
+    _, recovered = wait_for("next successful poll", succeeded.exists, 150, 2)
+    good = succeeded.order_by("pk").first()
+    rows = list(
+        telemetry.filter(observed_at__gte=good.started_at).values(
+            "observed_tenant_id",
+            "observed_organization_id",
+            "observed_site_id",
+            "observed_location_id",
+        )
+    )
+    expected = {key: str(value) if value else None for key, value in current["ownership"].items()}
+    owned = all(
+        {key: str(value) if value else None for key, value in row.items()} == expected
+        for row in rows
+    )
+    if not rows or not owned:
+        raise SystemExit(f"Successful poll ingested {len(rows)} rows; ownership ok={owned}.")
+    deactivated = activate_onboarding(
+        {
+            "schema": "common_ums.activation.v1",
+            "organization": current["organization"],
+            "deactivate": {"collection": [refs["genset"]]},
+        },
+        actor=admin,
+    )
+    record(
+        "collection_late",
+        activation_status=activated["status"]["active_collection_schedules"],
+        blocked_attempt_seconds=claimed,
+        watchdog_expired_runs=expired,
+        late_run_status=run.status,
+        late_run_error=run.error_code,
+        late_attempt_status=attempt.status,
+        rows_from_late_result=late_rows,
+        next_success_seconds=recovered,
+        rows_from_next_poll=len(rows),
+        ownership_matches=owned,
+        collection_after_deactivation=deactivated["status"]["active_collection_schedules"],
+    )
+
+
 def observability(label="observability"):
     import redis
 
@@ -724,6 +839,7 @@ PHASES = {
     "maintenance": maintenance,
     "monitors": monitors,
     "calculations": calculations,
+    "collection_late": collection_late,
     "schedule_due": schedule_due,
     "schedule_verify": schedule_verify,
     "broker_outage": broker_outage,

@@ -97,6 +97,17 @@ services:
     entrypoint: ["/venv/bin/python", "-m", "celery", "-A", "config", "worker"]
     command: ["-n", "worker-b@%h", "-Q", "scheduler,operations,notifications,business,reports,telemetry", "--concurrency=1", "-l", "INFO"]
 
+  modbus-worker:
+    <<: *runner
+    profiles: [workers]
+    entrypoint: ["/venv/bin/python", "-m", "celery", "-A", "config", "worker"]
+    command: ["-n", "modbus@%h", "-Q", "collector.modbus", "--concurrency=1", "-l", "INFO"]
+
+  modbus-sim:
+    <<: *runner
+    profiles: [workers]
+    entrypoint: ["/venv/bin/python", "/workspace/distributed/modbus_sim.py"]
+
   beat:
     <<: *runner
     profiles: [workers]
