@@ -1,0 +1,194 @@
+# Common UMS production stack (Linux Docker host).
+# Usage: docker compose -p ums -f infrastructure/production/compose.production.yml \
+#          --env-file /etc/ums/ums.env <command>
+# Secrets live only in the owner-managed env file (see ums.env.example). Only the
+# TLS reverse proxy publishes ports; PostgreSQL and Redis stay on the internal network.
+# Migrations never run automatically: use `--profile migrate run --rm migrate`.
+x-app: &app
+  image: ${UMS_IMAGE:?Set the released application image}
+  env_file: ${UMS_ENV_FILE:?Set the path of the owner-managed environment file}
+  environment:
+    DJANGO_SETTINGS_MODULE: config.settings.production
+    DATABASE_URL: postgresql://ums:${POSTGRES_PASSWORD:?}@db:5432/ums
+    REDIS_CACHE_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
+    REDIS_BROKER_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/1
+    CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:?}@redis:6379/2
+    REPORT_STORAGE_ROOT: /var/lib/ums/reports
+    OBJECT_STORAGE_BACKEND: local
+  networks: [data]
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: {max-size: "20m", max-file: "5"}
+
+x-worker: &worker
+  <<: *app
+  entrypoint: ["celery", "-A", "config", "worker"]
+  stop_grace_period: 90s
+  depends_on:
+    schema-check: {condition: service_completed_successfully}
+    redis: {condition: service_healthy}
+
+services:
+  db:
+    image: timescale/timescaledb:2.32.1-pg17
+    environment:
+      POSTGRES_DB: ums
+      POSTGRES_USER: ums
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks: [data]
+    restart: unless-stopped
+    stop_grace_period: 120s
+    shm_size: 512m
+    mem_limit: ${DB_MEMORY_LIMIT:-4g}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ums -d ums"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?}", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks: [data]
+    restart: unless-stopped
+    mem_limit: ${REDIS_MEMORY_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    logging: *logging
+
+  migrate:
+    <<: *app
+    profiles: [migrate]
+    restart: "no"
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  schema-check:
+    <<: *app
+    restart: "no"
+    command: ["python", "manage.py", "migrate", "--check"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  static:
+    <<: *app
+    restart: "no"
+    user: "0:0"
+    entrypoint: ["sh", "-c", "cp -r /app/backend/staticfiles/. /static/"]
+    volumes:
+      - static:/static
+
+  api:
+    <<: *app
+    networks: [data, edge]
+    stop_grace_period: 40s
+    mem_limit: ${API_MEMORY_LIMIT:-1g}
+    cpus: ${API_CPUS:-2}
+    volumes:
+      - reports:/var/lib/ums/reports
+    depends_on:
+      schema-check: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request as u;
+          r=u.Request('http://127.0.0.1:8000/health/ready/',
+          headers={'X-Forwarded-Proto':'https','Host':'localhost'});
+          u.urlopen(r, timeout=5)
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  scheduler-worker:
+    <<: *worker
+    command: ["-Q", "scheduler", "--concurrency=2", "-l", "INFO"]
+    mem_limit: ${WORKER_MEMORY_LIMIT:-768m}
+
+  collector-worker:
+    <<: *worker
+    # Collectors reach field devices; only they and the operations worker have egress.
+    networks: [data, egress]
+    command: ["-Q", "collector.snmp,collector.modbus", "--concurrency=8", "-l", "INFO"]
+    mem_limit: ${WORKER_MEMORY_LIMIT:-768m}
+
+  telemetry-worker:
+    <<: *worker
+    command: ["-Q", "telemetry", "--concurrency=4", "-l", "INFO"]
+    mem_limit: ${WORKER_MEMORY_LIMIT:-768m}
+
+  operations-worker:
+    <<: *worker
+    networks: [data, egress]
+    command: ["-Q", "operations,notifications,business,reports", "--concurrency=4", "-l", "INFO"]
+    mem_limit: ${WORKER_MEMORY_LIMIT:-768m}
+    volumes:
+      - reports:/var/lib/ums/reports
+
+  beat:
+    <<: *app
+    entrypoint: ["celery", "-A", "config", "beat"]
+    command: ["-l", "INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    mem_limit: 256m
+    depends_on:
+      schema-check: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  proxy:
+    image: nginx:1.27-alpine
+    networks: [edge]
+    ports:
+      - "${UMS_HTTPS_BIND:-0.0.0.0:443}:443"
+      - "${UMS_HTTP_BIND:-0.0.0.0:80}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${UMS_TLS_DIRECTORY:?Set the directory holding fullchain.pem and privkey.pem}:/etc/nginx/tls:ro
+      - static:/srv/static:ro
+    depends_on:
+      api: {condition: service_healthy}
+    restart: unless-stopped
+    logging: *logging
+
+  backup:
+    image: timescale/timescaledb:2.32.1-pg17
+    profiles: [backup]
+    networks: [data]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - ${UMS_BACKUP_DIRECTORY:?Set the backup directory}:/backups
+    entrypoint: ["sh", "-ec"]
+    command:
+      - >-
+        stamp=$$(date -u +%Y%m%dT%H%M%SZ);
+        pg_dump -h db -U ums -d ums -Fc -f /backups/ums-$$stamp.dump;
+        pg_restore --list /backups/ums-$$stamp.dump > /dev/null;
+        echo /backups/ums-$$stamp.dump
+
+networks:
+  data:
+    internal: true
+  edge: {}
+  egress: {}
+
+volumes:
+  db_data:
+  redis_data:
+  reports:
+  static:
