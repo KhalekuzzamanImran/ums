@@ -152,3 +152,9 @@ Rejected inputs are:
 | Requirement | Evidence | Remaining gap |
 | --- | --- | --- |
 | DASH-01 trends | `equipment_runtime_trend` and `equipment_ratio_trend` bucket the existing runtime and ratio calculations. `alert_trend` counts `TRIGGERED` occurrences exactly over the authorized filter scope; `recent_alerts` is bounded with an exact total. Covered by `test_equipment_and_operational_trend_handlers` | Multi-asset and site comparison widgets |
+
+## Report source catalog
+
+| Requirement | Evidence | Remaining gap |
+| --- | --- | --- |
+| RPT-02 | `apps/reports/services/equipment.py`; `tests/test_equipment_reports.py` checks CSV row values, XLSX cells, PDF output, null-not-zero buckets, omission of recipient and body content, revocation before request and after generation, and release switches | Scheduled and distributed execution of the new sources is covered by the existing RPT-01 lifecycle; distributed worker acceptance remains Gate 3 |

@@ -54,6 +54,15 @@ STAGES = {
         "postgres",
         "backend/tests/test_provider_receipts.py::test_provider_receipts_authenticate_are_idempotent_and_reject_stale_or_conflicting",
     ],
+    "dashboards-reports": [
+        "-m",
+        "postgres",
+        "-vv",
+        "-o",
+        "faulthandler_timeout=240",
+        "backend/tests/test_equipment_reports.py",
+        "backend/tests/test_workspace_templates.py",
+    ],
     "equipment-analytics": [
         "-m",
         "postgres",

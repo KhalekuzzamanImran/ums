@@ -495,3 +495,11 @@ given.
 Unchanged reapplication returns the existing revision. `--readiness`
 reports collection readiness per widget and missing recommended widgets.
 `--history` lists revisions.
+
+## Additional report sources
+
+The four sources listed in the API inventory reuse existing calculations and
+authorization. `.\scripts\qualify_common_ums.ps1 -Stage dashboards-reports`
+runs the focused template and report tests with `faulthandler_timeout=240`.
+An earlier run stalled for about 20 minutes during host memory pressure. The
+stall did not reproduce; two later runs finished in about 84 seconds.

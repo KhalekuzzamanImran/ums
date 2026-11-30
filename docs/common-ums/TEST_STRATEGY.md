@@ -385,3 +385,20 @@ migration autodetection and diff checks passed. OpenAPI `1.11.0-rc.1` passed
 strict generation. Against 1.10.0-rc.1, it adds an optional `bucket_hours`
 query parameter, optional response fields and four equipment widget-kind
 enum values. No existing path, parameter or property was removed or changed.
+
+## Equipment, delivery and maintenance report qualification
+
+Focused stage `dashboards-reports` (pinned Linux runner, PostgreSQL 17.12):
+four passed in 84.76 seconds. An earlier attempt stalled for about 20 minutes
+while the host was under memory pressure. The rerun, with
+`faulthandler_timeout=240`, did not stall. It exposed one brittle string
+assertion on float-derived quantities, which was corrected.
+
+Ordinary PostgreSQL 17.12 regression: 139 passed, three subtests passed, two
+TimescaleDB cases deselected, 370.41 seconds (launcher 416.36 seconds),
+exit 0. Coverage was 86.50% (11,590 statements, 1,565 missed). The focused
+mounted BMS stage on TimescaleDB 2.32.1 passed one case in 53.62 seconds,
+exit 0, with 49.51% focused coverage. No targeted warning or teardown
+failures were reported. Lock, Ruff, Django check, migration autodetection
+and diff checks passed. No API paths changed; the new sources use the
+existing report routes.

@@ -131,3 +131,18 @@ optional `publish` (default false). The command equivalent is
 `configure_workspace_templates` with `--catalog`, `--preview`, default draft,
 `--publish`, `--readiness` and `--history`.
 [OpenAPI v1.10.0-rc.1](openapi/v1.10.0-rc.1-dashboard-templates.yaml).
+
+Additional registered report sources use the existing report run, schedule,
+progress and artifact routes (no new paths):
+
+| Handler key | Parameters | Rows |
+| --- | --- | --- |
+| `equipment.runtime_period.v1` | `asset`, `role`, `start`, `end`, optional integer `bucket_hours` | runtime seconds, availability percent and completeness per period or bucket |
+| `equipment.ratio_period.v1` | `asset`, `metric` (`intensity` or `energy_efficiency`), `consumption_role`, `production_role`, `start`, `end`, optional `bucket_hours` | value, unit, completeness and input quantities; unavailable values are empty, never zero |
+| `notifications.delivery_history.v1` | `start`, `end` (at most 500 deliveries) | schedule and send times, channel, event, status, provider state, attempts and alert UUID; recipient, subject and body are omitted |
+| `maintenance.plan_schedule.v1` | `asset` | plan code, title, trigger, interval, next due date and runtime progress |
+
+Site comparison and utility distribution are provided by
+`utility.rollup_period.v1` (per-site and per-source rows with share
+percentages). Each source re-authorizes the requester or scheduled execution
+identity at request, generation and download time.
