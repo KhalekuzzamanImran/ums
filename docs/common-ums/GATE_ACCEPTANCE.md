@@ -46,3 +46,20 @@ Recommendation: close Gate 1 for the backend at layer 1 and record layers 2
 and 3 as external acceptance dependencies of the edge collector deliverable.
 Any further normalized event mapping (for example, MQTT-native alarm events)
 needs an approved event contract before backend work.
+
+## Gate 3 — technical acceptance record (draft, not ready for closure)
+
+| Area | Evidence | Status |
+| --- | --- | --- |
+| Distributed alerts, delivery, crash recovery (both workers), post-queue revocation, scheduler restart, broker outage | Distributed runs 1–4 | Passed in repeated real runs |
+| Broker recovery (reconnect plus durable run) | Run 3 | Both waits completed; timings not yet recorded |
+| Maintenance: Beat re-evaluation and concurrent duplicates | Run 4: Beat created the order in 62.09 s; six forced dispatches returned 0 | Passed |
+| Stale and missing monitors, concurrent indicator and ESG calculations, calculation revocation | Harness phases implemented; MISSING grace window corrected | Pending a full run |
+| Late collection results, expired attempts, watchdog, ingestion ownership | Modbus TCP simulator phase and explicit `collection` activation implemented | Pending a full run |
+| Observability (baseline, degraded, final) | Baseline and degraded snapshots recorded in run 4 | Final snapshot pending |
+| Migration reversal and upgrade (`configuration.0005`) | `test_onboarding_migration.py` passed locally | Pending the ordinary regression |
+| API compatibility (`asset`/`assets`) | Compatibility assertions passed locally; contract documented as a behavior change | Pending the ordinary regression |
+| Static security review | Recorded in TEST_STRATEGY | Done |
+| Ordinary PostgreSQL and mounted BMS regressions on the current HEAD | — | Pending |
+
+Gate 3 cannot close until the pending rows have qualification evidence.

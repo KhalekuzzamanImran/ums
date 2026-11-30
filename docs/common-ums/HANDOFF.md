@@ -642,3 +642,24 @@ After that:
 
 `GATE_ACCEPTANCE.md` holds the prepared Gate 2 record and the Gate 1 boundary
 recommendation for owner decision.
+
+## Resume point after `3401256` (host memory below 3 GB)
+
+Implemented since `a6a0f4e`, with qualification pending:
+- Distributed harness phases: monitors, calculations, collection late
+  result through a Modbus TCP simulator, labelled observability, measured
+  outage window, and the deterministic maintenance split.
+- The explicit `collection` activation and deactivation section, covered in
+  scenario B.
+- The migration reversal and upgrade test (passed locally).
+- API compatibility assertions (passed locally).
+- The production Dockerfile, Compose stack and runbook (not built).
+
+Next, with at least about 3 GB of free memory, run these sequentially:
+1. `.\scripts\qualify_distributed.ps1`
+2. `.\scripts\qualify_common_ums.ps1 -Stage postgres`
+3. `.\scripts\qualify_common_ums.ps1 -Stage bms-timescale`
+4. Build `Dockerfile.production`, then bring up `compose.production.yml` in a
+   disposable project with a self-signed certificate. Verify the schema gate,
+   `/health/ready/`, graceful stop and backup/restore timing.
+5. Performance benchmarks.
