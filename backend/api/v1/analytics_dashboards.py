@@ -52,6 +52,8 @@ class AnalyticsDashboardsView(ReleaseControlledView):
 
 RESULTS = {
     "rollup_total": UtilityRollupResult,
+    "site_comparison": UtilityRollupResult,
+    "utility_distribution": UtilityRollupResult,
     "rollup_trend": UtilityRollupTrendResult,
     "emissions": EmissionHistoryResult,
 }
@@ -64,7 +66,7 @@ class AnalyticsWidgetView(ReleaseControlledView):
         parameters=[AnalyticsWidgetQuery],
         responses=PolymorphicProxySerializer(
             component_name="AnalyticsWidgetData",
-            serializers=list(RESULTS.values()),
+            serializers=list(dict.fromkeys(RESULTS.values())),
             resource_type_field_name=None,
         ),
     )

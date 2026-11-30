@@ -581,3 +581,38 @@ The `common_ums.activation.v1` manifest names the `organization`. It resolves
 **Customer acceptance.** `backend/tests/test_customer_scenarios.py` builds
 Scenario A (BMS) and Scenario B (utility) entirely from these manifests and
 exercises them through the primary router.
+
+## Next executable task: Gate 3 distributed worker qualification
+
+Gate 2 functional requirements are qualified; record owner closure. Then
+build an isolated distributed stage. Use `compose.qualification.yml`
+extended with a `workers` profile:
+
+1. **Services.** Use a loopback-only `redis:7-alpine` with tmpfs storage. Run
+   Celery worker containers from the pinned runner image with the locked
+   environment, joined to the qualification PostgreSQL network namespace
+   (like the runner). They use a dedicated disposable database, not the
+   pytest test database, and the queues `scheduler`, `operations`,
+   `notifications`, `business` and `reports`. Add one `celery beat`
+   container.
+2. **Driver.** A Python driver in the runner migrates the database and seeds
+   a synthetic tenant through the onboarding and activation manifests from
+   `test_customer_scenarios.py`. It then lets Beat and the workers run:
+   - numeric and derived alert evaluation
+   - routing and dispatch
+   - runtime maintenance
+   - scheduled report generation
+   - indicator and ESG calculations
+
+   It polls the database for outcomes, with bounded timeouts.
+3. **Fault injection from the PowerShell launcher:**
+   - kill and restart a worker mid-task and verify claim lease recovery
+     (`recover_expired_deliveries`, poll watchdog);
+   - restart Beat and verify no duplicate report runs (slot uniqueness);
+   - start two workers on the same queue to test concurrent duplicate
+     prevention;
+   - verify that late results are rejected;
+   - inspect queue depth with `celery inspect` and Redis `LLEN` for
+     observability.
+4. **Evidence.** Record actual timings and outcomes, and keep eager or
+   in-process results out of the Gate 3 evidence.

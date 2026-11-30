@@ -8,7 +8,9 @@ from apps.workspace.services import _published
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 
-KINDS = {"rollup_total", "rollup_trend", "emissions"}
+# Site comparison and utility distribution render the per-site and per-source
+# shares that the rollup read already returns.
+KINDS = {"rollup_total", "rollup_trend", "emissions", "site_comparison", "utility_distribution"}
 
 
 def _binding(widget, organization):

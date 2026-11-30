@@ -46,7 +46,14 @@ RUNTIME_KINDS = {"runtime", "availability", "runtime_trend", "availability_trend
 INTENSITY_KINDS = {"intensity", "energy_intensity", "specific_fuel_consumption", "intensity_trend"}
 EFFICIENCY_KINDS = {"energy_efficiency", "efficiency_trend"}
 RATIO_KINDS = INTENSITY_KINDS | EFFICIENCY_KINDS
-KINDS = RUNTIME_KINDS | RATIO_KINDS | {"readiness", "freshness"}
+COMPARISONS = {
+    "runtime_comparison": "runtime",
+    "availability_comparison": "availability",
+    "efficiency_comparison": "energy_efficiency",
+    "intensity_comparison": "intensity",
+}
+MAX_COMPARED_ASSETS = 10
+KINDS = RUNTIME_KINDS | RATIO_KINDS | {"readiness", "freshness"} | COMPARISONS.keys()
 WIDGET_KINDS = tuple(sorted(KINDS))
 FUEL_DIMENSIONS = {"mass", "volume"}
 MAX_FRESHNESS_AGE = 604800
@@ -58,11 +65,13 @@ FIELDS = {
     "readiness": _BASE,
     "freshness": _BASE | {"role", "max_age_seconds"},
 }
+FIELDS.update({kind: FIELDS[base] - {"asset"} | {"assets"} for kind, base in COMPARISONS.items()})
 SWITCHES = {
     **dict.fromkeys(RUNTIME_KINDS | RATIO_KINDS, ("UTILITY_ANALYTICS_API_ENABLED",)),
     "readiness": (),
     "freshness": ("BMS_TELEMETRY_API_ENABLED",),
 }
+SWITCHES.update({kind: SWITCHES[base] for kind, base in COMPARISONS.items()})
 FIXED_UNITS = {
     "runtime": "s",
     "availability": "%",
@@ -74,8 +83,15 @@ FIXED_UNITS = {
 }
 
 
+def _singles(widget):
+    """Expand a comparison into the equivalent single-asset widgets."""
+    base = COMPARISONS[widget["kind"]]
+    shared = {key: value for key, value in widget.items() if key != "assets"}
+    return [{**shared, "kind": base, "asset": asset} for asset in widget["assets"]]
+
+
 def _roles(widget):
-    kind = widget["kind"]
+    kind = COMPARISONS.get(widget["kind"], widget["kind"])
     if kind in RATIO_KINDS:
         return [widget["consumption_role"], widget["production_role"]]
     if kind == "readiness":
@@ -131,6 +147,25 @@ def _validate_ratio(kind, consumption, production):
 def validate_equipment_analytics_dashboards(organization, dashboards):
     def bind(widget):
         kind = widget["kind"]
+        if isinstance(kind, str) and kind in COMPARISONS:
+            assets = widget.get("assets")
+            if (
+                widget.keys() - {"code", "label", "x", "y", "width", "height", "display"}
+                != FIELDS[kind]
+                or not isinstance(assets, list)
+                or not 2 <= len(assets) <= MAX_COMPARED_ASSETS
+                or len(set(map(str, assets))) != len(assets)
+            ):
+                raise ValueError("Comparisons need 2 to 10 distinct equipment UUIDs.")
+            units = set()
+            for single in _singles(widget):
+                bind(single)
+                asset = _asset(organization, single["asset"])
+                bindings = resolve_role_bindings(asset, _roles(single))
+                units.add(_unit(single, bindings))
+            if len(units) != 1:
+                raise ValueError("Compared equipment must report results in the same unit.")
+            return
         if (
             not isinstance(kind, str)
             or kind not in KINDS
@@ -181,6 +216,10 @@ def _authorize(request, widget):
     from api.v1.equipment import _equipment_scope
 
     kind = widget["kind"]
+    if kind in COMPARISONS:
+        # Every compared asset must be readable; partial comparisons are never shown.
+        results = [_authorize(request, single) for single in _singles(widget)]
+        return results[0][0], None, [bindings for _, _, bindings in results]
     if not settings.EQUIPMENT_API_ENABLED or not all(
         getattr(settings, name) for name in SWITCHES[kind]
     ):
@@ -218,6 +257,8 @@ def _authorize(request, widget):
 
 def _unit(widget, bindings):
     kind = widget["kind"]
+    if kind in COMPARISONS:
+        return _unit(_singles(widget)[0], bindings[0])
     if kind in FIXED_UNITS:
         return FIXED_UNITS[kind]
     if kind in INTENSITY_KINDS:
@@ -255,6 +296,7 @@ def _envelope(kind, **values):
         "sources": [],
         "roles": None,
         "buckets": None,
+        "comparison": None,
         **values,
     }
 
@@ -346,7 +388,35 @@ def _trend_completeness(buckets):
     return "COMPLETE" if all(b["completeness"] == "COMPLETE" for b in buckets) else "PARTIAL"
 
 
+def _compare(request, widget, *, start, end, bucket_hours):
+    if start is None or end is None or bucket_hours is not None:
+        raise ValueError("Comparisons require start and end and do not accept buckets.")
+    _authorize(request, widget)
+    entries = []
+    for single in _singles(widget):
+        result = _read(request, single, start=start, end=end)
+        entries.append(
+            {
+                "asset": single["asset"],
+                "value": result["value"],
+                "unit": result["unit"],
+                "completeness": result["completeness"],
+            }
+        )
+    complete = all(entry["completeness"] == "COMPLETE" for entry in entries)
+    return _envelope(
+        widget["kind"],
+        unit=entries[0]["unit"],
+        completeness="COMPLETE" if complete else "PARTIAL",
+        start=start,
+        end=end,
+        comparison=entries,
+    )
+
+
 def _read(request, widget, *, start, end, bucket_hours=None):
+    if widget["kind"] in COMPARISONS:
+        return _compare(request, widget, start=start, end=end, bucket_hours=bucket_hours)
     organization, asset, bindings = _authorize(request, widget)
     user, location, kind = request.user, request.location_context, widget["kind"]
     if kind in RUNTIME_KINDS | RATIO_KINDS and (start is None or end is None):

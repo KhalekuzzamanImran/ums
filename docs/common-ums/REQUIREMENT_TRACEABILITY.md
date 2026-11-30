@@ -175,3 +175,18 @@ Rejected inputs are:
 Gate 2 status: onboarding, reporting, templates, navigation and both
 synthetic customers are qualified. DASH-01 still lacks multi-asset and site
 comparison widgets, so Gate 2 remains open.
+
+## Gate 2 functional acceptance evidence
+
+Every functional requirement listed for Gate 2 now has PostgreSQL
+qualification evidence: DASH-01, NAV-01, RPT-01/RPT-02, ONB-01, SCN-A and
+SCN-B. Formal closure of Gate 2 is recorded by the owner under the
+established protocol.
+
+Gate 1 remains open:
+- OPS-03 backend coverage is limited to the commissioned SNMPv3 event path,
+  plus MQTT and RTU through measurement ingestion.
+- Receiver wire runtime and field protocol acceptance belong to the
+  independent edge application.
+
+Gates 3 and 4 have not started.

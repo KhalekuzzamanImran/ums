@@ -20,7 +20,8 @@ class EquipmentAnalyticsWidgetDefinition(serializers.Serializer):
     code = serializers.CharField()
     label = serializers.CharField()
     kind = serializers.ChoiceField(choices=WIDGET_KINDS)
-    asset = serializers.UUIDField()
+    asset = serializers.UUIDField(required=False)
+    assets = serializers.ListField(child=serializers.UUIDField(), required=False)
     role = serializers.CharField(required=False)
     consumption_role = serializers.CharField(required=False)
     production_role = serializers.CharField(required=False)
@@ -74,6 +75,13 @@ class EquipmentAnalyticsBucket(serializers.Serializer):
     completeness = serializers.CharField()
 
 
+class EquipmentAnalyticsComparison(serializers.Serializer):
+    asset = serializers.UUIDField()
+    value = serializers.CharField(allow_null=True)
+    unit = serializers.CharField(allow_null=True)
+    completeness = serializers.CharField()
+
+
 class EquipmentAnalyticsWidgetData(serializers.Serializer):
     kind = serializers.ChoiceField(choices=WIDGET_KINDS)
     value = serializers.CharField(
@@ -91,6 +99,12 @@ class EquipmentAnalyticsWidgetData(serializers.Serializer):
     evaluated_at = serializers.DateTimeField(allow_null=True)
     sources = EquipmentAnalyticsSource(many=True)
     roles = EquipmentRoleReadiness(many=True, allow_null=True)
+    comparison = EquipmentAnalyticsComparison(
+        many=True,
+        allow_null=True,
+        required=False,
+        help_text="Comparison kinds only; one entry per compared asset.",
+    )
     buckets = EquipmentAnalyticsBucket(
         many=True,
         allow_null=True,

@@ -237,3 +237,33 @@ The platform-superuser routes `POST onboarding/activation/preview/` and
 Apply responses carry `Cache-Control: no-store`. Any `collector_credentials`
 are returned exactly once and must be delivered to the collector host
 securely.
+
+## Comparison widgets (v1.14.0-rc.1)
+
+[OpenAPI v1.14.0-rc.1](openapi/v1.14.0-rc.1-comparisons.yaml) adds:
+
+- **Equipment comparison kinds:** `runtime_comparison`,
+  `availability_comparison`, `efficiency_comparison` and
+  `intensity_comparison`.
+  - They bind `assets`, a list of 2 to 10 distinct UUIDs, plus the roles of
+    the base kind. They do not have `asset`.
+  - Each asset is computed and authorized exactly as the single-asset kind
+    would be.
+  - The data response has `value: null` and a `comparison` list with an
+    `asset`, `value`, `unit` and `completeness` entry per asset.
+  - The top-level `completeness` is `COMPLETE` only when every entry is
+    complete; otherwise it is `PARTIAL`.
+  - A comparison is listed and readable only while every compared asset is
+    readable by the user.
+  - Intensity comparisons require identical units across assets at
+    publication.
+- **Analytics kinds:** `site_comparison` and `utility_distribution`. They
+  return the rollup result already defined for `rollup_total`: the per-site
+  `sites` rows and per-source `share_percent` values.
+
+**Compatibility note.** In `EquipmentAnalyticsWidgetDefinition`, `asset` is
+no longer required, because comparison widgets carry `assets` instead.
+Widgets of every earlier kind still carry `asset`. Clients must branch on
+`kind`, and must tolerate the extended `EquipmentAnalyticsWidgetKind`
+enumeration. All other 1.13.0-rc.1 paths, operations and components are
+unchanged.

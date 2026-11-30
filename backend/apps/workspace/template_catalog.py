@@ -36,9 +36,13 @@ from apps.maintenance.services.orders import FEATURE as MAINTENANCE_FEATURE
 from apps.metrics.models import DeviceModelMetric
 from apps.notifications.services.routing import FEATURE as NOTIFICATION_FEATURE
 from apps.organizations.models import Organization
+from apps.workspace.equipment_analytics_dashboards import (
+    COMPARISONS,
+    RATIO_KINDS,
+    TREND_KINDS,
+)
 from apps.workspace.equipment_analytics_dashboards import FIELDS as EQUIPMENT_FIELDS
 from apps.workspace.equipment_analytics_dashboards import KINDS as EQUIPMENT_KINDS
-from apps.workspace.equipment_analytics_dashboards import RATIO_KINDS, TREND_KINDS
 from apps.workspace.models import WorkspaceRevision
 from apps.workspace.operations_dashboards import ALERTS, ORDERS
 from apps.workspace.services import (
@@ -68,16 +72,19 @@ GROUPS = {
 LATEST = frozenset({"kpi", "numeric", "status", "gauge"})
 HISTORY = frozenset({"line", "bar", "area", "table"})
 UTILITY_KINDS = frozenset({"consumption", "production", "peak_demand"})
-ROLLUPS = frozenset({"rollup_total", "rollup_trend"})
+ROLLUPS = frozenset({"rollup_total", "rollup_trend", "site_comparison", "utility_distribution"})
 INBOX = frozenset({"unread_notifications"})
 EQUIPMENT_PERIOD = frozenset({"runtime", "availability", "runtime_trend", "availability_trend"})
 EQUIPMENT_STATUS = frozenset({"readiness", "freshness"})
 EQUIPMENT_ALL = frozenset(EQUIPMENT_KINDS)
+RATIO_WIDGETS = frozenset(RATIO_KINDS) | {"efficiency_comparison", "intensity_comparison"}
 OPERATIONS_ALL = frozenset(ALERTS | ORDERS) | INBOX
 WIDE_KINDS = (
     HISTORY
     | TREND_KINDS
     | {"rollup_trend", "emissions", "indicator", "alert_trend", "recent_alerts"}
+    | {"site_comparison", "utility_distribution"}
+    | COMPARISONS.keys()
 )
 KIND_FEATURES = {
     **dict.fromkeys(LATEST | HISTORY, BMS_TELEMETRY),
@@ -211,7 +218,7 @@ TEMPLATES = {
                 "operations": frozenset(
                     {"active_alerts", "critical_alerts", "open_work_orders", "overdue_work_orders"}
                 ),
-                "equipment": frozenset({"availability"}) | frozenset(RATIO_KINDS),
+                "equipment": frozenset({"availability", "availability_comparison"}) | RATIO_WIDGETS,
             },
             required=(
                 ("analytics", ROLLUPS | {"emissions"}),
@@ -232,7 +239,7 @@ TEMPLATES = {
             kinds={
                 "device": UTILITY_KINDS,
                 "analytics": ROLLUPS,
-                "equipment": frozenset(RATIO_KINDS),
+                "equipment": RATIO_WIDGETS,
             },
             required=(("analytics", ROLLUPS), ("device", UTILITY_KINDS)),
             recommended=(("analytics", "rollup_total"),),
@@ -319,7 +326,7 @@ TEMPLATES = {
             kinds={
                 "indicator": frozenset({"indicator"}),
                 "analytics": ROLLUPS,
-                "equipment": frozenset(RATIO_KINDS),
+                "equipment": RATIO_WIDGETS,
             },
             required=(("indicator", frozenset({"indicator"})),),
             recommended=(("analytics", "rollup_trend"),),
@@ -395,10 +402,11 @@ def _canonical_uuid(value):
 def _widget_utility_codes(organization, group, widget):
     """Return the utility categories a widget's sources belong to; None if not determinable."""
     if group == "equipment":
-        asset = EquipmentAsset.objects.filter(
-            public_id=widget.get("asset"), device__organization=organization
+        assets = widget.get("assets") or [widget.get("asset")]
+        rows = EquipmentAsset.objects.filter(
+            public_id__in=assets, device__organization=organization
         ).select_related("system__utility")
-        return {row.system.utility.code for row in asset}
+        return {row.system.utility.code for row in rows}
     if group == "device":
         device = Device.objects.filter(
             public_id=widget.get("device"), organization=organization
@@ -715,6 +723,21 @@ def _widget_readiness(organization, group, widget):
         if measurement is None:
             return "INVALID_BINDING"
         return measurement_collection_state(device, measurement)
+    if group == "equipment" and "assets" in widget:
+        states = [
+            _widget_readiness(
+                organization,
+                group,
+                {
+                    **{key: value for key, value in widget.items() if key != "assets"},
+                    "kind": COMPARISONS[widget["kind"]],
+                    "asset": asset,
+                },
+            )
+            for asset in widget["assets"]
+        ]
+        blocking = [state for state in states if state in BLOCKING_STATES]
+        return blocking[0] if blocking else states[0]
     if group == "equipment":
         asset = (
             EquipmentAsset.objects.filter(

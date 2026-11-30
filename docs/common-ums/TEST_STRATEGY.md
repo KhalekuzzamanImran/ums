@@ -476,3 +476,25 @@ These tests call worker task bodies (`evaluate_numeric_alert`,
 `route_recent_occurrences`, `dispatch_pending`, `dispatch_due_reports`,
 `generate_report` and `schedule_due_plan`) in-process. They do not establish
 distributed Celery and Redis acceptance (Gate 3).
+
+## Comparison widgets and Gate 2 evidence
+
+Ordinary PostgreSQL 17.12: 142 passed, three subtests passed, two TimescaleDB
+cases deselected, 295.31 seconds (launcher 327.68 seconds), exit 0. Coverage
+was 86.65% (12,449 statements, 1,662 missed). The focused mounted BMS stage
+on TimescaleDB 2.32.1 passed one case in 66.71 seconds, exit 0, with 48.81%
+focused coverage. No targeted warning or teardown failures were reported.
+Lock, Ruff, Django check, migration autodetection (disposable database) and
+diff checks passed.
+
+`test_equipment_comparisons_site_comparison_and_distribution` covers:
+- intensity comparison with per-asset completeness, where an asset without
+  data stays null rather than zero;
+- publication rejection of incompatible roles, too few assets and duplicates;
+- site comparison and distribution reads;
+- all-or-nothing visibility when one compared asset becomes unreadable.
+
+OpenAPI `1.14.0-rc.1` was generated strictly. Compared with 1.13.0-rc.1, the
+only changes are the documented comparison additions: the widget-kind enum
+values, the `assets` and `comparison` properties, and `asset` becoming
+optional on the equipment widget definition.

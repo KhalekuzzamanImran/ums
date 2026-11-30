@@ -975,3 +975,89 @@ def test_equipment_and_operational_trend_handlers(resources, settings, monkeypat
     assert client.get(events + "recent/", **headers).status_code == 404
     wrong = {**headers, "HTTP_X_TENANT_ID": str(customer["other"].public_id)}
     assert client.get(events + "trend/", **wrong).status_code == 403
+
+
+@pytest.mark.postgres
+@pytest.mark.django_db
+def test_equipment_comparisons_site_comparison_and_distribution(
+    resources, settings, monkeypatch, tmp_path
+):
+    customer = _customer(resources, settings, monkeypatch)
+    org, admin = customer["org"], customer["admin"]
+    ratio = {"consumption_role": "energy", "production_role": "output"}
+    assets = [str(customer["assets"][code].public_id) for code in ("ELECTRICITY", "WATER")]
+
+    def comparison(code, kind, **bindings):
+        return {
+            "group": "equipment",
+            "code": code,
+            "label": code,
+            "kind": kind,
+            "assets": assets,
+            **bindings,
+        }
+
+    def rollup(code, kind):
+        return {
+            "group": "analytics",
+            "code": code,
+            "label": code,
+            "kind": kind,
+            "revision": customer["rollups"]["consumption"],
+        }
+
+    manifest = {
+        "schema": SCHEMA,
+        "instances": [
+            _instance(
+                "utility_overview",
+                "overview",
+                [
+                    comparison("intensity", "intensity_comparison", **ratio),
+                    rollup("sites", "site_comparison"),
+                    rollup("distribution", "utility_distribution"),
+                ],
+            )
+        ],
+    }
+    for invalid, message in (
+        (comparison("bad", "runtime_comparison", role="state"), "unavailable"),
+        ({**comparison("bad", "intensity_comparison", **ratio), "assets": assets[:1]}, "2 to 10"),
+        ({**comparison("bad", "intensity_comparison", **ratio), "assets": assets * 2}, "distinct"),
+    ):
+        bad = {**manifest, "instances": [_instance("equipment_monitoring", "bad", [invalid])]}
+        with pytest.raises(ValueError, match=message):
+            preview_templates(org.public_id, bad)
+    apply_templates(org.public_id, manifest, actor=admin, publish=True)
+
+    client = APIClient()
+    client.force_authenticate(customer["reader"])
+    headers = {
+        "HTTP_X_TENANT_ID": str(customer["tenant"].public_id),
+        "HTTP_X_ORGANIZATION_ID": str(org.public_id),
+    }
+    period = customer["period"]
+    url = "/api/v1/workspace/equipment-analytics-dashboards/overview/widgets/intensity/"
+    body = client.get(url, period, **headers).json()
+    assert body["kind"] == "intensity_comparison" and body["unit"] == "kWh/kg"
+    assert body["completeness"] == "PARTIAL" and body["value"] is None
+    by_asset = {entry["asset"]: entry for entry in body["comparison"]}
+    assert Decimal(by_asset[assets[0]]["value"]) == 8
+    # The asset without readings stays unavailable rather than being reported as zero.
+    assert by_asset[assets[1]]["value"] is None
+    assert by_asset[assets[1]]["completeness"] == "INCOMPLETE_INPUT"
+    assert client.get(url, **headers).status_code == 400
+
+    analytics = "/api/v1/workspace/analytics-dashboards/overview/widgets/"
+    sites = client.get(analytics + "sites/", period, **headers)
+    assert sites.status_code == 200 and sites.json()["sites"][0]["site"]
+    distribution = client.get(analytics + "distribution/", period, **headers).json()
+    assert Decimal(distribution["sources"][0]["share_percent"]) == 100
+
+    # A comparison is shown only while every compared asset remains readable.
+    water = customer["devices"]["WATER"]
+    water.is_active = False
+    water.save(update_fields=["is_active"])
+    listing = client.get("/api/v1/workspace/equipment-analytics-dashboards/", **headers).json()
+    assert listing["dashboards"] == []
+    assert client.get(url, period, **headers).status_code == 404
