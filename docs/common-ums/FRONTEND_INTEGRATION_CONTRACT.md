@@ -219,3 +219,13 @@ their single-period kinds.
 The equipment widget-kind enum gained values. Clients must tolerate unknown
 `kind` values and skip widgets they cannot render. Existing published
 workspaces are unaffected until a revision uses the new kinds.
+
+## Onboarding administration (v1.12.0-rc.1)
+
+The platform-superuser routes `POST onboarding/preview/`,
+`POST onboarding/apply/`,
+`GET onboarding/organizations/<organization UUID>/export/` and
+`GET onboarding/organizations/<organization UUID>/history/` accept and return
+`common_ums.onboarding.v1` manifests. Apply returns 201 when anything was
+created and 200 for an unchanged reapplication. These routes are for platform
+administration tools, not tenant end users.

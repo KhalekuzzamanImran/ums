@@ -402,3 +402,24 @@ exit 0, with 49.51% focused coverage. No targeted warning or teardown
 failures were reported. Lock, Ruff, Django check, migration autodetection
 and diff checks passed. No API paths changed; the new sources use the
 existing report routes.
+
+## Unified onboarding (configure phase) qualification
+
+Ordinary PostgreSQL 17.12: 140 passed, three subtests passed, two
+TimescaleDB cases deselected, 231.90 seconds (launcher 268.23 seconds),
+exit 0. Coverage was 86.78% (12,018 statements, 1,589 missed). The focused
+mounted BMS stage on TimescaleDB 2.32.1 passed one case in 73.95 seconds,
+exit 0, with 49.05% focused coverage. It applied the additive
+`configuration.0005_onboarding_revision` migration on TimescaleDB. No
+targeted warning or teardown failures were reported. Lock, Ruff, Django
+check, migration autodetection (against the disposable database) and diff
+checks passed. Strict OpenAPI `1.12.0-rc.1` adds four platform-admin paths
+and no other changes. `test_onboarding.py` builds a utility customer from an
+empty database through one manifest and covers:
+
+- preview rollback and atomic conflict rollback
+- idempotent reapplication and explicit workspace publication
+- rejection of secret-like keys, unknown references and unknown users
+- export, history, and superuser-only access
+- reads by a floor-scoped user through the primary router
+- access from another tenant

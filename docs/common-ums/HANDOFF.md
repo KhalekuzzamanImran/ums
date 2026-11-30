@@ -503,3 +503,53 @@ authorization. `.\scripts\qualify_common_ums.ps1 -Stage dashboards-reports`
 runs the focused template and report tests with `faulthandler_timeout=240`.
 An earlier run stalled for about 20 minutes during host memory pressure. The
 stall did not reproduce; two later runs finished in about 84 seconds.
+
+## Unified onboarding (configure phase)
+
+Use `python backend/manage.py configure_onboarding manifest.json --actor ADMIN_UUID`:
+- With no flag it previews: the manifest runs completely and is rolled back.
+- `--apply` applies it atomically; any failure leaves nothing.
+- Add `--publish-workspace` to publish the dashboard workspace instead of
+  saving a draft.
+- `--export --organization ORG_UUID` returns the last applied manifest and its
+  resolved references; `--history --organization ORG_UUID` lists revisions.
+
+The platform-superuser API offers the same under `/api/v1/onboarding/`
+([OpenAPI 1.12.0-rc.1](openapi/v1.12.0-rc.1-onboarding.yaml)).
+
+**Manifest.** Schema `common_ums.onboarding.v1` has these sections, applied in
+order: `tenant`, `organization`, `hierarchy` (units, sites, nested locations
+of any depth), `catalog` (units, device types, manufacturers, device models,
+metrics, measurements), `capabilities`, `roles`, `users`, `memberships`
+(organization, unit, site or location scope), `equipment_catalog`, `devices`,
+`equipment`, `indicators`, `rollups` and `workspace` (a dashboard template
+manifest). A worked example is `utility_manifest()` in
+`backend/tests/test_onboarding.py`.
+
+**References.** Entities declare `ref` and later strings `"@ref"` resolve to
+their UUIDs. The equipment catalog also defines `@template_<code>` and
+`@utility_<code>` references.
+
+**Guarantees:**
+- Unchanged reapplication creates nothing and records no new revision.
+- A differing declaration raises a conflict naming the differing fields.
+- Keys that look like secrets (`password`, `token`, `secret`, `private_key`,
+  `api_key`, `passphrase`) are rejected. Users are created without a usable
+  password.
+- Readiness reports the license state, effective features, collection
+  readiness per equipment role, and workspace template readiness.
+- `collection_active` is always false.
+
+**Not yet covered by the manifest:**
+- Activation-phase items with live effects: edge controller publication,
+  alert rules, maintenance plans and report schedule activation.
+- Protocol endpoints (`configure_protocol`, `configure_bacnet`).
+- Notification channels and routes.
+- Report definitions.
+- Emission factors and inventories.
+- Credential references.
+- Signed license import.
+
+These currently use their existing commands. The next executable action is
+an explicit `activate` phase plus these sections, followed by synthetic
+customer scenarios A and B built on manifests.

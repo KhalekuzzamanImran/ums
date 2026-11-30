@@ -158,3 +158,9 @@ Rejected inputs are:
 | Requirement | Evidence | Remaining gap |
 | --- | --- | --- |
 | RPT-02 | `apps/reports/services/equipment.py`; `tests/test_equipment_reports.py` checks CSV row values, XLSX cells, PDF output, null-not-zero buckets, omission of recipient and body content, revocation before request and after generation, and release switches | Scheduled and distributed execution of the new sources is covered by the existing RPT-01 lifecycle; distributed worker acceptance remains Gate 3 |
+
+## Unified onboarding
+
+| Requirement | Evidence | Remaining gap |
+| --- | --- | --- |
+| ONB-01 configure phase | `apps/configuration/services/onboarding.py`, `configure_onboarding`, `api/v1/onboarding.py`, `configuration.0005`, `tests/test_onboarding.py`, OpenAPI `1.12.0-rc.1` | Activation phase and the remaining sections listed in HANDOFF; synthetic scenarios A and B |

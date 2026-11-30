@@ -7,6 +7,7 @@ from apps.configuration.measurement_roles import (
 from apps.devices.models import Device
 from apps.metrics.models import DeviceModelMetric
 from apps.organizations.models import Organization
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -228,3 +229,25 @@ class EquipmentMeasurementBinding(BaseModel):
                 {"measurement": "Measurement must be active on that device model."}
             )
         validate_measurement_role(rule, self.measurement.metric)
+
+
+class OnboardingRevision(BaseModel):
+    """Immutable evidence of one applied onboarding manifest."""
+
+    tenant = models.ForeignKey("tenancy.Tenant", on_delete=models.PROTECT)
+    organization = models.ForeignKey("organizations.Organization", on_delete=models.PROTECT)
+    version = models.PositiveIntegerField()
+    schema = models.CharField(max_length=80)
+    checksum = models.CharField(max_length=64)
+    manifest = models.JSONField()
+    references = models.JSONField(default=dict)
+    actions = models.JSONField(default=list)
+    applied_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "version"], name="uq_onboarding_organization_version"
+            ),
+            models.CheckConstraint(condition=models.Q(version__gt=0), name="ck_onboarding_version"),
+        ]

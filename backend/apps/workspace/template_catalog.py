@@ -819,9 +819,8 @@ def apply_templates(organization_id, manifest, *, actor, publish=False):
     if publish:
         current = revisions.filter(published_at__isnull=False).order_by("-version").first()
     else:
+        # An identical latest revision (draft or published) needs no new draft.
         current = revisions.order_by("-version").first()
-        if current is not None and current.published_at is not None:
-            current = None
     if current is not None and current.definition == definition:
         revision, created = current, False
     else:
