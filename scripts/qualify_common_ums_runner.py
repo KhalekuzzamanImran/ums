@@ -65,6 +65,12 @@ STAGES = {
         "backend/tests/test_onboarding.py",
         "backend/tests/test_customer_scenarios.py",
     ],
+    # Gate 4 benchmark: opt-in, outside the regression of record, no coverage tracing.
+    "performance": [
+        "--no-cov",
+        "-s",
+        "backend/benchmarks/test_reference_workload.py",
+    ],
     "equipment-analytics": [
         "-m",
         "postgres",

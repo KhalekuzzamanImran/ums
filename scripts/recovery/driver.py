@@ -1,0 +1,318 @@
+"""Backup and recovery qualification driver (runs inside common-ums-recovery).
+
+Phases are invoked by scripts/qualify_recovery.ps1 around real pg_basebackup,
+WAL archiving, pg_dump, point-in-time recovery and logical restore. Snapshots
+compare tenant ownership, configuration and onboarding history, telemetry
+content and private report artifacts before and after restoration.
+Evidence is written to /qualification/evidence.
+"""
+
+import hashlib
+import json
+import sys
+import tarfile
+import time
+from datetime import timedelta
+from pathlib import Path
+
+sys.path.insert(0, "/workspace/backend")
+
+import django  # noqa: E402
+
+django.setup()
+
+from django.conf import settings  # noqa: E402
+from django.db import connection  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
+EXCHANGE = Path("/qualification")
+EVIDENCE = EXCHANGE / "evidence"
+REPORTS = Path("/reports")
+RESTORED_REPORTS = Path("/reports_restored")
+BACKUP = Path("/backup")
+
+
+def record(phase, **values):
+    EVIDENCE.mkdir(parents=True, exist_ok=True)
+    payload = {"phase": phase, "recorded_at": timezone.now().isoformat(), **values}
+    (EVIDENCE / f"{phase}.json").write_text(json.dumps(payload, indent=2, default=str))
+    print(json.dumps(payload, default=str), flush=True)
+
+
+def verify():
+    config = connection.settings_dict
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT current_database(), inet_server_addr() IS NOT NULL")
+        database, remote = cursor.fetchone()
+    if (
+        config["HOST"] not in settings.QUALIFICATION_DATABASE_HOSTS
+        or database not in settings.QUALIFICATION_DATABASE_NAMES
+        or config["NAME"] != database
+        or not remote
+    ):
+        raise SystemExit("Unexpected qualification database identity.")
+    return config["HOST"], database
+
+
+def _scalar(sql, params=()):
+    with connection.cursor() as cursor:
+        cursor.execute(sql, params)
+        return cursor.fetchone()[0]
+
+
+def snapshot():
+    """Content fingerprint of the state that a restore must preserve."""
+    from apps.audit.models import AuditEvent
+    from apps.configuration.models import OnboardingRevision
+    from apps.devices.models import Device
+    from apps.organizations.models import Organization, Site
+    from apps.reports.models import ReportDefinition
+    from apps.tenancy.models import Tenant
+    from apps.users.models import User
+
+    def digest(rows):
+        return hashlib.sha256(json.dumps(list(rows), default=str).encode()).hexdigest()
+
+    return {
+        "tenants": digest(Tenant.objects.order_by("code").values_list("public_id", "code")),
+        "organizations": digest(
+            Organization.objects.order_by("public_id").values_list("public_id", "tenant__public_id")
+        ),
+        "sites": digest(
+            Site.objects.order_by("public_id").values_list("public_id", "organization__public_id")
+        ),
+        "device_ownership": digest(
+            Device.objects.order_by("public_id").values_list(
+                "public_id", "organization__public_id", "site__public_id", "location__public_id"
+            )
+        ),
+        "onboarding_revisions": digest(
+            OnboardingRevision.objects.order_by("pk").values_list("pk", "checksum")
+        ),
+        "onboarding_revision_count": OnboardingRevision.objects.count(),
+        "report_definitions": ReportDefinition.objects.count(),
+        "users": User.objects.count(),
+        "telemetry": _scalar(
+            "SELECT json_build_object('rows', count(*), 'sum', round(sum(value)::numeric, 3),"
+            " 'tenants', count(DISTINCT observed_tenant_id),"
+            " 'first', min(observed_at), 'last', max(observed_at))::text FROM telemetry_numeric"
+        ),
+        "telemetry_ownership": _scalar(
+            "SELECT md5(string_agg(DISTINCT observed_tenant_id::text || '/' ||"
+            " observed_organization_id::text || '/' || observed_site_id::text, ','))"
+            " FROM telemetry_numeric"
+        ),
+        "hypertable": _scalar(
+            "SELECT count(*) FROM timescaledb_information.hypertables"
+            " WHERE hypertable_name = 'telemetry_numeric'"
+        ),
+        "audit_events": AuditEvent.objects.count(),
+    }
+
+
+def _telemetry(label, minutes, offset_minutes):
+    """Insert one synthetic series per onboarded device measurement."""
+    from apps.devices.models import Device
+    from apps.telemetry.models import IngestionBatch
+
+    batch = IngestionBatch.objects.create(source_protocol="MODBUS_TCP")
+    end = timezone.now() - timedelta(minutes=offset_minutes)
+    with connection.cursor() as cursor:
+        for device in Device.objects.select_related("site", "location", "organization__tenant"):
+            for metric in device.device_model.model_metrics.all():
+                cursor.execute(
+                    """
+                    INSERT INTO telemetry_numeric (observed_at, device_id,
+                        device_model_metric_id, value, quality, source_protocol, event_key,
+                        ingestion_batch_id, observed_tenant_id, observed_organization_id,
+                        observed_site_id, observed_location_id)
+                    SELECT ts, %s, %s, extract(epoch FROM ts) / 1e6, 'GOOD', 'MODBUS_TCP',
+                           md5(%s || ts::text), %s, %s, %s, %s, %s
+                    FROM generate_series(%s::timestamptz - %s * interval '1 minute',
+                                         %s::timestamptz, interval '30 seconds') AS ts
+                    """,
+                    [
+                        device.pk,
+                        metric.pk,
+                        f"{label}|{device.pk}|{metric.pk}|",
+                        batch.pk,
+                        device.organization.tenant.public_id,
+                        device.organization.public_id,
+                        device.site.public_id,
+                        device.location.public_id if device.location_id else None,
+                        end,
+                        minutes,
+                        end,
+                    ],
+                )
+    return _scalar(
+        "SELECT count(*) FROM telemetry_numeric WHERE ingestion_batch_id = %s", [batch.pk]
+    )
+
+
+def seed():
+    from django.core.management import call_command
+    from tests.test_customer_scenarios import Platform, utility_manifest
+
+    verify()
+    call_command("migrate", verbosity=0)
+    call_command("configure_timescale")
+    platform = Platform(settings)
+    manifest = utility_manifest()
+    result = platform.onboard(
+        manifest, ["alerts", "business", "maintenance", "notifications", "utility"]
+    )
+    rows = _telemetry("A", minutes=7 * 24 * 60, offset_minutes=30)
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    artifacts = {}
+    for index in range(3):
+        path = REPORTS / result["tenant"] / f"artifact-{index}.csv"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("period,quantity\n" + "".join(f"{n},{n * index}\n" for n in range(500)))
+        artifacts[str(path.relative_to(REPORTS))] = hashlib.sha256(path.read_bytes()).hexdigest()
+    (EXCHANGE / "artifacts.json").write_text(json.dumps(artifacts, sort_keys=True))
+    baseline = snapshot()
+    (EXCHANGE / "baseline.json").write_text(json.dumps(baseline, sort_keys=True))
+    record(
+        "seed",
+        tenant=result["tenant"],
+        telemetry_rows_a=rows,
+        artifacts=len(artifacts),
+        snapshot=baseline,
+    )
+
+
+def archive_reports():
+    started = time.monotonic()
+    with tarfile.open(BACKUP / "reports.tar.gz", "w:gz") as archive:
+        archive.add(REPORTS, arcname=".")
+    record(
+        "archive_reports",
+        seconds=round(time.monotonic() - started, 2),
+        bytes=(BACKUP / "reports.tar.gz").stat().st_size,
+    )
+
+
+def mark_target():
+    """Write after the base backup, fix the recovery target, then write past it."""
+    verify()
+    rows_b = _telemetry("B", minutes=60, offset_minutes=0)
+    target = snapshot()
+    target_time = _scalar("SELECT clock_timestamp()")
+    time.sleep(2)
+    rows_c = _telemetry("C", minutes=10, offset_minutes=0)
+    after = snapshot()
+    # Close the segment holding the post-target writes and wait until it is archived.
+    closed = _scalar("SELECT pg_walfile_name(pg_switch_wal())")
+    started = time.monotonic()
+    while (_scalar("SELECT last_archived_wal FROM pg_stat_archiver") or "") < closed:
+        if time.monotonic() - started > 120:
+            raise SystemExit("WAL archiving did not catch up within 120 s.")
+        time.sleep(1)
+    archive_lag = round(time.monotonic() - started, 2)
+    archiver = {
+        "closed_segment": closed,
+        "archive_seconds_after_switch": archive_lag,
+        "last_archived_wal": _scalar("SELECT last_archived_wal FROM pg_stat_archiver"),
+        "archived_count": _scalar("SELECT archived_count FROM pg_stat_archiver"),
+        "failed_count": _scalar("SELECT failed_count FROM pg_stat_archiver"),
+        "archive_timeout": _scalar("SELECT current_setting('archive_timeout')"),
+    }
+    (EXCHANGE / "target.json").write_text(json.dumps(target, sort_keys=True))
+    (EXCHANGE / "after_target.json").write_text(json.dumps(after, sort_keys=True))
+    (EXCHANGE / "target_time.txt").write_text(target_time.isoformat())
+    record(
+        "mark_target",
+        telemetry_rows_b=rows_b,
+        telemetry_rows_c=rows_c,
+        target_time=target_time,
+        archiver=archiver,
+    )
+
+
+def verify_restore(kind):
+    from apps.configuration.services.onboarding import apply_onboarding
+    from apps.telemetry.models import NumericTelemetry
+    from apps.users.models import User
+    from django.core.management import call_command
+
+    host, database = verify()
+    expected_name = {"pitr": "target.json", "logical": "baseline.json"}[kind]
+    expected = json.loads((EXCHANGE / expected_name).read_text())
+    actual = snapshot()
+    mismatched = sorted(key for key in expected if expected[key] != actual.get(key))
+    if kind == "pitr":
+        after = json.loads((EXCHANGE / "after_target.json").read_text())
+        if actual["telemetry"] == after["telemetry"]:
+            raise SystemExit("Writes after the recovery target were restored.")
+    call_command("migrate", "--check", verbosity=0)
+    # Post-restore application writes: onboarding a new tenant and ingesting telemetry.
+    admin = User.objects.filter(is_superuser=True).order_by("pk").first()
+    created = apply_onboarding(
+        {
+            "schema": "common_ums.onboarding.v1",
+            "tenant": {"code": f"post-restore-{kind}", "name": "Post-restore"},
+            "organization": {"code": f"POST{kind.upper()}", "name": "Post-restore"},
+        },
+        actor=admin,
+    )
+    template = NumericTelemetry.objects.order_by("-observed_at").first()
+    NumericTelemetry.objects.create(
+        observed_at=timezone.now(),
+        device_id=template.device_id,
+        device_model_metric_id=template.device_model_metric_id,
+        value=1.0,
+        quality="GOOD",
+        source_protocol="MODBUS_TCP",
+        event_key=hashlib.sha256(f"post-restore|{kind}".encode()).hexdigest()[:40],
+        ingestion_batch_id=template.ingestion_batch_id,
+        observed_tenant_id=template.observed_tenant_id,
+        observed_organization_id=template.observed_organization_id,
+        observed_site_id=template.observed_site_id,
+        observed_location_id=template.observed_location_id,
+    )
+    record(
+        f"verify_{kind}",
+        host=host,
+        database=database,
+        mismatched=mismatched,
+        snapshot=actual,
+        post_restore_tenant=created["tenant"],
+    )
+    if mismatched:
+        raise SystemExit(f"Restored state differs from {expected_name}: {mismatched}")
+
+
+def restore_reports():
+    expected = json.loads((EXCHANGE / "artifacts.json").read_text())
+    started = time.monotonic()
+    with tarfile.open(BACKUP / "reports.tar.gz") as archive:
+        archive.extractall(RESTORED_REPORTS, filter="data")
+    actual = {
+        name: hashlib.sha256((RESTORED_REPORTS / name).read_bytes()).hexdigest()
+        for name in expected
+        if (RESTORED_REPORTS / name).is_file()
+    }
+    record(
+        "restore_reports",
+        seconds=round(time.monotonic() - started, 2),
+        restored=len(actual),
+        expected=len(expected),
+        identical=actual == expected,
+    )
+    if actual != expected:
+        raise SystemExit("Restored report artifacts differ from the backup.")
+
+
+PHASES = {
+    "verify": lambda: record("verify", identity=verify()),
+    "seed": seed,
+    "archive_reports": archive_reports,
+    "mark_target": mark_target,
+    "verify_pitr": lambda: verify_restore("pitr"),
+    "verify_logical": lambda: verify_restore("logical"),
+    "restore_reports": restore_reports,
+}
+
+if __name__ == "__main__":
+    PHASES[sys.argv[1]]()

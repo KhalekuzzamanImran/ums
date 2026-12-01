@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('all', 'postgres', 'timescale', 'bms-timescale', 'indicator-alert', 'runtime-maintenance', 'provider-receipt', 'equipment-analytics', 'dashboards-reports')]
+    [ValidateSet('all', 'postgres', 'timescale', 'bms-timescale', 'indicator-alert', 'runtime-maintenance', 'provider-receipt', 'equipment-analytics', 'dashboards-reports', 'performance')]
     [string]$Stage = 'all'
 )
 
@@ -76,12 +76,18 @@ try {
         'mkdir -p /tmp/common-ums-source/backend'
         'cp pyproject.toml uv.lock /tmp/common-ums-source'
         ('cp -r backend/api backend/apps backend/collectors backend/config backend/libs ' +
-            'backend/tests backend/workers backend/__init__.py backend/manage.py /tmp/common-ums-source/backend')
+            'backend/tests backend/benchmarks backend/workers backend/__init__.py backend/manage.py ' +
+            '/tmp/common-ums-source/backend')
         'cd /tmp/common-ums-source'
         'uv sync --locked --extra dev --no-install-project'
         'exec uv run --locked --no-sync python /workspace/runner.py $1'
     ) -join ' && '
-    Invoke-Checked docker @(
+    # Pass benchmark tunables (UMS_BENCH_*) through by name only.
+    $benchmarkEnvironment = @(
+        Get-ChildItem Env: | Where-Object { $_.Name -like 'UMS_BENCH_*' } |
+            ForEach-Object { '--env'; $_.Name }
+    )
+    $dockerArguments = @(
         'run', '--rm', '--network', "container:$container",
         '--workdir', '/workspace', '--entrypoint', 'sh',
         '--mount', "type=bind,source=$root\backend,target=/workspace/backend,readonly",
@@ -94,9 +100,9 @@ try {
         '--env', 'REDIS_CACHE_URL=redis://127.0.0.1:1/0',
         '--env', 'REDIS_BROKER_URL=redis://127.0.0.1:1/1',
         '--env', 'CELERY_RESULT_BACKEND=redis://127.0.0.1:1/2',
-        '--env', 'REPORT_STORAGE_ROOT=/tmp/common-ums-reports',
-        $runnerImage, '-ec', $runnerCommand, 'qualification', $Stage
-    )
+        '--env', 'REPORT_STORAGE_ROOT=/tmp/common-ums-reports'
+    ) + $benchmarkEnvironment + @($runnerImage, '-ec', $runnerCommand, 'qualification', $Stage)
+    Invoke-Checked docker $dockerArguments
 } finally {
     foreach ($name in $environmentNames) {
         [Environment]::SetEnvironmentVariable($name, $previousEnvironment[$name], 'Process')

@@ -663,3 +663,42 @@ Next, with at least about 3 GB of free memory, run these sequentially:
    disposable project with a self-signed certificate. Verify the schema gate,
    `/health/ready/`, graceful stop and backup/restore timing.
 5. Performance benchmarks.
+
+## Resume point after the Gate 4 harnesses (host memory below 3 GB)
+
+Status on 2026-12-01: the static gates passed on `a49f545` (`uv lock --check`,
+Ruff lint, Ruff format on 335 files, and `git diff --check`). No heavyweight
+stage ran. Docker Desktop had been stopped. After it was started, Docker
+restarted the owner's `debonair-utility-management-system` stack (10
+containers), and host free memory fell from 5.5 GB to about 1.0 GB. Those
+containers belong to the owner. Stop them only with owner approval.
+
+Added this checkpoint, not yet executed:
+- `backend/benchmarks/test_reference_workload.py`, run with
+  `.\scripts\qualify_common_ums.ps1 -Stage performance`. It is opt-in and
+  outside the regression of record, and runs without coverage tracing.
+  - It onboards 500 devices × 80 measurements through onboarding, then runs
+    concurrent per-poll `TelemetryIngestionService.ingest` sweeps.
+  - It measures throughput and acknowledgment percentiles, idempotent replay,
+    a bounded history backfill, table growth, and latest, consumption,
+    dashboard and listing read latencies.
+  - Tunables are `UMS_BENCH_*`. The result is `benchmark.json` in the
+    coverage directory.
+  - Sample `docker stats` from the host while it runs.
+- `scripts/qualify_recovery.ps1` with `compose.recovery.yml` and
+  `scripts/recovery/driver.py`. It runs WAL archiving, a base backup, a
+  logical dump, a primary SIGKILL, PITR to a target, a logical restore with
+  the TimescaleDB pre/post-restore procedure, an artifact restore and
+  post-restore writes, and records timings.
+- The rollback procedures in `PRODUCTION_DEPLOYMENT.md`: application
+  rollback, lossy migration reversal (approval required), and backup
+  restoration.
+
+Next, with at least about 3 GB of free memory, run these sequentially:
+1. `.\scripts\qualify_distributed.ps1`
+2. `.\scripts\qualify_common_ums.ps1 -Stage postgres`
+3. `.\scripts\qualify_common_ums.ps1 -Stage bms-timescale`
+4. `.\scripts\qualify_recovery.ps1`
+5. `.\scripts\qualify_common_ums.ps1 -Stage performance`: start with
+   `UMS_BENCH_DEVICES=50`, then the reference 500.
+6. The production image and stack in a disposable project.

@@ -1,0 +1,114 @@
+# Disposable backup and recovery qualification (project: common-ums-recovery).
+# All services join one internal network: no host ports, no egress. Only the
+# one-shot `deps` service downloads the locked dependencies. Every volume belongs
+# to this project and is removed by `down -v`.
+x-runner: &runner
+  image: ghcr.io/astral-sh/uv@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca
+  networks: [isolated]
+  working_dir: /workspace/backend
+  volumes:
+    - ../../backend:/workspace/backend:ro
+    - ../../scripts/recovery:/workspace/recovery:ro
+    - venv:/venv:ro
+    - reports:/reports
+    - reports_restored:/reports_restored
+    - backup:/backup
+    - exchange:/qualification
+  environment:
+    DJANGO_SETTINGS_MODULE: config.settings.recovery_qualification
+    DATABASE_URL: postgresql://ums_recovery:${UMS_RECOVERY_DB_PASSWORD:?Set a disposable password}@${UMS_RECOVERY_DB_HOST:-primary}:5432/${UMS_RECOVERY_DB_NAME:-common_ums_recovery}
+    REDIS_CACHE_URL: redis://127.0.0.1:1/0
+    REDIS_BROKER_URL: redis://127.0.0.1:1/1
+    CELERY_RESULT_BACKEND: redis://127.0.0.1:1/2
+    REPORT_STORAGE_ROOT: /reports
+    OBJECT_STORAGE_BACKEND: local
+    PYTHONDONTWRITEBYTECODE: "1"
+    PYTHONPATH: /workspace/backend
+
+x-database: &database
+  image: timescale/timescaledb:2.32.1-pg17
+  networks: [isolated]
+  environment: &database-environment
+    POSTGRES_DB: common_ums_recovery
+    POSTGRES_USER: ums_recovery
+    POSTGRES_PASSWORD: ${UMS_RECOVERY_DB_PASSWORD:?Set a disposable password}
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U ums_recovery -d common_ums_recovery"]
+    interval: 2s
+    timeout: 3s
+    retries: 60
+
+services:
+  primary:
+    <<: *database
+    volumes:
+      - primary_data:/var/lib/postgresql/data
+      - archive:/archive
+      - backup:/backup
+    entrypoint: ["sh", "-ec"]
+    # Continuous WAL archiving to a separate volume; a segment is closed at least every 60 s.
+    command:
+      - >-
+        mkdir -p /archive /backup && chown postgres:postgres /archive /backup &&
+        exec docker-entrypoint.sh postgres -c wal_level=replica -c archive_mode=on
+        -c "archive_command=test ! -f /archive/%f && cp %p /archive/%f"
+        -c archive_timeout=60
+
+  restored:
+    <<: *database
+    profiles: [restore]
+    environment:
+      <<: *database-environment
+      RECOVERY_TARGET_TIME: ${UMS_RECOVERY_TARGET_TIME:-}
+    volumes:
+      - restored_data:/var/lib/postgresql/data
+      - archive:/archive:ro
+      - backup:/backup
+    entrypoint: ["sh", "-ec"]
+    # Rebuild PGDATA from the base backup, then replay archived WAL to the target time.
+    command:
+      - >-
+        if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+        test -n "$$RECOVERY_TARGET_TIME";
+        tar -xzf /backup/base/base.tar.gz -C /var/lib/postgresql/data;
+        touch /var/lib/postgresql/data/recovery.signal;
+        printf "restore_command = 'cp /archive/%%f %%p'\nrecovery_target_time = '%s'\nrecovery_target_action = 'promote'\n"
+        "$$RECOVERY_TARGET_TIME" >> /var/lib/postgresql/data/postgresql.auto.conf;
+        chown -R postgres:postgres /var/lib/postgresql/data;
+        chmod 700 /var/lib/postgresql/data;
+        fi;
+        exec docker-entrypoint.sh postgres
+
+  deps:
+    image: ghcr.io/astral-sh/uv@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca
+    profiles: [setup]
+    networks: [setup]
+    volumes:
+      - ../../pyproject.toml:/workspace/pyproject.toml:ro
+      - ../../uv.lock:/workspace/uv.lock:ro
+      - venv:/venv
+    environment:
+      UV_PROJECT_ENVIRONMENT: /venv
+    entrypoint: ["sh", "-ec"]
+    command:
+      - mkdir -p /tmp/p && cp /workspace/pyproject.toml /workspace/uv.lock /tmp/p && cd /tmp/p && uv sync --locked --extra dev --no-install-project
+
+  driver:
+    <<: *runner
+    profiles: [driver]
+    entrypoint: ["/venv/bin/python", "/workspace/recovery/driver.py"]
+
+networks:
+  isolated:
+    internal: true
+  setup: {}
+
+volumes:
+  venv:
+  primary_data:
+  restored_data:
+  archive:
+  backup:
+  reports:
+  reports_restored:
+  exchange:

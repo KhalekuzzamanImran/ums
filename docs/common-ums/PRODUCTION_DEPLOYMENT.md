@@ -49,14 +49,41 @@ egress network.
 4. Run `... up -d`. The schema gate blocks the new containers if a migration
    is missing.
 
-## Supported rollback
+## Rollback: three distinct procedures
 
-Roll back the image only when the release added no migrations, or when every
-added migration is reversible and was reversed explicitly with
-`migrate <app> <previous>`. Reversal of `configuration.0005_onboarding_revision`
-drops onboarding evidence (qualified in `test_onboarding_migration.py`).
-Otherwise restore the pre-upgrade backup. Never reverse migrations on an
-operational database without owner approval.
+Choose the least destructive procedure that resolves the incident.
+
+1. **Application rollback (preferred, no data change).** Redeploy the
+   previous image against the current schema. This is supported only when
+   the previous release runs on the current schema, meaning the newer release
+   added no migrations or only additive ones that the previous code ignores.
+   Confirm with `migrate --check` from the previous image. A non-zero result
+   means the schema gate will block the previous image, and this procedure
+   does not apply.
+2. **Database migration reversal (owner approval required, can be lossy).**
+   `migrate <app> <previous>` runs the reverse operations. It is **not
+   lossless**. For example, reversing `configuration.0005_onboarding_revision`
+   drops the `OnboardingRevision` table and every recorded onboarding
+   revision: manifest, checksum, actions and applying user
+   (`test_onboarding_migration.py`). Before any reversal:
+   - take and verify a backup (below);
+   - export the affected evidence, for example
+     `python manage.py configure_onboarding --history --organization <id> --actor <id>`
+     for every organization, plus a table-level
+     `pg_dump -Fc -t configuration_onboardingrevision`;
+   - record the exports with the change ticket.
+   Audit events (`audit_events`) are not touched by that reversal.
+   Reverse migrations on an operational database only with explicit owner
+   approval.
+3. **Backup restoration (data returns to the backup point).** Restore the
+   pre-upgrade backup or recover to a point in time (below), then deploy the
+   matching previous image. Writes made after the recovery point are lost
+   unless the edge collectors replay them (see the 72-hour replay note).
+
+Protecting onboarding history and audit evidence: prefer a forward fix
+(procedure 1 plus a corrective release) over reversal. Never reverse a
+migration that drops evidence tables when a restore or forward fix is
+available.
 
 ## Backup and restore
 
@@ -77,6 +104,24 @@ operational database without owner approval.
   The WAL archive target is an owner infrastructure decision.
 - **RTO:** measure restore duration on representative data before declaring
   the two-hour RTO met (Gate 4 evidence).
+- **Proposed recovery architecture (pending owner decision on WAL storage):**
+  - continuous WAL archiving with `archive_timeout=60`, which bounds the RPO
+    to about one minute plus copy time;
+  - a daily `pg_basebackup` with a retention window covering at least the
+    72-hour edge replay period;
+  - point-in-time recovery into a new server;
+  - a logical dump for portability.
+  `scripts/qualify_recovery.ps1` exercises the whole chain in the disposable
+  `common-ums-recovery` project:
+  - WAL archiving on the primary;
+  - a base backup and a logical dump;
+  - a SIGKILL of the primary;
+  - point-in-time recovery to a recorded target, with later writes absent;
+  - a logical restore using the TimescaleDB pre/post-restore procedure;
+  - report-artifact restore by checksum;
+  - post-restore writes;
+  - measured timings.
+  **Not yet executed.**
 
 ## Graceful shutdown
 
