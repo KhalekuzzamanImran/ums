@@ -65,6 +65,13 @@ STAGES = {
         "backend/tests/test_onboarding.py",
         "backend/tests/test_customer_scenarios.py",
     ],
+    "migration-upgrade": [
+        "-m",
+        "postgres",
+        "-vv",
+        "backend/tests/test_onboarding_migration.py",
+        "backend/tests/test_tenancy_migration.py",
+    ],
     # Gate 4 benchmark: opt-in, outside the regression of record, no coverage tracing.
     "performance": [
         "--no-cov",

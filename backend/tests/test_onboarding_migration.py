@@ -49,6 +49,60 @@ def _snapshot():
     }
 
 
+def _table_fingerprints(exclude):
+    """Row count and order-independent content digest of every application table."""
+    fingerprints = {}
+    with connection.cursor() as cursor:
+        for table in sorted(connection.introspection.table_names()):
+            if table in exclude or table == "django_migrations":
+                continue
+            cursor.execute(
+                f"SELECT count(*), md5(coalesce(string_agg(md5(t::text), '' "  # noqa: S608
+                f"ORDER BY md5(t::text)), '')) FROM \"{table}\" t"
+            )
+            fingerprints[table] = cursor.fetchone()
+    return fingerprints
+
+
+def test_upgrade_preserves_operational_state_across_reversal(settings, tmp_path):
+    """Reverse to the pre-onboarding schema and upgrade again on scenario B's live state."""
+    from apps.maintenance.models import MaintenancePlan, WorkOrder
+    from apps.reports.models import ReportArtifact, ReportRun, ReportSchedule
+    from apps.telemetry.models import LatestNumericTelemetry
+
+    from .test_customer_scenarios import Platform, _scenario_b
+
+    settings.OBJECT_STORAGE_BACKEND = "local"
+    settings.REPORT_STORAGE_ROOT = tmp_path
+    _scenario_b(Platform(settings), settings, tmp_path)
+    required = (
+        NumericTelemetry,
+        LatestNumericTelemetry,
+        MaintenancePlan,
+        WorkOrder,
+        ReportSchedule,
+        ReportRun,
+        ReportArtifact,
+        WorkspaceRevision,
+        OnboardingRevision,
+    )
+    populated = {model.__name__: model.objects.count() for model in required}
+    assert all(populated.values()), populated
+    evidence = OnboardingRevision._meta.db_table
+    before = _table_fingerprints({evidence})
+    executor = MigrationExecutor(connection)
+    try:
+        executor.migrate(BEFORE)
+        assert evidence not in connection.introspection.table_names()
+        assert _table_fingerprints({evidence}) == before
+    finally:
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+    # Every table except the documented onboarding evidence is byte-for-byte preserved.
+    assert _table_fingerprints({evidence}) == before
+    assert not OnboardingRevision.objects.exists()
+
+
 def test_onboarding_revision_migration_reverses_and_reapplies_without_data_loss(platform):
     admin = platform
     manifest = utility_manifest()
