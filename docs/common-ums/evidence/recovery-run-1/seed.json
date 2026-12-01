@@ -1,0 +1,21 @@
+﻿{
+  "phase": "seed",
+  "recorded_at": "2026-12-01T05:42:59.195027+00:00",
+  "tenant": "03066252-cafe-4400-a626-5ce7529f787b",
+  "telemetry_rows_a": 120966,
+  "artifacts": 3,
+  "snapshot": {
+    "tenants": "b20f1eeac798abf25e6ec348a79143aeb96d4fbf7957e903989c6dc00dff1d12",
+    "organizations": "5b75a4c5fe90b28d0c324510e47363a7bb983a10001260aef017134583806c2d",
+    "sites": "04f05a7341afb79e2ba08b054a828814a719375adff4c4caa09516284cb7c7bd",
+    "device_ownership": "2b25d4e2aa7fdd13cca8f4959237e1cb90bd4a0cf40a50323e91cb282720114c",
+    "onboarding_revisions": "586776c92185e1e8c1417dbcd543904e1d286f590f9ff46d49b8d35a0226ca6c",
+    "onboarding_revision_count": 2,
+    "report_definitions": 1,
+    "users": 3,
+    "telemetry": "{\"rows\" : 120966, \"sum\" : 217230691.510, \"tenants\" : 1, \"first\" : \"2026-11-24T05:12:55.995491+00:00\", \"last\" : \"2026-12-01T05:12:55.995491+00:00\"}",
+    "telemetry_ownership": "bdafb49000b7a6b5894a364169364681",
+    "hypertable": 1,
+    "audit_events": 22
+  }
+}

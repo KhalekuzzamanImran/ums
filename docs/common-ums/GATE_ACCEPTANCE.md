@@ -47,19 +47,56 @@ and 3 as external acceptance dependencies of the edge collector deliverable.
 Any further normalized event mapping (for example, MQTT-native alarm events)
 needs an approved event contract before backend work.
 
-## Gate 3 — technical acceptance record (draft, not ready for closure)
+## Gate 3 — technical acceptance record (prepared for owner review)
 
-| Area | Evidence | Status |
-| --- | --- | --- |
-| Distributed alerts, delivery, crash recovery (both workers), post-queue revocation, scheduler restart, broker outage | Distributed runs 1–4 | Passed in repeated real runs |
-| Broker recovery (reconnect plus durable run) | Run 3 | Both waits completed; timings not yet recorded |
-| Maintenance: Beat re-evaluation and concurrent duplicates | Run 4: Beat created the order in 62.09 s; six forced dispatches returned 0 | Passed |
-| Stale and missing monitors, concurrent indicator and ESG calculations, calculation revocation | Harness phases implemented; MISSING grace window corrected | Pending a full run |
-| Late collection results, expired attempts, watchdog, ingestion ownership | Modbus TCP simulator phase and explicit `collection` activation implemented | Pending a full run |
-| Observability (baseline, degraded, final) | Baseline and degraded snapshots recorded in run 4 | Final snapshot pending |
-| Migration reversal and upgrade (`configuration.0005`) | `test_onboarding_migration.py` passed locally | Pending the ordinary regression |
-| API compatibility (`asset`/`assets`) | Compatibility assertions passed locally; contract documented as a behavior change | Pending the ordinary regression |
-| Static security review | Recorded in TEST_STRATEGY | Done |
-| Ordinary PostgreSQL and mounted BMS regressions on the current HEAD | — | Pending |
+Evidence: TEST_STRATEGY "Final Gate 3 and Gate 4 qualification" and
+`docs/common-ums/evidence/`.
 
-Gate 3 cannot close until the pending rows have qualification evidence.
+| Requirement | Implementation | Evidence and command | Revision | Measured result | Status |
+| --- | --- | --- | --- | --- | --- |
+| Distributed alerts and deduplication | `apps.alerts.tasks`, lifecycle service | `qualify_distributed.ps1`, run 8 | `c3c172c` | 10 concurrent evaluations, 1 incident, 1 trigger | Passed |
+| Notification delivery | `apps.notifications.tasks` | run 8 | `c3c172c` | Web delivery in 7.02 s; escalation pending | Passed |
+| Worker crash recovery | report dispatcher re-offer, late acknowledgment | run 8 (worker-a SIGKILL; worker-b in runs 1–3) | `c3c172c` | Recovered 2.0 s after release, 1 run, 1 artifact | Passed |
+| Revocation after queueing | report authorization at generation | run 8 | `c3c172c` | FAILED `REPORT_SCOPE_OR_PARAMETERS`, 0 artifacts | Passed |
+| Runtime maintenance and duplicate prevention | `apps.maintenance` | run 8 | `c3c172c` | Beat created the order in 56.04 s; 6 forced concurrent dispatches all returned 0 | Passed |
+| Scheduler restart | report slot identity | run 8 | `c3c172c` | 1 run per slot after two Beat restarts | Passed |
+| Stale and missing monitors | `measurement_monitor` | run 8 (`monitors`, `missing_window`) | `c3c172c` | No incident from 3 in-window evaluations; first trigger at 66.67 s for a 60 s window; 1 incident; recovered (`TRIGGERED, RESOLVED`) | Passed |
+| Concurrent indicator and ESG calculations, authorization revocation | `apps.business.tasks` | run 8 | `c3c172c` | 1 value and 1 result from 8 concurrent tasks; revoked task `PermissionDenied` | Passed |
+| Polling activation, late result, watchdog | activation `collection`, `SchedulerService.recover_stale`, collector tasks | run 8 with the Modbus TCP simulator (isolated network, no egress) | `c3c172c` | Expired run `FAILED/STALE_RUN` with 0 late rows; next poll accepted once (2/2); ownership matched; deactivated | Passed after the defect fix below |
+| Collector worker task registration (defect) | `CELERY_IMPORTS` | `test_celery_registration.py`; run 8 registration | `c3c172c` | Dedicated collector workers register both poll tasks | Fixed and qualified |
+| Redis outage and recovery | Celery retry, durable dispatchers | run 8 | `c3c172c` | 28.5 s outage; publication failed after 19.69 s; reconnect 5.48 s; durable run completed 8.04 s later | Passed |
+| Observability | driver snapshots | run 8 (baseline, degraded, post-recovery, post-burst) | `c3c172c` | Queue depths, worker totals, reserved and active tasks, active queues, registered tasks, ping | Passed |
+| Ordinary regression | — | `-Stage postgres` | `c3c172c` | 144 passed, 3 subtests, 87% coverage | Passed |
+| TimescaleDB | — | `-Stage bms-timescale`, `-Stage timescale` | `c3c172c` | 1 and 2 passed | Passed |
+| Migration and upgrade | `configuration.0005` | `-Stage migration-upgrade` | `72c9a2e` | All tables preserved except the documented onboarding-evidence drop; constraints re-enforced; manifest reapplication is a no-op | Passed. **Reversal is not lossless** |
+| API compatibility | OpenAPI 1.14.0-rc.1 | `spectacular --validate --fail-on-warn` and diff | `c3c172c` | Identical to the frozen artifact apart from the version. The documented `asset`/`assets` behavior change stands; universal backward compatibility is not claimed | Passed |
+| Static security review | — | TEST_STRATEGY | — | Recorded | Done |
+
+Remaining limitations:
+- Worker sizing in qualification is two workers with concurrency 1.
+- Live industrial equipment was not contacted; the Modbus simulator only.
+
+Gate 3 is technically satisfied on `c3c172c` and awaits owner review and
+closure.
+
+## Gate 4 — operational acceptance record (open)
+
+| Requirement | Evidence | Revision | Measured result | Status |
+| --- | --- | --- | --- | --- |
+| Backup integrity, PITR, logical restore, artifacts | `qualify_recovery.ps1`, recovery run 1 | `72c9a2e` | Recovery to the exact target; post-target writes absent; PITR kill-to-verified 20.15 s for 71 MB; logical restore 10.37 s with 0 mismatches; 3/3 artifacts SHA-256 identical | Qualified on the disposable stack |
+| RPO 15 min | WAL archiving `archive_timeout=60s` | `72c9a2e` | Worst-case loss is one unarchived segment (≈60 s plus copy time) | Met by configuration. Production WAL storage is an owner decision (pending) |
+| RTO 2 h | recovery run 1 | `72c9a2e` | 20 s for 71 MB | Production-size restore-rate measurement pending |
+| 72 h edge replay compatibility | idempotent ingestion and receipts | benchmark replay | working tree after `72c9a2e` | 40,000-observation replay inserted 0, 0 errors | Passed at the service level |
+| Reference workload (500 × 80 at 30 s) | `-Stage performance` | working tree after `72c9a2e` | 1,673 obs/s (1.25×); 6/6 sweeps under 30 s; acknowledgment p95 643 ms; 0 errors | Measured on the workstation. Production soak pending |
+| Ingestion performance defect | set-based latest upsert | working tree after `72c9a2e` | 118 → 400 obs/s in the same mode; focused stage 17 passed | Fixed. Full regression pending (stopped by host memory pressure) |
+| Worker, alert, calculation, maintenance and report throughput; backpressure | run 8 `throughput` | `c3c172c` | 14.1, 3.2, 37.0 and 2.5 tasks/s; peak depth 194; queues drained to 0 | Measured. No thresholds approved |
+| Production Linux stack | `scripts/qualify_production.ps1` | — | Not executed | **Open** |
+
+Gate 4 cannot close until:
+- the production stack is qualified;
+- the regression of the ingestion fix passes;
+- the owner decides on production WAL storage;
+- a production-hardware soak and a restore-rate measurement are made, or
+  explicitly deferred.
+
+Milestone B remains open.

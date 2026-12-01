@@ -702,3 +702,43 @@ Next, with at least about 3 GB of free memory, run these sequentially:
 5. `.\scripts\qualify_common_ums.ps1 -Stage performance`: start with
    `UMS_BENCH_DEVICES=50`, then the reference 500.
 6. The production image and stack in a disposable project.
+
+## Resume point after Gate 3 and Gate 4 qualification (2026-12-01)
+
+Done:
+- Distributed run 8 passed every phase (`c3c172c`).
+- Regressions on `c3c172c`: postgres 144 passed (87%), `bms-timescale` 1,
+  `timescale` 2.
+- Migration upgrade acceptance (`72c9a2e`).
+- Recovery run 1 (`72c9a2e`).
+- Benchmarks at 50 and 500 devices.
+- Product defects fixed:
+  - collector poll tasks were unregistered on dedicated workers;
+  - latest-value maintenance was row-by-row.
+
+The details are in TEST_STRATEGY and GATE_ACCEPTANCE.
+
+**Development stack.** The owner's `debonair-utility-management-system`
+stack was suspended at 04:35 UTC with approval. The pre-suspension record
+is `%USERPROFILE%\common-ums-dev-stack-suspension.json`. It was running
+again from 06:37 UTC; this session did not restart it. Another Docker
+workload (`umsverify-*` and an unnamed debonair API container) has been
+active since 09:56 UTC. Neither was touched.
+
+**Interrupted.** The full PostgreSQL regression of the ingestion
+optimization was stopped by host memory pressure, and its runner was
+stopped.
+
+Next, run these sequentially with about 3 GB or more free:
+1. `.\scripts\qualify_common_ums.ps1 -Stage postgres` (regression of the
+   ingestion change; expect 144 or more passed and at least 85% coverage).
+2. `.\scripts\qualify_production.ps1`.
+3. Optionally rerun `-Stage performance` with `UMS_BENCH_DEVICES=500` for
+   more sweeps on a host without contention.
+
+Owner decisions:
+- closure of Gates 1–3;
+- the production WAL storage target;
+- approval of performance thresholds;
+- the external licensing and SMS contracts listed in GATE_ACCEPTANCE and
+  PROJECT_STATE.

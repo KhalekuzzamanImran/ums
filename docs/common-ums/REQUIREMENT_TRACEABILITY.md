@@ -190,3 +190,14 @@ Gate 1 remains open:
   independent edge application.
 
 Gates 3 and 4 have not started.
+
+## Gate 3 and Gate 4 qualification traceability (2026-12-01)
+
+| Requirement | Implementation | Verification | Status |
+| --- | --- | --- | --- |
+| QUAL-03 distributed workers | `scripts/distributed/driver.py`, `compose.distributed.yml`, `config.settings.distributed_qualification` | Run 8, all phases (`c3c172c`) | Qualified |
+| Collector task registration | `CELERY_IMPORTS` in `config/settings/base.py` | `tests/test_celery_registration.py`; run 8 | Qualified |
+| QUAL-04 migration and upgrade | `configuration.0005`; `tests/test_onboarding_migration.py` | `-Stage migration-upgrade` (`72c9a2e`) | Qualified; reversal drops onboarding evidence |
+| QUAL-05 backup and recovery | `scripts/qualify_recovery.ps1`, `compose.recovery.yml`, `scripts/recovery/driver.py` | Recovery run 1 (`72c9a2e`) | Qualified on the disposable stack |
+| PERF-01 ingestion performance | Set-based latest upsert in `apps/telemetry/services/ingestion.py`; `backend/benchmarks/test_reference_workload.py` | `-Stage ingestion` (17 passed); `-Stage performance` at 50 and 500 devices | Measured; full regression pending |
+| DEP-01 production stack | `Dockerfile.production`, `compose.production.yml`, `scripts/qualify_production.ps1` | Not executed | Open |

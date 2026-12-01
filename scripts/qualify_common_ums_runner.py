@@ -65,6 +65,14 @@ STAGES = {
         "backend/tests/test_onboarding.py",
         "backend/tests/test_customer_scenarios.py",
     ],
+    "ingestion": [
+        "-m",
+        "postgres and not timescale",
+        "backend/tests/test_worker_tenant_scope.py",
+        "backend/tests/test_scheduler_runtime.py",
+        "backend/tests/test_bms_vertical_slice.py",
+        "backend/tests/test_protocol_extensions.py",
+    ],
     "migration-upgrade": [
         "-m",
         "postgres",

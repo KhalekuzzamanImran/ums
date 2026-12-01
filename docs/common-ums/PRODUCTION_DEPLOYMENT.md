@@ -1,9 +1,27 @@
 # Production deployment runbook (Linux Docker host)
 
-**Status:** prepared, not yet qualified. The image build and stack bring-up
-have not been executed. Gate 4 deployment qualification remains open until
-the steps below are run in an isolated environment and recorded in
-TEST_STRATEGY.
+**Status:** prepared; the stack is not yet qualified.
+`scripts/qualify_production.ps1` automates disposable qualification in the
+`common-ums-production-qual` project, with synthetic secrets, a self-signed
+certificate and loopback ports 58443/58080. It covers:
+- image build, non-root UID 10001 and Gunicorn as PID 1;
+- the schema gate on an empty database and on a reversed migration;
+- explicit migration and `configure_timescale`;
+- the TLS proxy (TLS 1.3 accepted, 1.1 refused, HSTS, HTTP redirect),
+  readiness and version;
+- JWT login and onboarding through HTTPS;
+- every worker group answering `inspect ping`, and the collector worker
+  registering the poll tasks;
+- Beat dispatch;
+- no host ports for PostgreSQL or Redis, and an internal `data` network;
+- memory limits, JSON logs, private report storage, and no secrets in the
+  image history;
+- the backup profile, a database restart, and graceful stop and restart;
+- an image-tag upgrade and application rollback.
+
+It was not executed on 2026-12-01 because of host memory pressure and a
+concurrent Docker workload. Gate 4 deployment qualification remains open
+until it passes and the results are recorded here and in TEST_STRATEGY.
 
 ## Components
 
@@ -121,7 +139,10 @@ available.
   - report-artifact restore by checksum;
   - post-restore writes;
   - measured timings.
-  **Not yet executed.**
+  **Executed on 2026-12-01 (recovery run 1, `72c9a2e`):** PITR to the exact
+  target in 20.15 s from primary loss to verified state, for 71 MB. Logical
+  restore took 10.37 s with 0 mismatches. Artifacts were SHA-256 identical.
+  See TEST_STRATEGY.
 
 ## Graceful shutdown
 

@@ -201,3 +201,26 @@ end to end through manifests (see
 [test evidence](TEST_STRATEGY.md#onboarding-activation-and-synthetic-customer-acceptance)).
 Gate 2 remains open only for the DASH-01 comparison widgets. Gate 3 (distributed
 workers) and Gate 4 (performance, recovery, deployment) are next.
+
+## Status on 2026-12-01 (Gate 3 and Gate 4 qualification)
+
+- **Gate 3:**
+  - distributed run 8 passed every phase (`c3c172c`);
+  - ordinary PostgreSQL regression: 144 passed, 87% coverage (`c3c172c`);
+  - BMS and historical TimescaleDB stages passed;
+  - migration upgrade acceptance passed (`72c9a2e`);
+  - OpenAPI identical to the frozen 1.14 contract.
+
+  Technically complete pending owner review of the record in
+  GATE_ACCEPTANCE.md.
+- **Gate 4:**
+  - backup and recovery qualified on the disposable stack;
+  - the reference workload was sustained at the service level after an
+    ingestion performance fix.
+
+  Open items:
+  - full regression of that fix;
+  - production stack execution (`scripts/qualify_production.ps1`);
+  - a production-hardware soak;
+  - the production WAL storage decision.
+- Milestone B remains open.

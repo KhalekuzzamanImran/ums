@@ -10,7 +10,7 @@ from apps.telemetry.models import (
     StateTelemetry,
 )
 from apps.tenancy.worker_scope import WorkerScopeError, device_relationships, scoped_organizations
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -140,8 +140,17 @@ class TelemetryIngestionService:
 
     @staticmethod
     def _apply_inserted_rows(model, latest, batch_id, attempted):
+        """Count this batch's inserted rows and advance latest values, never backwards."""
         if not attempted:
             return 0
+        bounds = (
+            batch_id,
+            attempted[0].device_id,
+            min(item.observed_at for item in attempted),
+            max(item.observed_at for item in attempted),
+        )
+        if connection.vendor == "postgresql":
+            return TelemetryIngestionService._apply_inserted_rows_set(model, latest, bounds)
         rows = model.objects.filter(
             ingestion_batch_id=batch_id,
             device_id=attempted[0].device_id,
@@ -177,3 +186,45 @@ class TelemetryIngestionService:
                     observed_location_id=row.observed_location_id,
                 )
         return count
+
+    @staticmethod
+    def _apply_inserted_rows_set(model, latest, bounds):
+        """One statement per batch: the newest inserted row per measurement updates the
+        latest value only when it is strictly newer, matching the row-by-row semantics."""
+        columns = (
+            "device_id, device_model_metric_id, observed_at, value, quality, source_protocol, "
+            "observed_tenant_id, observed_organization_id, observed_site_id, observed_location_id"
+        )
+        updates = ", ".join(
+            f"{column} = EXCLUDED.{column}"
+            for column in (
+                "observed_at",
+                "value",
+                "quality",
+                "source_protocol",
+                "observed_tenant_id",
+                "observed_organization_id",
+                "observed_site_id",
+                "observed_location_id",
+            )
+        )
+        history, target = model._meta.db_table, latest._meta.db_table
+        sql = f"""
+            WITH inserted AS (
+                SELECT id, {columns} FROM {history}
+                WHERE ingestion_batch_id = %s AND device_id = %s
+                  AND observed_at >= %s AND observed_at <= %s
+            ), newest AS (
+                INSERT INTO {target} ({columns})
+                SELECT DISTINCT ON (device_id, device_model_metric_id) {columns}
+                FROM inserted
+                ORDER BY device_id, device_model_metric_id, observed_at DESC, id
+                ON CONFLICT (device_id, device_model_metric_id) DO UPDATE SET {updates}
+                WHERE {target}.observed_at < EXCLUDED.observed_at
+                RETURNING 1
+            )
+            SELECT count(*) FROM inserted
+        """  # noqa: S608 - table names come from model metadata, values are bound
+        with connection.cursor() as cursor:
+            cursor.execute(sql, bounds)
+            return cursor.fetchone()[0]

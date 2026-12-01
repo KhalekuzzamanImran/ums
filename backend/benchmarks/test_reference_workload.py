@@ -17,7 +17,7 @@ Run with `.\\scripts\\qualify_common_ums.ps1 -Stage performance`. Tunables:
 UMS_BENCH_DEVICES (500), UMS_BENCH_MEASUREMENTS (80), UMS_BENCH_SWEEPS (10),
 UMS_BENCH_WORKERS (8), UMS_BENCH_QUERY_REPEATS (30),
 UMS_BENCH_HISTORY_DEVICES (10), UMS_BENCH_HISTORY_DAYS (7),
-UMS_BENCH_STORAGE (timescale | postgres).
+UMS_BENCH_STORAGE (timescale | postgres), UMS_BENCH_MODE (processes | threads).
 Results are printed and written to /qualification/benchmark.json.
 """
 
@@ -27,8 +27,9 @@ import platform
 import resource
 import statistics
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from multiprocessing import get_context
 from pathlib import Path
 
 import pytest
@@ -53,6 +54,7 @@ REPEATS = int(os.environ.get("UMS_BENCH_QUERY_REPEATS", "30"))
 HISTORY_DEVICES = min(DEVICES, int(os.environ.get("UMS_BENCH_HISTORY_DEVICES", "10")))
 HISTORY_DAYS = int(os.environ.get("UMS_BENCH_HISTORY_DAYS", "7"))
 STORAGE = os.environ.get("UMS_BENCH_STORAGE", "timescale")
+MODE = os.environ.get("UMS_BENCH_MODE", "processes")
 INTERVAL = timedelta(seconds=30)
 REFERENCE_RATE = 500 * 80 / 30
 
@@ -105,7 +107,11 @@ def _manifest():
             "metrics": metrics,
             "measurements": measurements,
         },
-        "capabilities": {"modules": ["utility"], "features": sorted(CATALOG["utility"])},
+        # The general dashboard template navigates under the BMS telemetry feature.
+        "capabilities": {
+            "modules": ["bms", "utility"],
+            "features": sorted(CATALOG["bms"] + CATALOG["utility"]),
+        },
         "roles": [
             {
                 "ref": "analyst",
@@ -133,10 +139,10 @@ def _manifest():
             "schema": WORKSPACE_SCHEMA,
             "instances": [
                 {
-                    "template": "electricity",
+                    "template": "general",
                     "version": 1,
-                    "code": "electricity",
-                    "label": "Electricity",
+                    "code": "overview",
+                    "label": "Overview",
                     "widgets": [
                         {
                             "group": "device",
@@ -167,35 +173,48 @@ def _percentiles(samples):
     }
 
 
-def _sweep(devices, tenant_id, at, value):
-    """Ingest one sweep: one service call per device, as the polling collector does."""
-
-    def poll(entry):
-        device_id, endpoint_id, metric_ids = entry
-        envelopes = [
-            TelemetryEnvelope.numeric(
-                device_id=device_id,
-                device_model_metric_id=metric_id,
-                observed_at=at,
-                value=value + index,
-                source_protocol="MODBUS_TCP",
-            )
-            for index, metric_id in enumerate(metric_ids)
-        ]
-        started = time.perf_counter()
-        try:
-            result = TelemetryIngestionService.ingest(
-                envelopes, "MODBUS_TCP", tenant_id=tenant_id, endpoint_id=endpoint_id
-            )
-            return time.perf_counter() - started, result.inserted, result.duplicates, None
-        except Exception as exc:  # recorded, never hidden
-            return time.perf_counter() - started, 0, 0, type(exc).__name__
-        finally:
+def _poll(job):
+    """One device poll's ingestion, timed from service entry to acknowledgment."""
+    device_id, endpoint_id, metric_ids, tenant_id, at, value = job
+    envelopes = [
+        TelemetryEnvelope.numeric(
+            device_id=device_id,
+            device_model_metric_id=metric_id,
+            observed_at=at,
+            value=value + index,
+            source_protocol="MODBUS_TCP",
+        )
+        for index, metric_id in enumerate(metric_ids)
+    ]
+    started = time.perf_counter()
+    try:
+        result = TelemetryIngestionService.ingest(
+            envelopes, "MODBUS_TCP", tenant_id=tenant_id, endpoint_id=endpoint_id
+        )
+        return time.perf_counter() - started, result.inserted, result.duplicates, None
+    except Exception as exc:  # recorded, never hidden
+        return time.perf_counter() - started, 0, 0, type(exc).__name__
+    finally:
+        if MODE == "threads":
             connections.close_all()
 
+
+def _sweep(devices, tenant_id, at, value):
+    """Ingest one sweep: one service call per device, as the polling collector does.
+
+    `processes` (default) mirrors prefork collector workers: separate interpreters,
+    each with one persistent connection. `threads` shares one interpreter and opens
+    a connection per poll, a conservative lower bound.
+    """
+    jobs = [(*entry, tenant_id, at, value) for entry in devices]
     started = time.perf_counter()
-    with ThreadPoolExecutor(max_workers=WORKERS) as executor:
-        outcomes = list(executor.map(poll, devices))
+    if MODE == "threads":
+        with ThreadPoolExecutor(max_workers=WORKERS) as executor:
+            outcomes = list(executor.map(_poll, jobs))
+    else:
+        connections.close_all()  # children must not inherit the parent's socket
+        with ProcessPoolExecutor(WORKERS, mp_context=get_context("fork")) as executor:
+            outcomes = list(executor.map(_poll, jobs, chunksize=1))
     return time.perf_counter() - started, outcomes
 
 
@@ -271,6 +290,7 @@ def test_reference_workload(settings):
             "measurements": MEASUREMENTS,
             "sweeps": SWEEPS,
             "workers": WORKERS,
+            "mode": MODE,
             "query_repeats": REPEATS,
             "history_devices": HISTORY_DEVICES,
             "history_days": HISTORY_DAYS,
@@ -287,7 +307,7 @@ def test_reference_workload(settings):
 
     manifest = _manifest()
     started = time.perf_counter()
-    result = platform_.onboard(manifest, ["utility"], devices=DEVICES)
+    result = platform_.onboard(manifest, ["bms", "utility"], devices=DEVICES)
     report["onboarding_seconds"] = round(time.perf_counter() - started, 2)
     tenant_id = result["tenant"]
     devices = list(
@@ -333,9 +353,8 @@ def test_reference_workload(settings):
         "reference_rate_ratio": round(inserted / total_seconds / REFERENCE_RATE, 3),
         "per_poll_acknowledgment": _percentiles(calls),
         "errors": errors,
-        "client_cpu_seconds": round(
-            (cpu_after.user - cpu_before.user) + (cpu_after.system - cpu_before.system), 2
-        ),
+        # Includes reaped worker processes (children_user/children_system).
+        "client_cpu_seconds": round(sum(cpu_after[i] - cpu_before[i] for i in range(4)), 2),
     }
     assert not errors and inserted == DEVICES * MEASUREMENTS * SWEEPS
 
@@ -383,7 +402,7 @@ def test_reference_workload(settings):
         "latest_freshness": _timed_get(
             client,
             f"/api/v1/telemetry/devices/{device0.public_id}/metrics/{metric1}/freshness/",
-            {},
+            {"max_age_seconds": 3600},
             headers,
             REPEATS,
         ),
@@ -395,7 +414,7 @@ def test_reference_workload(settings):
         ),
         "dashboard_widget_1_day": _timed_get(
             client,
-            "/api/v1/workspace/dashboards/electricity/widgets/d0_energy/",
+            "/api/v1/workspace/dashboards/overview/widgets/d0_energy/",
             day,
             headers,
             REPEATS,

@@ -180,6 +180,17 @@ def test_ingestion_counts_duplicates_and_preserves_latest(resources):
     assert (first.inserted, first.duplicates, second.inserted, second.duplicates) == (1, 1, 1, 1)
     assert NumericTelemetry.objects.count() == 2
     assert LatestNumericTelemetry.objects.get().value == 24.0
+    # A newer batch with several samples advances to its newest sample only.
+    later = [
+        replace(newest, observed_at=newest.observed_at + timedelta(seconds=offset), value=value)
+        for offset, value in ((60, 30.0), (90, 31.0), (75, 99.0))
+    ]
+    third = TelemetryIngestionService.ingest(later, "SNMP", **args)
+    latest = LatestNumericTelemetry.objects.get()
+    assert (third.inserted, third.duplicates) == (3, 0)
+    assert (latest.value, latest.observed_at) == (31.0, newest.observed_at + timedelta(seconds=90))
+    assert str(latest.observed_tenant_id) == str(tenant.public_id)
+    assert str(latest.observed_site_id) == str(endpoint.device.site.public_id)
 
 
 def test_bacnet_inventory_requires_controller_tenant_and_is_idempotent(resources):

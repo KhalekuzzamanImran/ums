@@ -608,3 +608,241 @@ never had a reading triggers only after that period. The test configured
 behavior and a test configuration error. Both monitors now use 60 s. The
 remaining phases did not run. A further full run is required. Teardown
 exit code was 0.
+
+## Final Gate 3 and Gate 4 qualification (2026-12-01)
+
+Environment:
+- Windows 11 host with 15.4 GB RAM.
+- Docker Desktop WSL 2 VM with 8 CPUs and 7.45 GiB.
+- The owner's `debonair-utility-management-system` development stack was
+  suspended with approval for the duration (see HANDOFF).
+- Host free memory stayed between 1.0 and 3.5 GB. Heavyweight stages ran
+  sequentially.
+
+### Distributed runs 5–8
+
+Runs 5–7 failed and found two harness defects and one product defect:
+
+| Run | Failure | Root cause | Correction |
+| --- | --- | --- | --- |
+| 5 | Seed: `'modbus-sim' does not appear to be an IPv4 or IPv6 address` | Protocol setup correctly rejects a single-label name. It accepts IPs or qualified domain names | The simulator is reached through the internal alias `modbus-sim.qualification.test` |
+| 6 | Calculations: 8 × `PermissionDenied` | Calculation services authorize writes (`business.add_derivedmetricvalue`, `business.add_emissioninventoryresult`). The seeded analyst role had view permissions only. Authorization was correct | The distributed seed grants the analyst those two permissions. The scenario manifest is unchanged |
+| 7 | `collection_late`: no collector entered a Modbus read | **Product defect:** collector packages are not Django apps, so `autodiscover_tasks()` never imported `collectors.*.tasks`. A dedicated `-Q collector.modbus` worker logged `Received unregistered task of type 'collectors.modbus.execute_poll_run'` and discarded every poll. The production `collector-worker` uses the same command | `CELERY_IMPORTS` loads both collector task modules. `test_celery_registration.py` starts a fresh process like a worker and requires both poll tasks; with an empty `CELERY_IMPORTS` the task is absent |
+
+In a focused debug run after the fix, the late-result check counted rows
+from the next scheduled poll, which ends within the same window. Expired
+run 4 had 0 rows; run 5 had one batch of 2 received and 2 inserted. The
+harness now attributes rows by the run's ingestion batch.
+
+**Run 8 passed every phase in one uninterrupted run** of 909.5 s, with
+teardown exit 0:
+- Code under test: the source committed as `c3c172c`. Run 8 ran against the
+  uncommitted working tree, and only the evidence files were added afterwards.
+- Evidence: `docs/common-ums/evidence/distributed-run-8/`.
+
+| Phase | Measured result |
+| --- | --- |
+| Registration | worker-a and worker-b consume six queues; `modbus@` consumes only `collector.modbus`; 17 registered tasks per worker |
+| Alerts | Ten concurrent evaluations, 1 incident, 1 trigger, 1.01 s; web delivery 7.02 s; escalation pending |
+| Worker crash | worker-a SIGKILLed inside `generate_report`; recovered 2.0 s after the lock release; 1 run for the slot, 1 artifact |
+| Revocation after queueing | Run FAILED `REPORT_SCOPE_OR_PARAMETERS`, 0 artifacts |
+| Maintenance | Beat created the order 56.04 s after the threshold reading; six forced concurrent dispatches all returned 0; 1 work order |
+| Stale and missing monitors | 2 incidents, 2 triggers, no duplicates over later Beat cycles |
+| Missing-data window (new) | Fresh MISSING monitor, 60 s window: 3 Beat evaluations inside the window opened 0 incidents; first trigger 66.67 s after creation; exactly 1 incident and 1 trigger after two more cycles; recovery 25.04 s after the first observation; history `TRIGGERED, RESOLVED` |
+| Calculations | 4 indicator plus 4 ESG concurrent tasks gave 1 value (8.0) and 1 result in 4.01 s; the revoked task failed with `PermissionDenied`, still 1 value |
+| Late collection | Explicit activation; real Modbus TCP request blocked by the simulator (1.52 s to the blocked attempt); watchdog expired 1 run; late result rejected (`FAILED/STALE_RUN`, 0 batches, 0 rows); next poll accepted once (1 batch of 2/2/0, values 55.0 and 7.0) after 22.02 s; ownership matched; deactivation left 0 schedules |
+| Scheduler restart | Beat restarted twice around a due slot; 1 run for the slot, SUCCEEDED, 40.1 s |
+| Redis outage | Outage window 28.5 s; publication failed after 19.69 s (`RuntimeError` after the retry policy); the durable run was committed |
+| Redis recovery | All three workers reconnected 5.48 s after the start; the durably queued run SUCCEEDED 8.04 s later |
+| Observability | Baseline, degraded, post-recovery and post-burst snapshots: queue depths, worker pool and task totals, reserved and active tasks, active queues, registered task counts and ping |
+
+**Worker throughput.** Two general workers with concurrency 1 each, the
+qualification sizing (production uses 2–8 per group):
+
+| Burst (real production tasks) | Tasks | Completion | Rate | Peak queue depth | Failures |
+| --- | --- | --- | --- | --- | --- |
+| `evaluate_numeric_rule` | 200 | 14.15 s | 14.1/s | 194 | 0 |
+| `calculate_indicator` + `calculate_emissions` | 40 | 12.64 s | 3.2/s | 38 | 0 |
+| `dispatch_due_maintenance` | 20 | 0.54 s | 37.0/s | 18 | 0 |
+| `generate_report` (10 slots) | 10 | 4.05 s | 2.5/s | 8 | 0 |
+
+Integrity after the bursts:
+- incidents unchanged;
+- one indicator value and one ESG result;
+- work orders unchanged;
+- exactly one artifact per report;
+- every queue back to 0 immediately after the last burst.
+
+These are capacity observations at qualification sizing, not acceptance
+thresholds. No throughput threshold has been approved.
+
+### Database regressions and static gates
+
+| Check | Snapshot | Result |
+| --- | --- | --- |
+| `-Stage postgres` | `c3c172c` | 144 passed, 2 deselected, 3 subtests passed in 293.68 s; ordinary statement coverage 87% (12,508 statements, 1,660 missed: 86.7%) |
+| `-Stage bms-timescale` | `c3c172c` | 1 passed |
+| `-Stage timescale` | `c3c172c` | 2 passed (BMS slice and historical hypertable upgrade/ingest on real hypertables) |
+| `-Stage migration-upgrade` | `72c9a2e` | 3 passed (below) |
+| `uv lock --check`, Ruff lint and format, `git diff --check` | each commit | Passed |
+| `manage.py check` | `c3c172c` | No issues |
+| `makemigrations --check --dry-run` | `c3c172c` | No changes detected |
+| `check --deploy` (production settings) | `c3c172c` | One warning, W004 `SECURE_HSTS_SECONDS`. HSTS is sent by the TLS proxy (`max-age=31536000`) |
+| OpenAPI `spectacular --validate --fail-on-warn` | `c3c172c` | No warnings; identical to frozen `v1.14.0-rc.1-comparisons.yaml` apart from the version field. No API surface changed, so no new candidate |
+
+### Migration and upgrade acceptance
+
+`test_upgrade_preserves_operational_state_across_reversal` (new) builds
+scenario B through the real services. That state includes:
+- historical and latest telemetry;
+- maintenance plans and work orders;
+- report schedules, runs and artifacts;
+- workspace and onboarding revisions.
+
+The test fingerprints every application table by row count and an
+order-independent content digest. It then reverses to `configuration.0004`
+and upgrades again. Every table is byte-for-byte identical except
+`configuration_onboardingrevision`, which reversal drops. That loss is
+documented: **reversal is not lossless**.
+
+No migration changed between the last qualified checkpoint `5cd0dac` and
+HEAD. Upgrading from it is application-only with an identical schema.
+
+### Backup and recovery (recovery run 1, `72c9a2e`)
+
+Run with `.\scripts\qualify_recovery.ps1` in the disposable
+`common-ums-recovery` project. It passed in 215.2 s. Evidence:
+`docs/common-ums/evidence/recovery-run-1/`.
+
+The background shell was stopped for host memory pressure after the pass
+line, during teardown. Containers had already been removed; the 8
+project-labelled volumes and 2 networks were removed manually afterwards.
+
+| Step | Result |
+| --- | --- |
+| Seed | Scenario B onboarding plus 7 days of telemetry (120,966 rows), 3 private artifacts |
+| Logical dump plus `pg_restore --list` | 1.93 s |
+| `pg_basebackup` (tar, gzip, WAL fetched) | 4.18 s |
+| Writes after the base backup | 726 rows before the target, 126 rows after it |
+| WAL archiving | `archive_timeout=60s`; the switched segment was archived 1.0 s after the switch; 11 segments archived, 0 failed |
+| Primary loss | SIGKILL |
+| PITR (extract, replay to target, promote) | 6.87 s |
+| PITR verification | 0 mismatches against the target snapshot. The snapshot covers tenants, organizations, sites, device ownership, onboarding revisions and checksums, report definitions, users, audit events, telemetry content and ownership, and the hypertable. Post-target rows absent; `migrate --check` passed; post-restore onboarding and telemetry writes succeeded |
+| Measured PITR RTO (kill to verified) | **20.15 s** for 71 MB |
+| Logical restore (TimescaleDB pre/post restore) | 10.37 s, `pg_restore` exit 0, 0 mismatches against the baseline, post-restore writes succeeded |
+| Report artifacts | 3/3 restored, SHA-256 identical |
+
+**RPO.** The measured recoverable point was the requested target. All
+726 pre-target rows were recovered, and nothing after the target was. With
+continuous archiving at `archive_timeout=60s`, the worst-case loss is one
+unarchived segment: at most about 60 s plus copy time, inside the 15-minute
+RPO. This is bounded by configuration and was demonstrated on the disposable
+stack; it is not measured on production WAL storage.
+
+**RTO.** 20 s for 71 MB. A two-hour RTO on production volumes still needs
+a restore-rate measurement on representative data size and hardware.
+
+**72-hour edge replay.** The backend side is the idempotent receipt and
+event-key deduplication, qualified earlier and again in the replay sweep of
+the benchmark. Replay after a restore re-sends observations newer than the
+recovery point.
+
+### Reference-workload performance (Gate 4)
+
+Benchmark: `backend/benchmarks/test_reference_workload.py`, run with
+`-Stage performance`. It is opt-in, outside the regression of record, and runs
+without coverage tracing.
+
+The benchmark:
+- onboards a synthetic tenant through the onboarding service (N devices ×
+  80 measurements, signed synthetic license);
+- converts telemetry to hypertables;
+- calls the production `TelemetryIngestionService.ingest` once per device
+  poll, as the Modbus/SNMP collector does.
+
+This is a **service-level** ingestion benchmark. It excludes network I/O to
+devices, Celery messaging and HTTP. Query latencies are measured through the
+primary API router (Django test client) without the TLS proxy or Gunicorn.
+
+Resources:
+- Docker Desktop VM with 8 CPUs and 7.45 GiB.
+- The qualification PostgreSQL 17.12/TimescaleDB 2.32.1 runs on tmpfs, so
+  disk I/O is not representative.
+- The runner and the database share the same 8 CPUs.
+- Timestamped `docker stats` samples and host free memory are in
+  `evidence/performance/docker-stats.log`.
+
+**Defect found and corrected (performance).** The first 50-device run
+sustained only 118 observations/s, 0.089 of the reference rate. The median
+acknowledgment for one 80-value poll was 5.4 s, and the client spent 388 CPU
+seconds in about 340 s.
+
+The cause was `_apply_inserted_rows`: one `get_or_create` plus one `UPDATE`
+per inserted observation on the latest-value table, about 160 ORM round
+trips per poll. On PostgreSQL it is now one set-based statement per batch.
+`DISTINCT ON` takes the newest inserted row per measurement, and
+`INSERT … ON CONFLICT … DO UPDATE … WHERE latest.observed_at <
+EXCLUDED.observed_at` keeps the never-backwards semantics. Other backends
+keep the row-by-row path.
+
+`test_ingestion_counts_duplicates_and_preserves_latest` now also proves a
+newer multi-sample batch advances to its newest sample with ownership.
+The focused `-Stage ingestion` run passed 17 tests.
+
+| Run (evidence file) | Devices × measurements | Client mode | Observations | Sustained rate | Ratio to 1,333/s | Sweep time (each 30 s interval) | Poll ack p50 / p95 / p99 | Errors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `benchmark-50.json` (before fix) | 50 × 80 | 8 threads | 40,000 | 118/s | 0.089 | 28–41 s | 5,444 / 6,715 / 7,366 ms | 0 |
+| `benchmark-50b.json` (after fix) | 50 × 80 | 8 threads | 40,000 | 401/s | 0.30 | 7.1–13.4 s | 1,418 / 2,513 / 3,057 ms | 0 |
+| `benchmark-50c.json` | 50 × 80 | 8 processes | 40,000 | 610/s (≈1,010/s after warm-up) | 0.46 | 3.9–11.6 s | 530 / 4,292 / 5,550 ms | 0 |
+| **`benchmark-500.json` (reference)** | **500 × 80** | **8 processes** | **240,000 (6 sweeps of 40,000)** | **1,673/s** | **1.25** | **22.1–25.8 s, 6 of 6 within 30 s** | **341 / 643 / 834 ms** | **0** |
+
+Thread mode shares one interpreter and opens a connection per poll, so it
+is a conservative lower bound. Process mode mirrors prefork collector
+workers, each with a persistent connection.
+
+The 50-device process-mode p95/p99 include the start-up of each sweep's new
+process pool. The 500-device run amortizes that start-up.
+
+The rest of the 500-device run:
+- **Idempotent replay.** A full 40,000-observation sweep resubmitted: 0
+  inserted, 40,000 duplicates, 0 errors, 19.4 s. This is the backend side of
+  72-hour edge replay.
+- **Onboarding.** 500 devices with 80 measurements: 51.8 s.
+- **History.** Server-side backfill of 201,600 rows (10 devices, 7 days at
+  30 s): 10.5 s.
+- **Storage.** 441,600 rows give a `telemetry_numeric` hypertable of 200.5 MB
+  with indexes and uncompressed chunks, about 454 B/row; the database is
+  237 MB.
+
+  As an arithmetic projection only, 115.2 million rows/day uncompressed would
+  be about 52 GB/day. Production sizing depends on the TimescaleDB compression
+  and retention policies and needs measurement on production storage.
+- **Read latency (30 requests each, 500-device dataset):**
+
+  | Query | p50 | p95 | p99 |
+  | --- | --- | --- | --- |
+  | Latest value (freshness) | 98 ms | 173 ms | 965 ms (first-call outlier) |
+  | Consumption, 1 day | 210 ms | 381 ms | 487 ms |
+  | Consumption, 7 days | 275 ms | 480 ms | 495 ms |
+  | Dashboard widget, 1 day | 294 ms | 468 ms | 503 ms |
+  | Dashboard listing | 95 ms | 153 ms | 178 ms |
+
+  All returned 200.
+- **Resources.** PostgreSQL peaked at 542% CPU (of 8 CPUs) and about
+  870 MiB. Runner RSS was 161 MB. Host free memory never dropped below
+  2.08 GB. Client CPU was 437 s, workers included.
+
+Worker, alert, calculation, maintenance and report throughput and queue
+backpressure come from distributed run 8 (above).
+
+Limitations:
+- The sustained window is 6 back-to-back sweeps (about 144 s of load,
+  equivalent to 3 minutes of collection), not a multi-hour soak.
+- The database is on tmpfs and shares CPUs with the client.
+- The edge HTTP batch API (`/api/v1/edge/v1/…`, 500 observations per batch,
+  BACnet) and the TLS/Gunicorn path were not load-tested.
+- No acceptance thresholds for latency or throughput have been approved.
+
+**The reference workload is sustained on this workstation at the service
+level. Production capacity still requires a soak test on the production
+hardware, storage and network.**
