@@ -1,0 +1,59 @@
+﻿{
+  "phase": "throughput",
+  "recorded_at": "2026-12-01T05:21:07.245552+00:00",
+  "bursts": {
+    "alert_evaluations": {
+      "queue": "operations",
+      "tasks": 200,
+      "publish_seconds": 0.48,
+      "completion_seconds": 14.15,
+      "tasks_per_second": 14.13,
+      "peak_queue_depth": 194,
+      "failures": 0
+    },
+    "calculations": {
+      "queue": "business",
+      "tasks": 40,
+      "publish_seconds": 0.08,
+      "completion_seconds": 12.64,
+      "tasks_per_second": 3.16,
+      "peak_queue_depth": 38,
+      "failures": 0
+    },
+    "maintenance_dispatch": {
+      "queue": "operations",
+      "tasks": 20,
+      "publish_seconds": 0.03,
+      "completion_seconds": 0.54,
+      "tasks_per_second": 36.96,
+      "peak_queue_depth": 18,
+      "failures": 0
+    },
+    "report_generation": {
+      "queue": "reports",
+      "tasks": 10,
+      "publish_seconds": 0.03,
+      "completion_seconds": 4.05,
+      "tasks_per_second": 2.47,
+      "peak_queue_depth": 8,
+      "failures": 0
+    }
+  },
+  "integrity": {
+    "alert_incidents_unchanged": true,
+    "single_indicator_value": true,
+    "single_emission_result": true,
+    "work_orders_unchanged": true,
+    "one_artifact_per_report": true
+  },
+  "queue_depths_after": {
+    "scheduler": 0,
+    "operations": 0,
+    "notifications": 0,
+    "business": 0,
+    "reports": 0,
+    "telemetry": 0
+  },
+  "settle_seconds": 0.0,
+  "workers": "two general workers, concurrency 1 each (qualification sizing)"
+}

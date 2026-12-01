@@ -101,9 +101,15 @@ def seed():
 
     platform = Platform(settings)
     manifest = utility_manifest()
+    # The analyst also executes background calculations, which authorize writes.
+    analyst_role = next(role for role in manifest["roles"] if role["ref"] == "analyst")
+    analyst_role["permissions"] += [
+        "business.add_derivedmetricvalue",
+        "business.add_emissioninventoryresult",
+    ]
     # Synthetic Modbus endpoint on the isolated network; never real equipment.
     document = manifest["protocols"][0]["document"]
-    document.update({"address": "modbus-sim", "port": 5020})
+    document.update({"address": "modbus-sim.qualification.test", "port": 5020})
     document["options"]["timeout_seconds"] = 25
     manifest["collection"]["profiles"][0]["timeout_seconds"] = 25
     result = platform.onboard(
@@ -633,6 +639,97 @@ def monitors():
     )
 
 
+def _boiler_ownership(current, boiler):
+    return {
+        **current["ownership"],
+        "observed_site_id": str(boiler.site.public_id),
+        "observed_location_id": None,
+    }
+
+
+def missing_window():
+    """A fresh MISSING monitor stays quiet inside its window, opens once after it, recovers."""
+    from apps.alerts.models import AlertInstance, AlertOccurrence, MeasurementMonitor
+    from apps.configuration.services.onboarding_activation import activate_onboarding
+    from apps.devices.models import Device
+    from apps.users.models import User
+    from tests.test_customer_scenarios import _reading
+
+    current = state()
+    refs = current["references"]
+    window = 60
+    admin = User.objects.get(email="scenario-platform@example.test")
+    activate_onboarding(
+        {
+            "schema": "common_ums.activation.v1",
+            "organization": current["organization"],
+            "alerts": {
+                "monitors": [
+                    {
+                        "ref": "boiler_output_missing",
+                        "document": {
+                            "code": "BOILER_OUTPUT_MISSING",
+                            "name": "Boiler output missing",
+                            "device": refs["boiler"],
+                            "metric": refs["output_m"],
+                            "condition": "MISSING",
+                            "severity": "WARNING",
+                            "max_age_seconds": window,
+                            "evaluation_interval": 15,
+                            "abnormal_state": "",
+                        },
+                    }
+                ]
+            },
+        },
+        actor=admin,
+    )
+    monitor = MeasurementMonitor.objects.get(
+        rule__organization__public_id=current["organization"], rule__code="BOILER_OUTPUT_MISSING"
+    )
+    alerts_ = AlertInstance.objects.filter(rule=monitor.rule)
+    # Beat evaluates the monitor every 15 s; none of those evaluations may open an incident.
+    evaluations = set()
+    quiet_until = monitor.created_at + timedelta(seconds=window - 3)
+    while timezone.now() < quiet_until:
+        monitor.refresh_from_db()
+        evaluations.add(monitor.next_check_at)
+        if alerts_.exists():
+            raise SystemExit("MISSING incident opened before the configured window expired.")
+        time.sleep(1)
+    _, opened = wait_for("missing incident after the window", alerts_.exists, 120, 1)
+    alert = alerts_.get()
+    delay = (alert.first_triggered_at - monitor.created_at).total_seconds()
+    time.sleep(35)  # Two further Beat cycles must not duplicate the incident.
+    occurrences = AlertOccurrence.objects.filter(alert__rule=monitor.rule)
+    triggered = occurrences.filter(occurrence_type="TRIGGERED").count()
+    if delay < window or alerts_.count() != 1 or triggered != 1:
+        raise SystemExit(
+            f"MISSING opened after {delay}s with {alerts_.count()} incidents, {triggered} triggers."
+        )
+    boiler = Device.objects.get(public_id=refs["boiler"])
+    _reading(
+        boiler, refs["output_m"], timezone.now(), 5, _boiler_ownership(current, boiler), latest=True
+    )
+    _, recovered = wait_for(
+        "recovery on first observation", lambda: alerts_.filter(status="RESOLVED").exists(), 90, 1
+    )
+    record(
+        "missing_window",
+        window_seconds=window,
+        evaluations_inside_window=len(evaluations),
+        incidents_inside_window=0,
+        first_trigger_after_creation_seconds=round(delay, 2),
+        open_wait_seconds=opened,
+        incidents=alerts_.count(),
+        triggered_occurrences=triggered,
+        recovery_seconds=recovered,
+        occurrence_history=list(
+            occurrences.order_by("pk").values_list("occurrence_type", flat=True)
+        ),
+    )
+
+
 def calculations():
     """Concurrent indicator and ESG calculations persist one result each."""
     from apps.business.models import DerivedMetricValue, EmissionInventoryResult
@@ -649,8 +746,7 @@ def calculations():
     start = end - timedelta(hours=1)
     genset = Device.objects.get(public_id=refs["genset"])
     boiler = Device.objects.get(public_id=refs["boiler"])
-    boiler_ownership = {**current["ownership"], "observed_site_id": str(boiler.site.public_id)}
-    boiler_ownership["observed_location_id"] = None
+    boiler_ownership = _boiler_ownership(current, boiler)
     for device, ref, value, ownership in (
         (genset, "energy_m", 96, current["ownership"]),
         (genset, "output_m", 12, current["ownership"]),
@@ -713,7 +809,7 @@ def collection_late():
     from apps.devices.models import Device
     from apps.scheduler.models import PollRun, PollRunAttempt
     from apps.scheduler.services.runtime import SchedulerService
-    from apps.telemetry.models import NumericTelemetry
+    from apps.telemetry.models import IngestionBatch, NumericTelemetry
     from apps.users.models import User
 
     current = state()
@@ -739,7 +835,6 @@ def collection_late():
 
     attempt, claimed = wait_for("a collector blocked in its Modbus read", blocked_attempt, 90, 0.5)
     run = attempt.poll_run
-    before = telemetry.count()
     expired = SchedulerService.recover_stale(max_age_seconds=0)
     release.write_text("release")
 
@@ -755,18 +850,33 @@ def collection_late():
     time.sleep(3)
     run.refresh_from_db()
     attempt.refresh_from_db()
-    late_rows = telemetry.count() - before
+    # Attribute rows by ingestion batch: later scheduled polls may finish in the same window.
+    late_batches = IngestionBatch.objects.filter(poll_run=run)
+    late_rows = sum(late_batches.values_list("inserted_count", flat=True))
     if run.status != "FAILED" or run.error_code != "STALE_RUN" or late_rows:
         raise SystemExit(
             f"Late result was not rejected: run {run.status}/{run.error_code}, rows {late_rows}."
         )
     hold.unlink(missing_ok=True)
     release.unlink(missing_ok=True)
-    succeeded = runs.filter(status="SUCCEEDED")
+    succeeded = runs.filter(status="SUCCEEDED", pk__gt=run.pk)
     _, recovered = wait_for("next successful poll", succeeded.exists, 150, 2)
     good = succeeded.order_by("pk").first()
+    accepted = list(
+        IngestionBatch.objects.filter(poll_run=good).values_list(
+            "received_count", "inserted_count", "duplicate_count"
+        )
+    )
+    if len(accepted) != 1 or accepted[0][1] != good.metrics_expected:
+        raise SystemExit(f"Successful poll {good.pk} batches {accepted}, expected one full batch.")
+    # Seed helpers write a placeholder batch id; the poll's rows are also newer than its start.
+    poll_rows = telemetry.filter(
+        ingestion_batch_id=IngestionBatch.objects.get(poll_run=good).pk,
+        observed_at__gte=good.started_at,
+    )
+    poll_values = sorted(poll_rows.values_list("value", flat=True))
     rows = list(
-        telemetry.filter(observed_at__gte=good.started_at).values(
+        poll_rows.values(
             "observed_tenant_id",
             "observed_organization_id",
             "observed_site_id",
@@ -778,7 +888,7 @@ def collection_late():
         {key: str(value) if value else None for key, value in row.items()} == expected
         for row in rows
     )
-    if not rows or not owned:
+    if len(rows) != good.metrics_expected or not owned:
         raise SystemExit(f"Successful poll ingested {len(rows)} rows; ownership ok={owned}.")
     deactivated = activate_onboarding(
         {
@@ -797,7 +907,10 @@ def collection_late():
         late_run_error=run.error_code,
         late_attempt_status=attempt.status,
         rows_from_late_result=late_rows,
+        late_batches=late_batches.count(),
         next_success_seconds=recovered,
+        next_poll_batches=accepted,
+        next_poll_values=poll_values,
         rows_from_next_poll=len(rows),
         ownership_matches=owned,
         collection_after_deactivation=deactivated["status"]["active_collection_schedules"],
@@ -823,7 +936,132 @@ def observability(label="observability"):
         },
         reserved={name: len(tasks) for name, tasks in (inspect.reserved() or {}).items()},
         active={name: len(tasks) for name, tasks in (inspect.active() or {}).items()},
+        active_queues={
+            name: sorted(queue["name"] for queue in queues)
+            for name, queues in (inspect.active_queues() or {}).items()
+        },
+        registered_tasks={name: len(tasks) for name, tasks in (inspect.registered() or {}).items()},
+        workers_responding=sorted(inspect.ping() or {}),
     )
+
+
+def throughput():
+    """Bounded bursts of real production tasks through the broker and both workers."""
+    import redis
+    from apps.alerts.models import AlertInstance, AlertRule
+    from apps.alerts.tasks import evaluate_numeric_rule
+    from apps.business.models import DerivedMetricValue, EmissionInventoryResult
+    from apps.business.tasks import calculate_emissions, calculate_indicator
+    from apps.maintenance.models import WorkOrder
+    from apps.maintenance.tasks import dispatch_due_maintenance
+    from apps.reports.models import ReportArtifact, ReportRun
+    from apps.reports.tasks import generate_report
+    from apps.users.models import User
+
+    broker = redis.Redis.from_url(settings.CELERY_BROKER_URL)
+    current = state()
+    refs = current["references"]
+    common = (current["tenant"], current["organization"])
+    analyst = str(User.objects.get(email="analyst@scenario-utility.test").public_id)
+    measured = {}
+
+    def burst(name, queue, publish):
+        started = time.monotonic()
+        tasks = publish()
+        published = time.monotonic() - started
+        peak = [broker.llen(queue)]
+
+        def drained():
+            peak.append(broker.llen(queue))
+            return all(task.ready() for task in tasks)
+
+        _, seconds = wait_for(f"{name} burst", drained, 900, 0.5)
+        total = published + seconds
+        measured[name] = {
+            "queue": queue,
+            "tasks": len(tasks),
+            "publish_seconds": round(published, 2),
+            "completion_seconds": round(total, 2),
+            "tasks_per_second": round(len(tasks) / total, 2),
+            "peak_queue_depth": max(peak),
+            "failures": sum(1 for task in tasks if task.failed()),
+        }
+        return tasks
+
+    rule = AlertRule.objects.get(
+        organization__public_id=current["organization"], code="HIGH_ENERGY"
+    )
+    incidents = AlertInstance.objects.filter(rule=rule).count()
+    burst(
+        "alert_evaluations",
+        "operations",
+        lambda: [evaluate_numeric_rule.delay(common[0], str(rule.public_id)) for _ in range(200)],
+    )
+    end = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=6)
+    period = ((end - timedelta(hours=1)).isoformat(), end.isoformat())
+    burst(
+        "calculations",
+        "business",
+        lambda: [
+            task.delay(*common, reference, analyst, *period)
+            for _ in range(20)
+            for task, reference in (
+                (calculate_indicator, refs["genset_intensity"]),
+                (calculate_emissions, refs["scope2"]),
+            )
+        ],
+    )
+    orders = WorkOrder.objects.count()
+    burst(
+        "maintenance_dispatch",
+        "operations",
+        lambda: [dispatch_due_maintenance.delay() for _ in range(20)],
+    )
+    runs = [
+        _due_run(timezone.now().replace(second=0, microsecond=0) - timedelta(minutes=m))
+        for m in range(40, 50)
+    ]
+    burst(
+        "report_generation",
+        "reports",
+        lambda: [generate_report.delay(run.pk, common[0]) for run in runs],
+    )
+    report_rows = ReportRun.objects.filter(pk__in=[run.pk for run in runs])
+    wait_for(
+        "report runs settled", lambda: report_rows.filter(status="SUCCEEDED").count() == 10, 240, 1
+    )
+    checks = {
+        "alert_incidents_unchanged": AlertInstance.objects.filter(rule=rule).count() == incidents,
+        "single_indicator_value": DerivedMetricValue.objects.filter(
+            formula__public_id=refs["genset_intensity"]
+        ).count()
+        == 1,
+        "single_emission_result": EmissionInventoryResult.objects.filter(
+            inventory__public_id=refs["scope2"]
+        ).count()
+        == 1,
+        "work_orders_unchanged": WorkOrder.objects.count() == orders,
+        "one_artifact_per_report": ReportArtifact.objects.filter(report_run__in=runs).count() == 10,
+    }
+    queues_after, settle = wait_for(
+        "queues drained after the bursts",
+        lambda: (lambda depths: depths if not any(depths.values()) else None)(
+            {queue: broker.llen(queue) for queue in QUEUES}
+        ),
+        120,
+        1,
+    )
+    record(
+        "throughput",
+        bursts=measured,
+        integrity=checks,
+        queue_depths_after=queues_after,
+        settle_seconds=settle,
+        workers="two general workers, concurrency 1 each (qualification sizing)",
+    )
+    failed = [name for name, data in measured.items() if data["failures"]]
+    if failed or not all(checks.values()):
+        raise SystemExit(f"Throughput integrity failed: {failed} {checks}")
 
 
 PHASES = {
@@ -847,6 +1085,9 @@ PHASES = {
     "observability": observability,
     "observability_baseline": lambda: observability("observability_baseline"),
     "observability_degraded": lambda: observability("observability_degraded"),
+    "observability_after_burst": lambda: observability("observability_after_burst"),
+    "missing_window": missing_window,
+    "throughput": throughput,
 }
 
 if __name__ == "__main__":

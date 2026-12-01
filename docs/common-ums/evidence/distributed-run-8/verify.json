@@ -1,0 +1,14 @@
+﻿{
+  "phase": "verify",
+  "recorded_at": "2026-12-01T05:07:51.645332+00:00",
+  "database": "common_ums_distributed",
+  "database_host": "postgres",
+  "broker_host": "redis",
+  "redis_version": "7.4.12",
+  "redis_run_id": "aa2f522919a64e29ba8dc6b41b91f96e44ed183b",
+  "always_eager": false,
+  "acks_late": true,
+  "reject_on_worker_lost": true,
+  "prefetch_multiplier": 1,
+  "visibility_timeout": "kombu default (3600 s)"
+}

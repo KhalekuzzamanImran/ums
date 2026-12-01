@@ -1,0 +1,7 @@
+﻿{
+  "phase": "report_revocation",
+  "recorded_at": "2026-12-01T05:11:34.457968+00:00",
+  "run_status": "FAILED",
+  "error_code": "REPORT_SCOPE_OR_PARAMETERS",
+  "artifacts": 0
+}

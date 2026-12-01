@@ -1,0 +1,80 @@
+﻿{
+  "phase": "observability_baseline",
+  "recorded_at": "2026-12-01T05:09:44.140971+00:00",
+  "queue_depths": {
+    "scheduler": 0,
+    "operations": 0,
+    "notifications": 0,
+    "business": 0,
+    "reports": 0,
+    "telemetry": 0
+  },
+  "workers": {
+    "modbus@1bd99a0780f1": {
+      "pool": 1,
+      "total": {},
+      "uptime": 35
+    },
+    "worker-b@176aa3b24621": {
+      "pool": 1,
+      "total": {
+        "apps.scheduler.tasks.dispatch_due_schedules": 13,
+        "apps.notifications.tasks.route_recent_occurrences": 2,
+        "apps.notifications.tasks.dispatch_pending": 2,
+        "apps.alerts.tasks.dispatch_measurement_monitors": 1
+      },
+      "uptime": 36
+    },
+    "worker-a@d853b7910192": {
+      "pool": 1,
+      "total": {
+        "apps.notifications.tasks.dispatch_pending": 3,
+        "apps.scheduler.tasks.dispatch_due_schedules": 14,
+        "apps.notifications.tasks.route_recent_occurrences": 3,
+        "apps.alerts.tasks.dispatch_derived_indicator_alerts": 1
+      },
+      "uptime": 36
+    }
+  },
+  "reserved": {
+    "modbus@1bd99a0780f1": 0,
+    "worker-a@d853b7910192": 0,
+    "worker-b@176aa3b24621": 0
+  },
+  "active": {
+    "worker-a@d853b7910192": 0,
+    "worker-b@176aa3b24621": 0,
+    "modbus@1bd99a0780f1": 0
+  },
+  "active_queues": {
+    "worker-a@d853b7910192": [
+      "business",
+      "notifications",
+      "operations",
+      "reports",
+      "scheduler",
+      "telemetry"
+    ],
+    "modbus@1bd99a0780f1": [
+      "collector.modbus"
+    ],
+    "worker-b@176aa3b24621": [
+      "business",
+      "notifications",
+      "operations",
+      "reports",
+      "scheduler",
+      "telemetry"
+    ]
+  },
+  "registered_tasks": {
+    "worker-a@d853b7910192": 17,
+    "modbus@1bd99a0780f1": 17,
+    "worker-b@176aa3b24621": 17
+  },
+  "workers_responding": [
+    "modbus@1bd99a0780f1",
+    "worker-a@d853b7910192",
+    "worker-b@176aa3b24621"
+  ]
+}

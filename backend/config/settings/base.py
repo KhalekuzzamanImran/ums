@@ -216,6 +216,9 @@ CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_TASK_TRACK_STARTED = True
+# Collector packages are not Django apps, so autodiscovery misses them. Without these
+# imports a dedicated collector worker discards poll messages as unregistered tasks.
+CELERY_IMPORTS = ("collectors.snmp.tasks", "collectors.modbus.tasks")
 CELERY_TASK_ROUTES = {
     "apps.scheduler.tasks.*": {"queue": "scheduler"},
     "collectors.snmp.*": {"queue": "collector.snmp"},

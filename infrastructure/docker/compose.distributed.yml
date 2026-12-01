@@ -107,6 +107,11 @@ services:
     <<: *runner
     profiles: [workers]
     entrypoint: ["/venv/bin/python", "/workspace/distributed/modbus_sim.py"]
+    # Protocol setup accepts IP addresses or qualified domain names; the alias is
+    # resolvable only on the internal network.
+    networks:
+      isolated:
+        aliases: [modbus-sim.qualification.test]
 
   beat:
     <<: *runner

@@ -111,6 +111,7 @@ try {
 
     Invoke-Driver 'maintenance'
     Invoke-Driver 'monitors'
+    Invoke-Driver 'missing_window'
     Invoke-Driver 'calculations'
     Invoke-Driver 'collection_late'
 
@@ -129,6 +130,9 @@ try {
     Write-Host ("Redis outage window {0:N1}s from stop to start" -f $outage.Elapsed.TotalSeconds)
     Invoke-Driver 'broker_recovery'
     Invoke-Driver 'observability'
+    # Bounded bursts of production tasks: throughput, queue depth and recovery to idle.
+    Invoke-Driver 'throughput'
+    Invoke-Driver 'observability_after_burst'
 
     New-Item -ItemType Directory -Force -Path $EvidenceDirectory | Out-Null
     $files = (& docker compose -p $project -f $composeFile @profiles exec -T beat sh -c 'ls /qualification/evidence') -split "`n"

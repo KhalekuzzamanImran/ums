@@ -1,0 +1,7 @@
+﻿{
+  "phase": "broker_outage",
+  "recorded_at": "2026-12-01T05:19:24.276536+00:00",
+  "publish_outcome": "PUBLISH_FAILED:RuntimeError",
+  "publish_seconds": 19.69,
+  "durable_run": 4
+}
