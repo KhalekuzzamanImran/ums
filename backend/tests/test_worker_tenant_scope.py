@@ -152,45 +152,96 @@ def test_notification_dispatch_excludes_cross_tenant_channel(resources, settings
     assert delivery.attempt_count == 0
 
 
-def test_ingestion_counts_duplicates_and_preserves_latest(resources):
+@pytest.mark.parametrize("value_type", ["NUMERIC", "STATE"])
+def test_ingestion_counts_duplicates_and_preserves_latest(resources, value_type):
     from dataclasses import replace
     from datetime import timedelta
 
     from apps.metrics.models import DeviceModelMetric, Metric
-    from apps.telemetry.models import LatestNumericTelemetry, NumericTelemetry
+    from apps.telemetry.models import (
+        LatestNumericTelemetry,
+        LatestStateTelemetry,
+        NumericTelemetry,
+        StateTelemetry,
+    )
 
     (tenant, _), (endpoint, _) = resources
+    if value_type == "NUMERIC":
+        envelope, history_model, latest_model = (
+            TelemetryEnvelope.numeric,
+            NumericTelemetry,
+            LatestNumericTelemetry,
+        )
+        values = (24.0, 21.0, 99.0, 30.0, 31.0)
+    else:
+        envelope, history_model, latest_model = (
+            TelemetryEnvelope.state,
+            StateTelemetry,
+            LatestStateTelemetry,
+        )
+        values = ("running", "stopped", "ignored", "idle", "fault")
+    first_value, older_value, rejected_value, middle_value, latest_value = values
     metric = DeviceModelMetric.objects.create(
         metric=Metric.objects.create(
-            code="temp", name="Temperature", semantic="GAUGE", value_type="NUMERIC"
+            code="sample",
+            name="Sample",
+            semantic="GAUGE" if value_type == "NUMERIC" else "STATE",
+            value_type=value_type,
         ),
         device_model=endpoint.device.device_model,
     )
-    newest = TelemetryEnvelope.numeric(
+    newest = envelope(
         device_id=endpoint.device_id,
         device_model_metric_id=metric.pk,
         observed_at=timezone.now(),
-        value=24.0,
+        value=first_value,
         source_protocol="SNMP",
     )
-    earlier = replace(newest, observed_at=newest.observed_at - timedelta(seconds=30), value=21)
+    earlier = replace(
+        newest, observed_at=newest.observed_at - timedelta(seconds=30), value=older_value
+    )
     args = {"tenant_id": tenant.public_id, "endpoint_id": endpoint.pk}
     first = TelemetryIngestionService.ingest([newest, newest], "SNMP", **args)
-    second = TelemetryIngestionService.ingest([earlier, replace(newest, value=99)], "SNMP", **args)
+    second = TelemetryIngestionService.ingest(
+        [earlier, replace(newest, value=rejected_value)], "SNMP", **args
+    )
     assert (first.inserted, first.duplicates, second.inserted, second.duplicates) == (1, 1, 1, 1)
-    assert NumericTelemetry.objects.count() == 2
-    assert LatestNumericTelemetry.objects.get().value == 24.0
+    assert history_model.objects.count() == 2
+    assert latest_model.objects.get().value == first_value
     # A newer batch with several samples advances to its newest sample only.
     later = [
         replace(newest, observed_at=newest.observed_at + timedelta(seconds=offset), value=value)
-        for offset, value in ((60, 30.0), (90, 31.0), (75, 99.0))
+        for offset, value in ((60, middle_value), (90, latest_value), (75, rejected_value))
     ]
+    later[1] = replace(later[1], quality="BAD")
     third = TelemetryIngestionService.ingest(later, "SNMP", **args)
-    latest = LatestNumericTelemetry.objects.get()
+    latest = latest_model.objects.get()
     assert (third.inserted, third.duplicates) == (3, 0)
-    assert (latest.value, latest.observed_at) == (31.0, newest.observed_at + timedelta(seconds=90))
+    assert (latest.value, latest.observed_at, latest.quality) == (
+        latest_value,
+        newest.observed_at + timedelta(seconds=90),
+        "BAD",
+    )
+    assert history_model.objects.count() == 5
     assert str(latest.observed_tenant_id) == str(tenant.public_id)
     assert str(latest.observed_site_id) == str(endpoint.device.site.public_id)
+
+    newer = replace(newest, observed_at=newest.observed_at + timedelta(minutes=2))
+    original_save = IngestionBatch.save
+
+    def fail_completion(batch, *args, **kwargs):
+        if kwargs.get("update_fields"):
+            raise RuntimeError("completion failure")
+        return original_save(batch, *args, **kwargs)
+
+    with (
+        patch.object(IngestionBatch, "save", fail_completion),
+        pytest.raises(RuntimeError, match="completion failure"),
+    ):
+        TelemetryIngestionService.ingest([newer], "SNMP", **args)
+    assert IngestionBatch.objects.count() == 3
+    assert history_model.objects.count() == 5
+    assert latest_model.objects.get().observed_at == latest.observed_at
 
 
 def test_bacnet_inventory_requires_controller_tenant_and_is_idempotent(resources):

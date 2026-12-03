@@ -12,13 +12,14 @@ $ErrorActionPreference = 'Stop'
 $project = 'common-ums-production-qual'
 $composeFile = 'infrastructure/production/compose.production.yml'
 $results = [ordered]@{}
-$https = 'https://127.0.0.1:58443'
+$https = 'https://localhost:58443'
+$connect = @('--resolve', 'localhost:58443:127.0.0.1', '--noproxy', '*')
 
 function Invoke-Compose {
     param([string[]]$Arguments, [switch]$AllowFailure)
     & docker compose -p $project -f $composeFile --env-file $script:envFile @Arguments
     if (-not $AllowFailure -and $LASTEXITCODE -ne 0) {
-        throw "docker compose $($Arguments -join ' ') failed with exit code $LASTEXITCODE."
+        throw "docker compose ($($Arguments[0])) failed with exit code $LASTEXITCODE."
     }
 }
 
@@ -31,7 +32,8 @@ function New-Secret {
 
 function Invoke-Https {
     param([string]$Path, [string[]]$Extra = @())
-    $output = & curl.exe -sk -o - -w "`n%{http_code}" @Extra "$https$Path"
+    $output = & curl.exe -sS --connect-timeout 3 --max-time 30 --cacert $certificate @connect -o - -w "`n%{http_code}" @Extra "$https$Path"
+    if ($LASTEXITCODE -ne 0) { return [pscustomobject]@{ Status = 0; Body = '' } }
     $lines = @($output)
     return [pscustomobject]@{ Status = [int]$lines[-1]; Body = ($lines[0..($lines.Count - 2)] -join "`n") }
 }
@@ -61,8 +63,11 @@ Push-Location -LiteralPath (Join-Path $PSScriptRoot '..')
 $overall = [Diagnostics.Stopwatch]::StartNew()
 $work = Join-Path ([IO.Path]::GetTempPath()) "common-ums-production-work.$([Guid]::NewGuid())"
 $script:envFile = Join-Path $work 'ums.env'
+$certificate = Join-Path $work 'tls/fullchain.pem'
+$ownsProject = $false
 try {
     $existing = @(& docker ps -aq --filter "label=com.docker.compose.project=$project")
+    if ($LASTEXITCODE -ne 0) { throw 'Could not verify qualification project ownership.' }
     if ($existing.Count -ne 0) { throw "Inspect and remove the existing $project project before rerunning." }
     $commit = (& git rev-parse --short HEAD).Trim()
     $dirty = @(& git status --porcelain --untracked-files=no).Count -ne 0
@@ -133,6 +138,7 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
     if ($LASTEXITCODE -ne 0) { throw 'Self-signed certificate generation failed.' }
 
     # 3. Database and Redis on the internal network; schema gate blocks an empty schema.
+    $ownsProject = $true
     Invoke-Compose @('up', '-d', '--wait', 'db', 'redis')
     Invoke-Compose @('up', '-d', 'api') -AllowFailure
     $results['schema_gate_empty_database'] = @{
@@ -172,16 +178,27 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
     }
     $results['version'] = (Invoke-Https '/health/version/').Body
     $results['http_redirect'] = (& curl.exe -s -o NUL -w '%{http_code} %{redirect_url}' 'http://127.0.0.1:58080/health/live/')
-    & curl.exe -sk --tlsv1.1 --tls-max 1.1 -o NUL "$https/health/live/"
+    & curl.exe -s --cacert $certificate @connect --tlsv1.1 --tls-max 1.1 -o NUL "$https/health/live/"
     $results['tls_1_1_refused'] = ($LASTEXITCODE -ne 0)
-    $results['tls_1_3'] = (& curl.exe -sk --tlsv1.3 -o NUL -w '%{http_code}' "$https/health/live/")
-    $results['hsts'] = ((& curl.exe -skI "$https/health/live/") -match 'Strict-Transport-Security').Count -gt 0
-    $results['static_served'] = (& curl.exe -sk -o NUL -w '%{http_code}' "$https/static/rest_framework/css/bootstrap.min.css")
-    $results['reports_not_served'] = (& curl.exe -sk -o NUL -w '%{http_code}' "$https/var/lib/ums/reports/")
+    $results['tls_1_3'] = (& curl.exe -s --cacert $certificate @connect --tlsv1.3 -o NUL -w '%{http_code}' "$https/health/live/")
+    $results['hsts'] = @((& curl.exe -sI --cacert $certificate @connect "$https/health/live/") -match '^Strict-Transport-Security:\s*max-age=31536000').Count -gt 0
+    $results['static_served'] = (Invoke-Https '/static/rest_framework/css/bootstrap.min.css').Status
+    $results['reports_not_served'] = (Invoke-Https '/var/lib/ums/reports/').Status
+    if ($results['tls_1_3'] -ne '200' -or -not $results['tls_1_1_refused'] -or
+        -not $results['hsts'] -or $results['http_redirect'] -notmatch '^30[1278] https://' -or
+        $results['static_served'] -ne 200 -or $results['reports_not_served'] -ne 404) {
+        throw 'The proxy TLS, redirect, HSTS, or routing checks failed.'
+    }
 
     # 7. Authentication and a platform workflow through the TLS proxy.
-    Invoke-Compose @('exec', '-T', '-e', "DJANGO_SUPERUSER_PASSWORD=$adminPassword", 'api',
-        'python', 'manage.py', 'createsuperuser', '--noinput', '--email', 'qualification-admin@example.test') | Out-Null
+    $previousPassword = [Environment]::GetEnvironmentVariable('DJANGO_SUPERUSER_PASSWORD', 'Process')
+    try {
+        $env:DJANGO_SUPERUSER_PASSWORD = $adminPassword
+        Invoke-Compose @('exec', '-T', '-e', 'DJANGO_SUPERUSER_PASSWORD', 'api',
+            'python', 'manage.py', 'createsuperuser', '--noinput', '--email', 'qualification-admin@example.test') | Out-Null
+    } finally {
+        [Environment]::SetEnvironmentVariable('DJANGO_SUPERUSER_PASSWORD', $previousPassword, 'Process')
+    }
     $unauthenticated = Invoke-Https '/api/v1/auth/me/'
     $loginBody = Join-Path $work 'login.json'
     Set-Content -LiteralPath $loginBody -Encoding ascii -Value (@{ email = 'qualification-admin@example.test'; password = $adminPassword } | ConvertTo-Json -Compress)
@@ -204,7 +221,7 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
         }
     } | ConvertTo-Json -Depth 8 -Compress)
     $onboarded = Invoke-Https '/api/v1/onboarding/apply/' ($auth + @('-H', 'Content-Type: application/json', '--data-binary', "@$manifestPath"))
-    if ($onboarded.Status -notin 200, 201) { throw "Onboarding apply failed: $($onboarded.Status) $($onboarded.Body)" }
+    if ($onboarded.Status -notin 200, 201) { throw "Onboarding apply failed: $($onboarded.Status)" }
     $tenant = ($onboarded.Body | ConvertFrom-Json).tenant
     $organization = ($onboarded.Body | ConvertFrom-Json).organization
     $sites = Invoke-Https '/api/v1/sites/' ($auth + @('-H', "X-Tenant-ID: $tenant", '-H', "X-Organization-ID: $organization"))
@@ -312,11 +329,25 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
 } catch {
     Write-Host "Production stack qualification failed: $_"
     $results | ConvertTo-Json -Depth 6 | Write-Host
-    & docker compose -p $project -f $composeFile --env-file $script:envFile logs --no-color --tail 40 schema-check api proxy
+    if ($ownsProject) {
+        & docker compose -p $project -f $composeFile --env-file $script:envFile logs --no-color --tail 40 schema-check api proxy
+    }
     throw
 } finally {
-    & docker compose -p $project -f $composeFile --env-file $script:envFile --profile migrate --profile backup down -v --remove-orphans
-    Write-Host "Teardown exit code: $LASTEXITCODE"
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    $teardownExit = 0
+    if ($ownsProject) {
+        & docker compose -p $project -f $composeFile --env-file $script:envFile --profile migrate --profile backup down -v --remove-orphans
+        $teardownExit = $LASTEXITCODE
+        Write-Host "Teardown exit code: $teardownExit"
+    }
+    if (Test-Path -LiteralPath $work) {
+        $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+        $resolvedWork = (Resolve-Path -LiteralPath $work).ProviderPath
+        if ($resolvedWork.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -and
+            (Split-Path -Leaf $resolvedWork) -match '^common-ums-production-work\.[0-9a-f-]{36}$') {
+            Remove-Item -LiteralPath $resolvedWork -Recurse -Force
+        }
+    }
     Pop-Location
+    if ($teardownExit -ne 0) { throw "Qualification teardown failed with exit code $teardownExit." }
 }

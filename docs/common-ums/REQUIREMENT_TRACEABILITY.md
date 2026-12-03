@@ -201,3 +201,9 @@ Gates 3 and 4 have not started.
 | QUAL-05 backup and recovery | `scripts/qualify_recovery.ps1`, `compose.recovery.yml`, `scripts/recovery/driver.py` | Recovery run 1 (`72c9a2e`) | Qualified on the disposable stack |
 | PERF-01 ingestion performance | Set-based latest upsert in `apps/telemetry/services/ingestion.py`; `backend/benchmarks/test_reference_workload.py` | `-Stage ingestion` (17 passed); `-Stage performance` at 50 and 500 devices | Measured; full regression pending |
 | DEP-01 production stack | `Dockerfile.production`, `compose.production.yml`, `scripts/qualify_production.ps1` | Not executed | Open |
+
+The bulk telemetry change at `0567c0f` leaves the migration history
+unchanged since `5cd0dac`. QUAL-03 run 8 covers the prior write path.
+The affected collector and replay regression, DEP-01 production
+execution, PERF-01 HTTPS and soak measurements, and production-scale
+QUAL-05 recovery remain outstanding.

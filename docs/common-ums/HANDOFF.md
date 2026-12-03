@@ -742,3 +742,13 @@ Owner decisions:
 - approval of performance thresholds;
 - the external licensing and SMS contracts listed in GATE_ACCEPTANCE and
   PROJECT_STATE.
+
+### Resource check on 2026-12-03
+
+The clean source checkpoint at entry was `0567c0f`. Windows reported
+1.75 GiB available physical memory, below the requested ~3 GB headroom.
+The running Docker workloads were left in place. The next executable
+qualification is `./scripts/qualify_common_ums.ps1 -Stage postgres` once
+headroom is available, followed by `bms-timescale` and `timescale`.
+Then execute the production harness and the 50-device HTTPS smoke run.
+See PRODUCTION_DEPLOYMENT for the HTTPS setup, soak and restore procedures.

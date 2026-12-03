@@ -733,11 +733,11 @@ project-labelled volumes and 2 networks were removed manually afterwards.
 | Report artifacts | 3/3 restored, SHA-256 identical |
 
 **RPO.** The measured recoverable point was the requested target. All
-726 pre-target rows were recovered, and nothing after the target was. With
-continuous archiving at `archive_timeout=60s`, the worst-case loss is one
-unarchived segment: at most about 60 s plus copy time, inside the 15-minute
-RPO. This is bounded by configuration and was demonstrated on the disposable
-stack; it is not measured on production WAL storage.
+726 pre-target rows were recovered, and nothing after the target was.
+`archive_timeout=60s` encourages segment switching when writes occur.
+Transfer delays, failures and backlog can move the recoverable position
+further behind. Production RPO requires monitoring and an independent
+restore drill using the selected archive storage.
 
 **RTO.** 20 s for 71 MB. A two-hour RTO on production volumes still needs
 a restore-rate measurement on representative data size and hardware.
@@ -846,3 +846,15 @@ Limitations:
 **The reference workload is sustained on this workstation at the service
 level. Production capacity still requires a soak test on the production
 hardware, storage and network.**
+
+On 2026-12-03 the host had 1.75 GiB available, below the requested ~3 GB
+headroom, and a later sample fell to 0.99 GiB. No new PostgreSQL,
+TimescaleDB, distributed, production stack,
+or HTTPS performance result was measured. The expanded numeric and state
+regression cases collected successfully and still require execution in the
+guarded PostgreSQL stage. Dependency lock, Ruff, Django system checks,
+migration autodetection, and strict OpenAPI equality against the frozen
+1.14.0-rc.1 contract passed. Django deployment checks emitted
+`security.W004` because application HSTS is unset. The production harness
+requires an HSTS header from its TLS proxy, pending stack execution.
+PowerShell parsing and a mocked pre-existing Docker project check passed.

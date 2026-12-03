@@ -17,7 +17,9 @@ certificate and loopback ports 58443/58080. It covers:
 - memory limits, JSON logs, private report storage, and no secrets in the
   image history;
 - the backup profile, a database restart, and graceful stop and restart;
-- an image-tag upgrade and application rollback.
+- an image-tag redeployment smoke check. The current harness builds both
+  tags from the same image. Rollback acceptance requires two distinct
+  approved image revisions and a compatible schema.
 
 It was not executed on 2026-12-01 because of host memory pressure and a
 concurrent Docker workload. Gate 4 deployment qualification remains open
@@ -123,8 +125,8 @@ available.
 - **RTO:** measure restore duration on representative data before declaring
   the two-hour RTO met (Gate 4 evidence).
 - **Proposed recovery architecture (pending owner decision on WAL storage):**
-  - continuous WAL archiving with `archive_timeout=60`, which bounds the RPO
-    to about one minute plus copy time;
+  - continuous WAL archiving with `archive_timeout=60` to prompt segment
+    switching when writes occur;
   - a daily `pg_basebackup` with a retention window covering at least the
     72-hour edge replay period;
   - point-in-time recovery into a new server;
@@ -143,6 +145,45 @@ available.
   target in 20.15 s from primary loss to verified state, for 71 MB. Logical
   restore took 10.37 s with 0 mismatches. Artifacts were SHA-256 identical.
   See TEST_STRATEGY.
+
+### Representative recovery drill
+
+Use a disposable restore target with the same PostgreSQL and TimescaleDB
+versions, production storage characteristics, and representative database
+and report volumes. Verify the base backup manifest and logical dump
+catalog. Record UTC and WAL positions at known pre-target and post-target
+writes, then measure the last recoverable position using the retained
+archive. Check `pg_stat_archiver` for success, failure and lag, compare
+pending archive segments with stored WAL, and exercise alerting during a
+controlled archive interruption. Confirm continuous WAL coverage before
+attempting PITR. Restore the matching report artifact snapshot and check
+storage keys and checksums against database rows at the recovery target.
+Measure from simulated primary loss through validated API readiness,
+artifact access and a successful write. Compare the measured data loss
+and elapsed time with the 15-minute RPO and two-hour RTO.
+
+### HTTP load and production hardware soak
+
+Provision one synthetic BACnet collector per synthetic device in an
+isolated stack, publish 80 points per collector, and keep its credential
+file outside the checkout. The file contains a JSON array of objects with
+`id` and `token` fields. Use the proxy certificate or its trusted CA.
+Start at 50 devices and three sweeps.
+
+```powershell
+uv run --locked python scripts/benchmark_collector_https.py --collectors <disposable-json> --certificate <proxy-ca-pem> --devices 50 --sweeps 3
+```
+
+After validating the smoke result, repeat at 500 devices and six sweeps.
+For a longer soak on approved hardware, repeat bounded runs for the
+agreed duration at 30-second cadence and retain per-sweep JSON output.
+Record build SHA, hardware, container limits, available disk and start
+and end database and index sizes. Sample CPU and memory with Docker stats,
+connections via `pg_stat_activity`, Redis queue depths and worker task
+timings throughout. Probe API readiness between sweeps and check worker
+restarts, queue drainage, latency changes and replay results. Stop when
+resource or error limits agreed for that host are reached. Report measured
+capacity separately from SLA acceptance.
 
 ## Graceful shutdown
 

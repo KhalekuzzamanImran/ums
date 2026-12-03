@@ -79,12 +79,17 @@ Remaining limitations:
 Gate 3 is technically satisfied on `c3c172c` and awaits owner review and
 closure.
 
+At `0567c0f`, the polling task registrations and watchdog checks are
+unchanged. The next valid poll and collector replay both use the changed
+latest-value write path. Repeat the affected late-result and replay checks
+before carrying this technical recommendation forward to the release snapshot.
+
 ## Gate 4 — operational acceptance record (open)
 
 | Requirement | Evidence | Revision | Measured result | Status |
 | --- | --- | --- | --- | --- |
 | Backup integrity, PITR, logical restore, artifacts | `qualify_recovery.ps1`, recovery run 1 | `72c9a2e` | Recovery to the exact target; post-target writes absent; PITR kill-to-verified 20.15 s for 71 MB; logical restore 10.37 s with 0 mismatches; 3/3 artifacts SHA-256 identical | Qualified on the disposable stack |
-| RPO 15 min | WAL archiving `archive_timeout=60s` | `72c9a2e` | Worst-case loss is one unarchived segment (≈60 s plus copy time) | Met by configuration. Production WAL storage is an owner decision (pending) |
+| RPO 15 min | WAL archiving and PITR drill | `72c9a2e` | Disposable target recovered with 11 archived segments and zero archive failures in that run | Production compliance pending measured recoverable position and owner storage selection |
 | RTO 2 h | recovery run 1 | `72c9a2e` | 20 s for 71 MB | Production-size restore-rate measurement pending |
 | 72 h edge replay compatibility | idempotent ingestion and receipts | benchmark replay | working tree after `72c9a2e` | 40,000-observation replay inserted 0, 0 errors | Passed at the service level |
 | Reference workload (500 × 80 at 30 s) | `-Stage performance` | working tree after `72c9a2e` | 1,673 obs/s (1.25×); 6/6 sweeps under 30 s; acknowledgment p95 643 ms; 0 errors | Measured on the workstation. Production soak pending |
@@ -100,3 +105,12 @@ Gate 4 cannot close until:
   explicitly deferred.
 
 Milestone B remains open.
+
+On 2026-12-03, Windows reported 1.75 GiB available of 15.38 GiB visible,
+with 82.57 GiB free on C:. Docker reported a 7.45 GiB limit and about
+123 MiB across three running application containers. The disposable
+qualification PostgreSQL container was absent. The workstation was below
+the requested ~3 GB headroom, so no heavyweight qualification started.
+Gates 1 and 2 remain prepared for owner review. Gate 3 evidence remains
+attached to its recorded source. DEP-01, PERF-01 and production QUAL-05
+evidence remain open.

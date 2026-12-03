@@ -224,3 +224,9 @@ workers) and Gate 4 (performance, recovery, deployment) are next.
   - a production-hardware soak;
   - the production WAL storage decision.
 - Milestone B remains open.
+
+On 2026-12-03 the workstation resource check deferred heavyweight stages.
+The current release scope still requires full ingestion regression,
+affected TimescaleDB and worker checks, production stack acceptance and
+measured HTTPS throughput. The documented Gate 1–3 records remain
+recommendations for owner review.

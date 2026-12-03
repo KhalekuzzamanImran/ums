@@ -48,3 +48,8 @@
 | QUAL-05 | Backup and recovery (Gate 4) | Qualified on the disposable stack | Recovery run 1 on `72c9a2e`: WAL archiving, base backup, PITR to target (RTO 20.15 s for 71 MB), logical restore, artifacts. Production WAL storage needs an owner decision |
 | PERF-01 | Reference-workload performance (Gate 4) | Measured; production soak pending | Fixed a latest-value upsert defect (118 → 1,673 obs/s). The 500×80 reference was sustained at 1.25× in 6 of 6 sweeps. Full PostgreSQL regression of the fix pending: the run was stopped by host memory pressure |
 | DEP-01 | Production Linux stack (Gate 4) | Harness ready, not executed | `scripts/qualify_production.ps1` written and parse-checked; not executed because of host memory pressure and a concurrent Docker workload |
+
+The 2026-12-03 workstation check deferred DEP-01 and PERF-01 execution
+at 1.75 GiB available memory. The HTTPS benchmark client requires a
+commissioned synthetic collector fixture. QUAL-05 still requires
+production WAL storage selection and a representative recovery drill.
