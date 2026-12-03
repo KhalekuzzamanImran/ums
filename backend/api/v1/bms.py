@@ -16,6 +16,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle
 
 
 class EdgeConflict(APIException):
@@ -51,11 +52,40 @@ class BatchInput(RevisionInput):
     )
 
 
+class CollectorThrottle(AnonRateThrottle):
+    """Keep the anonymous abuse limit and give verified collectors distinct budgets."""
+
+    def allow_request(self, request, view):
+        if self.rate is None:
+            return True
+        # Reject saturated anonymous sources before performing a credential lookup.
+        self.now = self.timer()
+        self.history = list(self.cache.get(self.get_cache_key(request, view), []))
+        while self.history and self.history[-1] <= self.now - self.duration:
+            self.history.pop()
+        if len(self.history) >= self.num_requests:
+            return False
+        try:
+            collector_id = services.verified_collector_id(
+                view.kwargs["collector_id"], view.credential(request)
+            )
+        except (DjangoPermissionDenied, PermissionDenied):
+            return super().allow_request(request, view)
+        self.collector_id = collector_id
+        return SimpleRateThrottle.allow_request(self, request, view)
+
+    def get_cache_key(self, request, view):
+        if collector_id := getattr(self, "collector_id", None):
+            return self.cache_format % {"scope": "edge_collector", "ident": str(collector_id)}
+        return super().get_cache_key(request, view)
+
+
 class CollectorView(ReleaseControlledView):
     release_setting = "EDGE_API_ENABLED"
     authentication_classes = ()
     permission_classes = (AllowAny,)
     parser_classes = (BoundedJSONParser,)
+    throttle_classes = (CollectorThrottle,)
 
     def credential(self, request):
         if not request.is_secure():

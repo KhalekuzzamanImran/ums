@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 from datetime import timedelta
 from io import StringIO
@@ -29,6 +30,45 @@ from rest_framework.test import APIClient
 from .test_worker_tenant_scope import resources as resources
 
 pytestmark = [pytest.mark.postgres, pytest.mark.django_db]
+
+
+def test_collector_throttle_isolates_verified_machines_at_one_source(resources, settings):
+    settings.EDGE_API_ENABLED = True
+    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    (_, _), (first_endpoint, second_endpoint) = resources
+    token_a, token_b = "a" * 43, "b" * 43
+
+    def collector(endpoint, token):
+        return EdgeCollector.objects.create(
+            site=endpoint.device.site,
+            name="Throttle fixture",
+            token_digest=hashlib.sha256(token.encode("ascii")).hexdigest(),
+        )
+
+    first, second = collector(first_endpoint, token_a), collector(second_endpoint, token_b)
+    client = APIClient()
+
+    def heartbeat(target, token, source="192.0.2.1"):
+        return client.post(
+            f"/api/v1/edge/v1/{target.public_id}/heartbeat/",
+            secure=True,
+            HTTP_AUTHORIZATION=f"Edge {token}",
+            REMOTE_ADDR=source,
+        )
+
+    # A caller knowing another collector's UUID cannot debit that collector's budget.
+    assert heartbeat(second, token_a).status_code == 403
+    for _ in range(30):
+        assert heartbeat(first, token_a).status_code == 204
+    assert heartbeat(first, token_a).status_code == 429
+    assert heartbeat(second, token_b).status_code == 204
+
+    # Invalid credentials still share an anonymous source limit across collector IDs.
+    for index in range(30):
+        target = first if index % 2 else second
+        assert heartbeat(target, "c" * 43, "192.0.2.2").status_code == 403
+    assert heartbeat(second, "c" * 43, "192.0.2.2").status_code == 429
+    assert heartbeat(second, token_b).status_code == 204
 
 
 @pytest.mark.parametrize(

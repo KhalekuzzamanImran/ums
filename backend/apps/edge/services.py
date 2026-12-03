@@ -208,15 +208,21 @@ def publish_controller(*, actor, tenant_id, collector_id, controller_id):
     return revision
 
 
-def _authenticate(collector_id, token):
+def _authenticate(collector_id, token, *, lock=True):
     if not isinstance(token, str) or not TOKEN_FORMAT.fullmatch(token):
         raise PermissionDenied("Invalid edge credential.")
-    collector = (
-        _collector_query().select_for_update(of=("self",)).filter(public_id=collector_id).first()
-    )
+    query = _collector_query().filter(public_id=collector_id)
+    if lock:
+        query = query.select_for_update(of=("self",))
+    collector = query.first()
     if collector is None or not hmac.compare_digest(collector.token_digest, _digest(token)):
         raise PermissionDenied("Invalid edge credential.")
     return collector
+
+
+def verified_collector_id(collector_id, token):
+    """Identify an authenticated collector for throttling without taking a write lock."""
+    return _authenticate(collector_id, token, lock=False).public_id
 
 
 def _snapshot_scope(collector, device):

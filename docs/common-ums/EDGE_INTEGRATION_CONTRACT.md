@@ -69,8 +69,12 @@ interval are rejected as whole batches. Device movement blocks new ingestion
 under the old configuration. Already persisted rows retain their original
 scope. Collectors should retain rejected batches for operator diagnosis.
 
-The API limits encoded request bodies to 512 KiB. Per-machine rate limits,
-diagnostics, transfer workflows and load testing remain rollout gates.
+The API limits encoded request bodies to 512 KiB. A verified collector
+has its own request budget at the configured anonymous rate (30 requests
+per minute by default), shared across its collector endpoints. Invalid
+credentials remain limited by source. A source already at the anonymous
+limit receives 429 before credential lookup. A collector UUID by itself
+does not identify a limiter bucket. The existing 429 retry guidance applies.
 
 Send `Authorization: Edge <token>` on all these operations under
 `/api/v1/edge/v1/<collector UUID>/`. GET `configuration/` returns JSON with
