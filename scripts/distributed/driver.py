@@ -342,14 +342,14 @@ def alerts():
     )
 
 
-def _due_run(trigger_slot):
+def _due_run(trigger_slot, *, require_new=False):
     from apps.reports.models import ReportRun, ReportRunStatus, ReportSchedule
     from apps.reports.services.scheduling import authorized_scheduled_parameters
 
     current = state()
     schedule = ReportSchedule.objects.get(public_id=current["references"]["hourly_energy"])
     # Mirrors the dispatcher's durable run creation for a pinned slot.
-    run, _ = ReportRun.objects.get_or_create(
+    run, created = ReportRun.objects.get_or_create(
         schedule=schedule,
         scheduled_for=trigger_slot,
         defaults={
@@ -364,6 +364,8 @@ def _due_run(trigger_slot):
             "requested_at": timezone.now(),
         },
     )
+    if require_new and not created:
+        raise SystemExit(f"Throughput fixture reused report slot {trigger_slot.isoformat()}.")
     return run
 
 
@@ -1017,19 +1019,31 @@ def throughput():
         "operations",
         lambda: [dispatch_due_maintenance.delay() for _ in range(20)],
     )
-    runs = [
-        _due_run(timezone.now().replace(second=0, microsecond=0) - timedelta(minutes=m))
-        for m in range(40, 50)
-    ]
+    # Use one reference instant, with a distinct second from minute-aligned
+    # scheduler and fault-injection slots used by earlier phases.
+    anchor = timezone.now().replace(second=30, microsecond=0)
+    runs = [_due_run(anchor - timedelta(minutes=m), require_new=True) for m in range(40, 50)]
     burst(
         "report_generation",
         "reports",
         lambda: [generate_report.delay(run.pk, common[0]) for run in runs],
     )
     report_rows = ReportRun.objects.filter(pk__in=[run.pk for run in runs])
-    wait_for(
-        "report runs settled", lambda: report_rows.filter(status="SUCCEEDED").count() == 10, 240, 1
-    )
+
+    def reports_settled():
+        outcomes = report_outcomes()
+        if any(row["status"] == "FAILED" for row in outcomes):
+            raise SystemExit("A burst report failed.")
+        return len(outcomes) == 10 and all(row["status"] == "SUCCEEDED" for row in outcomes)
+
+    def report_outcomes():
+        return list(report_rows.order_by("scheduled_for").values("id", "status", "error_code"))
+
+    try:
+        wait_for("report runs settled", reports_settled, 240, 1)
+    except SystemExit:
+        record("throughput_report_failure", bursts=measured, runs=report_outcomes())
+        raise
     checks = {
         "alert_incidents_unchanged": AlertInstance.objects.filter(rule=rule).count() == incidents,
         "single_indicator_value": DerivedMetricValue.objects.filter(

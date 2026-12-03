@@ -1,0 +1,97 @@
+{
+    "source":  "78354d23ba28fbc300ab1d75955c991fb68c7b78",
+    "exit_code":  0,
+    "teardown_exit_code":  0,
+    "https_benchmark":  {
+                            "devices_1":  {
+                                              "exit_code":  0,
+                                              "before":  {
+                                                             "database":  {
+                                                                              "database_bytes":  21354163,
+                                                                              "numeric_total_bytes":  49152,
+                                                                              "numeric_index_bytes":  49152,
+                                                                              "connections":  3
+                                                                          },
+                                                             "resources":  [
+                                                                               "common-ums-production-qual-operations-worker-1 3.05% 274.3MiB / 512MiB",
+                                                                               "common-ums-production-qual-collector-worker-1 0.25% 474.8MiB / 512MiB",
+                                                                               "common-ums-production-qual-proxy-1 0.00% 8.359MiB / 7.449GiB",
+                                                                               "common-ums-production-qual-scheduler-worker-1 3.60% 171.3MiB / 512MiB",
+                                                                               "common-ums-production-qual-beat-1 1.34% 84.33MiB / 256MiB",
+                                                                               "common-ums-production-qual-telemetry-worker-1 0.44% 260.9MiB / 512MiB",
+                                                                               "common-ums-production-qual-api-1 0.06% 159.5MiB / 768MiB",
+                                                                               "common-ums-production-qual-db-1 12.27% 71.27MiB / 1GiB",
+                                                                               "common-ums-production-qual-redis-1 1.72% 5.402MiB / 512MiB"
+                                                                           ],
+                                                             "queues":  {
+                                                                            "scheduler":  0,
+                                                                            "collector.modbus":  0,
+                                                                            "collector.snmp":  0,
+                                                                            "collector.mqtt":  0,
+                                                                            "telemetry":  0,
+                                                                            "operations":  0,
+                                                                            "notifications":  0,
+                                                                            "business":  0,
+                                                                            "reports":  0
+                                                                        }
+                                                         },
+                                              "samples":  [
+                                                              {
+                                                                  "sweep":  1,
+                                                                  "observed_at":  "2026-12-03T10:50:04.101174+00:00",
+                                                                  "seconds":  2.28,
+                                                                  "inserted":  80,
+                                                                  "observations_per_second":  35.08,
+                                                                  "successful_requests":  1,
+                                                                  "failed_requests":  0,
+                                                                  "ack_ms":  {
+                                                                                 "p50":  2279.95,
+                                                                                 "p95":  2279.95,
+                                                                                 "p99":  2279.95
+                                                                             }
+                                                              },
+                                                              {
+                                                                  "replay_receipts_matched":  1,
+                                                                  "deduplicated_batches":  1
+                                                              }
+                                                          ],
+                                              "after":  {
+                                                            "database":  {
+                                                                             "database_bytes":  21771955,
+                                                                             "numeric_total_bytes":  196608,
+                                                                             "numeric_index_bytes":  147456,
+                                                                             "connections":  4
+                                                                         },
+                                                            "resources":  [
+                                                                              "common-ums-production-qual-operations-worker-1 0.36% 274.1MiB / 512MiB",
+                                                                              "common-ums-production-qual-collector-worker-1 0.64% 474.8MiB / 512MiB",
+                                                                              "common-ums-production-qual-proxy-1 0.00% 8.422MiB / 7.449GiB",
+                                                                              "common-ums-production-qual-scheduler-worker-1 3.94% 171.9MiB / 512MiB",
+                                                                              "common-ums-production-qual-beat-1 0.28% 84.58MiB / 256MiB",
+                                                                              "common-ums-production-qual-telemetry-worker-1 0.46% 260.9MiB / 512MiB",
+                                                                              "common-ums-production-qual-api-1 0.05% 166.7MiB / 768MiB",
+                                                                              "common-ums-production-qual-db-1 11.88% 75.31MiB / 1GiB",
+                                                                              "common-ums-production-qual-redis-1 1.59% 5.496MiB / 512MiB"
+                                                                          ],
+                                                            "queues":  {
+                                                                           "scheduler":  0,
+                                                                           "collector.modbus":  0,
+                                                                           "collector.snmp":  0,
+                                                                           "collector.mqtt":  0,
+                                                                           "telemetry":  0,
+                                                                           "operations":  0,
+                                                                           "notifications":  0,
+                                                                           "business":  0,
+                                                                           "reports":  0
+                                                                       }
+                                                        }
+                                          }
+                        },
+    "private_report":  {
+                           "authorized_download":  200,
+                           "sha256":  "0BC593D16A47DDBA543DE21D3DEB48BC9C3ECB1413DF4D45C0A4AABD67A69FA5",
+                           "persisted_after_restart":  true,
+                           "anonymous_download":  401
+                       },
+    "total_seconds":  318.9
+}

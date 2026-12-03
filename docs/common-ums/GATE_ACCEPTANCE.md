@@ -95,7 +95,7 @@ before carrying this technical recommendation forward to the release snapshot.
 | Reference workload (500 × 80 at 30 s) | `-Stage performance` | working tree after `72c9a2e` | 1,673 obs/s (1.25×); 6/6 sweeps under 30 s; acknowledgment p95 643 ms; 0 errors | Measured on the workstation. Production soak pending |
 | Ingestion performance defect | set-based latest upsert | working tree after `72c9a2e` | 118 → 400 obs/s in the same mode; focused stage 17 passed | Fixed. Full regression pending (stopped by host memory pressure) |
 | Worker, alert, calculation, maintenance and report throughput; backpressure | run 8 `throughput` | `c3c172c` | 14.1, 3.2, 37.0 and 2.5 tasks/s; peak depth 194; queues drained to 0 | Measured. No thresholds approved |
-| Production Linux stack | `scripts/qualify_production.ps1` | — | Not executed | **Open** |
+| Production Linux stack | `scripts/qualify_production.ps1`, [evidence](evidence/production-78354d2.json) | `78354d2` application source | 340.8 s, exit 0, teardown 0. Schema gate, TLS, real image rollback, restart and backup profile checked. Separate HTTPS smoke checked private artifact persistence and anonymous denial | Disposable stack qualified |
 
 Gate 4 cannot close until:
 - the production stack is qualified;
@@ -114,3 +114,21 @@ the requested ~3 GB headroom, so no heavyweight qualification started.
 Gates 1 and 2 remain prepared for owner review. Gate 3 evidence remains
 attached to its recorded source. DEP-01, PERF-01 and production QUAL-05
 evidence remain open.
+
+The latest database regression passed at `78354d2` with 146 ordinary
+tests, three subtests, 87% ordinary coverage, one focused BMS test and
+two TimescaleDB tests. This qualifies the bulk ingestion database
+regression. Distributed requalification and deployment, HTTP load,
+and production recovery evidence remain separate acceptance items.
+
+The release distributed run passed the late-poll and restart/recovery
+phases. A ten-report throughput timeout caused exit 1. A focused clean
+rerun subsequently passed those ten reports and all throughput checks.
+These results are separate from the earlier complete run on `c3c172c`.
+
+The HTTPS smoke accepted 80 observations, with receipt and event replay
+verified. The 50-device run hit HTTP 429 during setup with the existing
+single-source throttle. The 500-device and sustained HTTP workloads,
+production-sized recovery, approved WAL target and activation, and
+owner gate decisions remain open. The backend is still short of final
+release acceptance.

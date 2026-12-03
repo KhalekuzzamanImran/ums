@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$EvidenceDirectory = (Join-Path ([IO.Path]::GetTempPath()) "common-ums-distributed.$([Guid]::NewGuid())")
+    [string]$EvidenceDirectory = (Join-Path ([IO.Path]::GetTempPath()) "common-ums-distributed.$([Guid]::NewGuid())"),
+    [switch]$ThroughputOnly
 )
 
 # Disposable distributed Celery/Redis qualification with deterministic fault injection.
@@ -88,48 +89,50 @@ try {
     Invoke-Driver 'registration'
     Invoke-Driver 'observability_baseline'
     Invoke-Driver 'alerts'
+    if (-not $ThroughputOnly) {
 
-    # Worker crash while generate_report is blocked on a held row lock.
-    Start-DriverDetached 'report_crash' 'ums-dist-crash'
-    $holder = Wait-Marker 'beat' '/qualification/report_crash.ready' 180
-    $victim = Get-ServiceForWorker $holder
-    Write-Host "Killing $victim ($holder) during report generation"
-    Invoke-Compose @('kill', '-s', 'SIGKILL', $victim)
-    Invoke-Driver 'observability_degraded'
-    Invoke-Compose @('exec', '-T', 'beat', 'touch', '/qualification/report_crash.release')
-    Invoke-Compose @('start', $victim)
-    Wait-Container 'ums-dist-crash'
+        # Worker crash while generate_report is blocked on a held row lock.
+        Start-DriverDetached 'report_crash' 'ums-dist-crash'
+        $holder = Wait-Marker 'beat' '/qualification/report_crash.ready' 180
+        $victim = Get-ServiceForWorker $holder
+        Write-Host "Killing $victim ($holder) during report generation"
+        Invoke-Compose @('kill', '-s', 'SIGKILL', $victim)
+        Invoke-Driver 'observability_degraded'
+        Invoke-Compose @('exec', '-T', 'beat', 'touch', '/qualification/report_crash.release')
+        Invoke-Compose @('start', $victim)
+        Wait-Container 'ums-dist-crash'
 
-    # Permission revoked after the run is queued and claimed, before generation proceeds.
-    Start-DriverDetached 'hold_revocation' 'ums-dist-revoke'
-    Wait-Marker 'beat' '/qualification/report_revocation.ready' 180 | Out-Null
-    Invoke-Driver 'revoke_analyst_source'
-    Invoke-Compose @('exec', '-T', 'beat', 'touch', '/qualification/report_revocation.release')
-    Wait-Container 'ums-dist-revoke'
-    Invoke-Driver 'report_revocation_check'
-    Invoke-Driver 'restore_analyst_source'
+        # Permission revoked after the run is queued and claimed, before generation proceeds.
+        Start-DriverDetached 'hold_revocation' 'ums-dist-revoke'
+        Wait-Marker 'beat' '/qualification/report_revocation.ready' 180 | Out-Null
+        Invoke-Driver 'revoke_analyst_source'
+        Invoke-Compose @('exec', '-T', 'beat', 'touch', '/qualification/report_revocation.release')
+        Wait-Container 'ums-dist-revoke'
+        Invoke-Driver 'report_revocation_check'
+        Invoke-Driver 'restore_analyst_source'
 
-    Invoke-Driver 'maintenance'
-    Invoke-Driver 'monitors'
-    Invoke-Driver 'missing_window'
-    Invoke-Driver 'calculations'
-    Invoke-Driver 'collection_late'
+        Invoke-Driver 'maintenance'
+        Invoke-Driver 'monitors'
+        Invoke-Driver 'missing_window'
+        Invoke-Driver 'calculations'
+        Invoke-Driver 'collection_late'
 
-    # Scheduler restarts around a due slot must not duplicate the slot's run.
-    Invoke-Driver 'schedule_due'
-    Invoke-Compose @('restart', 'beat')
-    Start-Sleep -Seconds 5
-    Invoke-Compose @('restart', 'beat')
-    Invoke-Driver 'schedule_verify'
+        # Scheduler restarts around a due slot must not duplicate the slot's run.
+        Invoke-Driver 'schedule_due'
+        Invoke-Compose @('restart', 'beat')
+        Start-Sleep -Seconds 5
+        Invoke-Compose @('restart', 'beat')
+        Invoke-Driver 'schedule_verify'
 
-    # Broker interruption: publication fails, durable database work is recovered.
-    $outage = [Diagnostics.Stopwatch]::StartNew()
-    Invoke-Compose @('stop', 'redis')
-    Invoke-Driver 'broker_outage' -NoDeps
-    Invoke-Compose @('start', 'redis')
-    Write-Host ("Redis outage window {0:N1}s from stop to start" -f $outage.Elapsed.TotalSeconds)
-    Invoke-Driver 'broker_recovery'
-    Invoke-Driver 'observability'
+        # Broker interruption: publication fails, durable database work is recovered.
+        $outage = [Diagnostics.Stopwatch]::StartNew()
+        Invoke-Compose @('stop', 'redis')
+        Invoke-Driver 'broker_outage' -NoDeps
+        Invoke-Compose @('start', 'redis')
+        Write-Host ("Redis outage window {0:N1}s from stop to start" -f $outage.Elapsed.TotalSeconds)
+        Invoke-Driver 'broker_recovery'
+        Invoke-Driver 'observability'
+    }
     # Bounded bursts of production tasks: throughput, queue depth and recovery to idle.
     Invoke-Driver 'throughput'
     Invoke-Driver 'observability_after_burst'
@@ -141,7 +144,8 @@ try {
         Set-Content -LiteralPath (Join-Path $EvidenceDirectory $file.Trim()) -Value $content -Encoding utf8
     }
     Write-Host "Evidence directory: $EvidenceDirectory"
-    Write-Host ("Distributed qualification passed in {0:N1}s" -f $overall.Elapsed.TotalSeconds)
+    $scope = if ($ThroughputOnly) { 'Focused distributed throughput' } else { 'Distributed qualification' }
+    Write-Host ("{0} passed in {1:N1}s" -f $scope, $overall.Elapsed.TotalSeconds)
 } catch {
     Write-Host "Distributed qualification failed: $_"
     foreach ($service in @('worker-a', 'worker-b', 'beat')) {

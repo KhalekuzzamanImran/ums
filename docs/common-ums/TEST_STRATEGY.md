@@ -858,3 +858,92 @@ migration autodetection, and strict OpenAPI equality against the frozen
 `security.W004` because application HSTS is unset. The production harness
 requires an HSTS header from its TLS proxy, pending stack execution.
 PowerShell parsing and a mocked pre-existing Docker project check passed.
+
+## Release database regression at `78354d2`
+
+The clean `78354d23ba28fbc300ab1d75955c991fb68c7b78` source snapshot
+passed these sequential stages through `scripts/qualify_common_ums.ps1`.
+The launcher verified PostgreSQL 17.12 and TimescaleDB 2.32.1.
+
+| Stage | Result | Statement coverage | Pytest time | Exit |
+| --- | --- | --- | --- | --- |
+| `postgres` | 146 passed, 3 subtests passed, 2 deselected | 87% (12,520 statements, 1,666 missed) | 327.57 s | 0 |
+| `bms-timescale` | 1 passed | 49% focused | 67.08 s | 0 |
+| `timescale` | 2 passed, 146 deselected | 51% focused | 75.96 s | 0 |
+
+The ordinary run includes the expanded numeric and state cases for
+ordering, duplicate events, quality, ownership, and a simulated batch
+completion failure that rolls back history and latest values. The
+TimescaleDB runs include the mounted collector flow and the historical
+hypertable upgrade and ingestion test.
+
+## Distributed release regression at `78354d2`
+
+The isolated distributed launch passed registration, alert concurrency,
+worker crash recovery, report authorization revocation, maintenance and
+monitoring, calculations, late collection, scheduler restart, and Redis
+outage recovery. The late collection phase expired one run, persisted zero
+observations and zero batches from the expired result, and accepted two
+correctly owned observations from the next valid poll. The mounted BMS
+database tests separately exercised collector replay.
+
+The final throughput phase exited 1 after a 240-second timeout waiting
+for all ten report runs to succeed. Teardown exited 0. Its timeout did
+not record per-run status or error codes, so the failing report state and
+root cause are unconfirmed. This run supplies affected collection
+evidence but does not replace the full distributed pass at `c3c172c`.
+
+A separate `-ThroughputOnly` rerun used the same application source, with
+distinct fixture slots and per-run failure diagnostics. It exited 0 in
+346.6 seconds, with clean teardown. All ten report runs succeeded with one
+artifact each. All burst queues drained. The measured rates were 9.65 alert
+evaluations/s, 2.03 calculations/s, 18.53 maintenance dispatches/s and
+2.19 reports/s. Peak depth was 195. The results cover the failed phase in
+isolation. They do not establish the cause of the earlier timeout.
+
+## Production stack and distinct application rollback at `78354d2`
+
+The disposable Windows-hosted Linux stack completed in 340.8 seconds and
+tore down with exit 0. The application image used Gunicorn and UID 10001.
+The TLS proxy validated against the synthetic certificate, served TLS 1.3
+and HSTS, and kept database and Redis ports internal. JWT sign-in, scoped
+onboarding and repeat apply, worker registration, Beat dispatch, backup
+creation and restart checks passed. Compose blocked the empty schema and
+the intentionally reversed migration. Explicit reapplication restored
+HTTPS readiness.
+
+The API switched to the distinct `72c9a2e` image and back to `78354d2`.
+Both image identities, migration checks, HTTPS readiness 200 and tenant
+persistence were verified. The previous full-stack switch hit a Docker
+HTTP 500. The passing retry switched only the API and proxy and kept
+workers running. The backup profile emitted the TimescaleDB continuous
+aggregate circular-constraint warning and created a validated dump. See
+[production evidence](evidence/production-78354d2.json).
+
+The separate HTTPS performance attempt provisioned 50 synthetic BACnet
+collectors through onboarding and activation. One collector completed
+verified HTTPS configuration, acknowledgment, 80-point ingestion and
+both replay checks. The 50-device setup hit HTTP 429 before entering its
+sweep. The collector views use machine credentials but share Django
+REST Framework's existing anonymous throttle for the single load
+generator source. Its configured rate is 30 HTTP requests/minute.
+The requested 50 and 500 device sweeps require 100 and 1,000 batch
+requests/minute respectively, before setup or replay. No rate limit
+was modified. That attempt exited 1 and its teardown exited 0.
+
+The instrumented single-device rerun accepted 80 observations through
+the TLS proxy in 2.280 seconds, or 35.08 observations/s for one request.
+Its p50/p95/p99 are all 2,279.95 ms because there was one acknowledgment
+sample. An equivalent receipt came back on batch replay, and a new
+batch ID with the same events yielded 80 duplicates and zero inserts.
+The sampled database size went from 21,354,163 to 21,771,955 bytes,
+numeric hypertable indexes from 49,152 to 147,456 bytes, and database
+connections from 3 to 4. The HTTPS evidence includes container and
+broker snapshots. This is smoke evidence. The 500-device reference and
+sustained load have no HTTP measurements.
+
+An authorized HTTPS report request generated an artifact through the
+production worker. The download returned the same SHA-256 before and
+after restarting the API and operations worker. The anonymous download
+returned 401. The [combined smoke run](evidence/https-smoke-78354d2.json)
+finished in 318.9 seconds with exit and teardown codes both 0.

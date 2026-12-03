@@ -230,3 +230,9 @@ The current release scope still requires full ingestion regression,
 affected TimescaleDB and worker checks, production stack acceptance and
 measured HTTPS throughput. The documented Gate 1–3 records remain
 recommendations for owner review.
+
+Release execution at `78354d2` passed ordinary and TimescaleDB regression
+and the disposable production stack with distinct application rollback.
+The distributed collection phase passed but the overall run timed out
+waiting for report burst completion. The earlier full run remains
+historical evidence. See TEST_STRATEGY and GATE_ACCEPTANCE for results.

@@ -207,3 +207,9 @@ unchanged since `5cd0dac`. QUAL-03 run 8 covers the prior write path.
 The affected collector and replay regression, DEP-01 production
 execution, PERF-01 HTTPS and soak measurements, and production-scale
 QUAL-05 recovery remain outstanding.
+
+Release database qualification passed at `78354d2`. DEP-01 has
+disposable-stack and distinct API rollback evidence. QUAL-03 has current
+late-poll and broker-recovery evidence, with a failed overall throughput
+phase awaiting verification. The previous QUAL-05 results continue to
+apply to the unchanged recovery harness and its tested dataset.

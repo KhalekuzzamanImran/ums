@@ -752,3 +752,18 @@ qualification is `./scripts/qualify_common_ums.ps1 -Stage postgres` once
 headroom is available, followed by `bms-timescale` and `timescale`.
 Then execute the production harness and the 50-device HTTPS smoke run.
 See PRODUCTION_DEPLOYMENT for the HTTPS setup, soak and restore procedures.
+
+### Release database regression at `78354d2`
+
+The clean source passed PostgreSQL (146 tests, 3 subtests, 87% coverage),
+focused BMS on TimescaleDB (1 test), and historical TimescaleDB (2 tests).
+See TEST_STRATEGY for the exact tested revision and durations.
+
+The disposable production stack and distinct `72c9a2e` API rollback
+passed. The affected distributed collection checks passed. The overall
+distributed run timed out in its report burst, which then passed on a
+fresh focused rerun. The authenticated one-device HTTPS smoke and
+private report restart check passed. The 50-device attempt hit HTTP 429
+under the existing single-source throttle. Larger HTTPS load and soak
+need an approved test topology and collector rate policy. Production
+WAL selection, activation and representative recovery remain open.

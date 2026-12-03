@@ -6,13 +6,14 @@ import math
 import ssl
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import timedelta
+from email.utils import parsedate_to_datetime
 from http.client import HTTPSConnection
 from pathlib import Path
 from uuid import UUID, uuid4
 
 
-def request(context, port, collector, route, payload=None):
+def request(context, port, collector, route, payload=None, *, include_date=False):
     collector_id, token = collector
     conn = HTTPSConnection("localhost", port, context=context, timeout=30)
     try:
@@ -26,6 +27,11 @@ def request(context, port, collector, route, payload=None):
         body = response.read(512_001)
         if response.status not in (200, 204) or len(body) > 512_000:
             raise ValueError(f"Unexpected HTTP response ({response.status})")
+        if include_date:
+            date = response.getheader("Date")
+            if not date:
+                raise ValueError("The TLS proxy did not return a server Date.")
+            return parsedate_to_datetime(date), time.monotonic()
         return json.loads(body) if body else None
     finally:
         conn.close()
@@ -37,7 +43,7 @@ def main():
     parser.add_argument("--certificate", type=Path, required=True)
     parser.add_argument("--port", type=int, default=58443)
     parser.add_argument("--workers", type=int, choices=range(1, 17), default=8)
-    parser.add_argument("--devices", type=int, choices=(50, 500), default=50)
+    parser.add_argument("--devices", type=int, choices=(1, 50, 500), default=50)
     parser.add_argument("--sweeps", type=int, choices=range(1, 21), default=3)
     args = parser.parse_args()
 
@@ -54,8 +60,15 @@ def main():
         config = call(collector, "configuration")
         if len(config["points"]) != 80:
             raise ValueError("Each collector must have exactly 80 commissioned points.")
-        call(collector, "acknowledgment", {"revision": config["revision"]})
-        return config
+        server_clock = request(
+            context,
+            args.port,
+            collector,
+            "acknowledgment",
+            {"revision": config["revision"]},
+            include_date=True,
+        )
+        return config, server_clock
 
     def submit(job):
         collector, payload = job
@@ -66,8 +79,11 @@ def main():
             return time.perf_counter() - started, None, type(exc).__name__
         return time.perf_counter() - started, result, None
 
-    def jobs_for(configs):
-        timestamp = datetime.now(UTC).isoformat()
+    def jobs_for(configs, clock):
+        server_time, monotonic_at_ack = clock
+        timestamp = (
+            server_time + timedelta(seconds=time.monotonic() - monotonic_at_ack)
+        ).isoformat()
         return [
             (
                 collector,
@@ -89,10 +105,15 @@ def main():
         ]
 
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        configs = list(pool.map(prepare, collectors))
+        prepared = list(pool.map(prepare, collectors))
+        configs, clocks = zip(*prepared, strict=True)
+        clock = max(clocks, key=lambda value: value[1])
+        # The HTTP Date header has second precision. Wait for a full second
+        # after the last acknowledgment before timestamping any observations.
+        time.sleep(1.1)
         failed = False
         for sweep in range(args.sweeps):
-            jobs = jobs_for(configs)
+            jobs = jobs_for(configs, clock)
             started = time.perf_counter()
             results = list(pool.map(submit, jobs))
             duration = time.perf_counter() - started
@@ -108,6 +129,7 @@ def main():
                 json.dumps(
                     {
                         "sweep": sweep + 1,
+                        "observed_at": jobs[0][1]["observations"][0]["observed_at"],
                         "seconds": round(duration, 3),
                         "inserted": inserted,
                         "observations_per_second": round(inserted / duration, 2),

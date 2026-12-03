@@ -1,0 +1,66 @@
+{
+    "source":  "78354d23ba28fbc300ab1d75955c991fb68c7b78",
+    "mode":  "ThroughputOnly",
+    "seconds":  346.6,
+    "exit_code":  0,
+    "teardown_exit_code":  0,
+    "throughput":  {
+                       "phase":  "throughput",
+                       "recorded_at":  "2026-12-03T10:42:09.174212+00:00",
+                       "bursts":  {
+                                      "alert_evaluations":  {
+                                                                "queue":  "operations",
+                                                                "tasks":  200,
+                                                                "publish_seconds":  0.94,
+                                                                "completion_seconds":  20.72,
+                                                                "tasks_per_second":  9.65,
+                                                                "peak_queue_depth":  195,
+                                                                "failures":  0
+                                                            },
+                                      "calculations":  {
+                                                           "queue":  "business",
+                                                           "tasks":  40,
+                                                           "publish_seconds":  0.12,
+                                                           "completion_seconds":  19.73,
+                                                           "tasks_per_second":  2.03,
+                                                           "peak_queue_depth":  39,
+                                                           "failures":  0
+                                                       },
+                                      "maintenance_dispatch":  {
+                                                                   "queue":  "operations",
+                                                                   "tasks":  20,
+                                                                   "publish_seconds":  0.06,
+                                                                   "completion_seconds":  1.08,
+                                                                   "tasks_per_second":  18.53,
+                                                                   "peak_queue_depth":  18,
+                                                                   "failures":  0
+                                                               },
+                                      "report_generation":  {
+                                                                "queue":  "reports",
+                                                                "tasks":  10,
+                                                                "publish_seconds":  0.03,
+                                                                "completion_seconds":  4.56,
+                                                                "tasks_per_second":  2.19,
+                                                                "peak_queue_depth":  8,
+                                                                "failures":  0
+                                                            }
+                                  },
+                       "integrity":  {
+                                         "alert_incidents_unchanged":  true,
+                                         "single_indicator_value":  true,
+                                         "single_emission_result":  true,
+                                         "work_orders_unchanged":  true,
+                                         "one_artifact_per_report":  true
+                                     },
+                       "queue_depths_after":  {
+                                                  "scheduler":  0,
+                                                  "operations":  0,
+                                                  "notifications":  0,
+                                                  "business":  0,
+                                                  "reports":  0,
+                                                  "telemetry":  0
+                                              },
+                       "settle_seconds":  0.0,
+                       "workers":  "two general workers, concurrency 1 each (qualification sizing)"
+                   }
+}

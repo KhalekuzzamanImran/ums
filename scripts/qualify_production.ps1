@@ -1,6 +1,11 @@
 [CmdletBinding()]
 param(
-    [string]$EvidenceDirectory = (Join-Path ([IO.Path]::GetTempPath()) "common-ums-production.$([Guid]::NewGuid())")
+    [string]$EvidenceDirectory = (Join-Path ([IO.Path]::GetTempPath()) "common-ums-production.$([Guid]::NewGuid())"),
+    [string]$RollbackImage = '',
+    [ValidateSet(0, 1, 50, 500)]
+    [int]$BenchmarkDevices = 0,
+    [ValidateRange(1, 20)]
+    [int]$BenchmarkSweeps = 3
 )
 
 # Disposable qualification of the production image and Compose stack
@@ -77,7 +82,7 @@ try {
     # 1. Locked, non-root production image.
     $image = "common-ums:qual-$commit"
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    & docker build -f infrastructure/docker/Dockerfile.production -t $image -t 'common-ums:qual-next' .
+    & docker build -f infrastructure/docker/Dockerfile.production -t $image .
     if ($LASTEXITCODE -ne 0) { throw 'Production image build failed.' }
     $results['build_seconds'] = [math]::Round($watch.Elapsed.TotalSeconds, 1)
     $results['image_size_mb'] = [math]::Round([double](& docker image inspect --format '{{.Size}}' $image) / 1MB, 1)
@@ -93,6 +98,23 @@ try {
         DJANGO_SECRET_KEY = [Convert]::ToBase64String((New-Secret 48))
     }
     $adminPassword = [BitConverter]::ToString((New-Secret 16)).Replace('-', '').ToLowerInvariant()
+    $licenseKeys = '{}'
+    if ($BenchmarkDevices) {
+        $keySource = @'
+import base64
+import json
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+key = Ed25519PrivateKey.generate()
+print(json.dumps({
+    'private': base64.b64encode(key.private_bytes_raw()).decode(),
+    'public': base64.b64encode(key.public_key().public_bytes_raw()).decode(),
+}))
+'@
+        $keyData = $keySource | & docker run --rm -i --entrypoint python $image -
+        if ($LASTEXITCODE -ne 0) { throw 'Could not generate synthetic benchmark license key.' }
+        $benchKey = $keyData | ConvertFrom-Json
+        $licenseKeys = @{ 'synthetic-bench' = $benchKey.public } | ConvertTo-Json -Compress
+    }
     $lines = @(
         "UMS_IMAGE=$image"
         "UMS_ENV_FILE=$($script:envFile)"
@@ -109,7 +131,9 @@ try {
         'DJANGO_CORS_ALLOWED_ORIGINS=https://localhost'
         'WEB_CONCURRENCY=2'
         'GUNICORN_THREADS=2'
-        'LICENSE_VERIFICATION_KEYS={}'
+        "LICENSE_VERIFICATION_KEYS=$licenseKeys"
+        "EDGE_API_ENABLED=$([bool]$BenchmarkDevices)"
+        "REPORT_API_ENABLED=$([bool]$BenchmarkDevices)"
         'RELEASE_VERSION=qualification'
         "RELEASE_COMMIT=$commit"
         'DB_MEMORY_LIMIT=1g'
@@ -117,7 +141,8 @@ try {
         'WORKER_MEMORY_LIMIT=512m'
     )
     Set-Content -LiteralPath $script:envFile -Value $lines -Encoding ascii
-    & docker run --rm --user 0 -v "$(Join-Path $work 'tls'):/tls" --entrypoint python $image -c @'
+    # PowerShell 5.1 strips embedded quotes when passing source as a native argument.
+    $certificateSource = @'
 import datetime
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -135,6 +160,7 @@ open("/tls/fullchain.pem", "wb").write(cert.public_bytes(serialization.Encoding.
 open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PEM,
     serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
 '@
+    $certificateSource | & docker run --rm -i --user 0 -v "$(Join-Path $work 'tls'):/tls" --entrypoint python $image -
     if ($LASTEXITCODE -ne 0) { throw 'Self-signed certificate generation failed.' }
 
     # 3. Database and Redis on the internal network; schema gate blocks an empty schema.
@@ -218,6 +244,12 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
                 units = @(@{ ref = 'concern'; type = 'CONCERN'; code = 'C'; name = 'Concern' })
                 sites = @(@{ ref = 'site'; code = 'S1'; name = 'Site'; concern = '@concern' })
             }
+            users = @(@{ ref = 'reader'; email = 'qualification-admin@example.test' })
+            roles = @(@{
+                ref = 'reader_role'; code = 'READER'; name = 'Qualification reader'
+                permissions = @('organizations.view_site')
+            })
+            memberships = @(@{ ref = 'reader_grant'; user = '@reader'; role = '@reader_role' })
         }
     } | ConvertTo-Json -Depth 8 -Compress)
     $onboarded = Invoke-Https '/api/v1/onboarding/apply/' ($auth + @('-H', 'Content-Type: application/json', '--data-binary', "@$manifestPath"))
@@ -225,6 +257,7 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
     $tenant = ($onboarded.Body | ConvertFrom-Json).tenant
     $organization = ($onboarded.Body | ConvertFrom-Json).organization
     $sites = Invoke-Https '/api/v1/sites/' ($auth + @('-H', "X-Tenant-ID: $tenant", '-H', "X-Organization-ID: $organization"))
+    if ($sites.Status -ne 200) { throw "Scoped site read failed: $($sites.Status)" }
     $reapplied = Invoke-Https '/api/v1/onboarding/apply/' ($auth + @('-H', 'Content-Type: application/json', '--data-binary', "@$manifestPath"))
     $results['api'] = @{
         unauthenticated_me = $unauthenticated.Status
@@ -234,6 +267,127 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
         onboarding_reapply = $reapplied.Status
         sites_read = $sites.Status
         sites_returned = (($sites.Body | ConvertFrom-Json).results | Measure-Object).Count
+    }
+    if ($unauthenticated.Status -ne 401 -or $me.Status -ne 200 -or $reapplied.Status -ne 200 -or
+        $results['api'].sites_returned -ne 1) {
+        throw 'Authentication, onboarding reapplication, or scoped site count did not match expectations.'
+    }
+
+    if ($BenchmarkDevices) {
+        $mem = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
+        if ($mem -lt 3MB) { throw 'Available memory is below 3 GiB before HTTPS load.' }
+        $env:UMS_HTTPS_BENCHMARK_PRIVATE_KEY = $benchKey.private
+        $env:UMS_HTTPS_BENCHMARK_DEVICES = [string]$BenchmarkDevices
+        try {
+            $seedSource = Get-Content -LiteralPath 'scripts/seed_https_benchmark.py' -Raw -Encoding utf8
+            $credentialsJson = $seedSource | & docker compose -p $project -f $composeFile --env-file $script:envFile exec -T -e UMS_HTTPS_BENCHMARK_PRIVATE_KEY -e UMS_HTTPS_BENCHMARK_DEVICES api python -
+            if ($LASTEXITCODE -ne 0) { throw 'Synthetic collector provisioning failed.' }
+        } finally {
+            Remove-Item Env:UMS_HTTPS_BENCHMARK_PRIVATE_KEY, Env:UMS_HTTPS_BENCHMARK_DEVICES -ErrorAction SilentlyContinue
+        }
+        $fixture = ($credentialsJson -join "`n") | ConvertFrom-Json
+        $credentials = @($fixture.collectors)
+        if ($credentials.Count -ne $BenchmarkDevices) {
+            throw "Synthetic collector count mismatch: expected $BenchmarkDevices, received $($credentials.Count)."
+        }
+        $credentialPath = Join-Path $work 'collectors.json'
+        $results['https_benchmark'] = [ordered]@{}
+        $counts = @(1)
+        if ($BenchmarkDevices -ge 50) { $counts += 50 }
+        if ($BenchmarkDevices -eq 500) { $counts += 500 }
+        foreach ($count in $counts) {
+            $mem = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
+            if ($mem -lt 3MB) { throw "Available memory is below 3 GiB before $count-device load." }
+            $selected = @($credentials | Select-Object -First $count)
+            ConvertTo-Json -InputObject $selected -Compress |
+                Set-Content -LiteralPath $credentialPath -Encoding ascii
+            $sweeps = if ($count -eq 1) { 1 } else { $BenchmarkSweeps }
+            $stats = { @(& docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' |
+                Where-Object { $_ -like "$project*" }) }
+            $dbSql = @'
+select json_build_object(
+    'database_bytes', pg_database_size(current_database()),
+    'numeric_total_bytes', total_bytes,
+    'numeric_index_bytes', index_bytes,
+    'connections', (select count(*) from pg_stat_activity where datname=current_database())
+) from hypertable_detailed_size('telemetry_numeric')
+'@
+            $dbSample = { Invoke-Compose @('exec', '-T', 'db', 'psql', '-U', 'ums', '-d', 'ums',
+                '-Atc', $dbSql) | ConvertFrom-Json }
+            $queueSample = {
+                $queueSource = @'
+import json
+from django.conf import settings
+from redis import Redis
+broker = Redis.from_url(settings.CELERY_BROKER_URL)
+queues = ('scheduler', 'collector.modbus', 'collector.snmp', 'collector.mqtt',
+          'telemetry', 'operations', 'notifications', 'business', 'reports')
+print(json.dumps({queue: broker.llen(queue) for queue in queues}))
+'@
+                $sample = $queueSource | & docker compose -p $project -f $composeFile --env-file $script:envFile exec -T api python -
+                if ($LASTEXITCODE -ne 0) { throw 'Could not sample benchmark queues.' }
+                $sample | ConvertFrom-Json
+            }
+            $beforeLoad = @{ resources = (& $stats); database = (& $dbSample); queues = (& $queueSample) }
+            $samples = @(uv run --locked python scripts/benchmark_collector_https.py --collectors $credentialPath --certificate $certificate --devices $count --sweeps $sweeps)
+            $loadExit = $LASTEXITCODE
+            $results['https_benchmark']["devices_$count"] = @{
+                before = $beforeLoad
+                samples = @($samples | ForEach-Object { ConvertFrom-Json -InputObject $_ })
+                after = @{ resources = (& $stats); database = (& $dbSample); queues = (& $queueSample) }
+                exit_code = $loadExit
+            }
+            New-Item -ItemType Directory -Force -Path $EvidenceDirectory | Out-Null
+            $results['https_benchmark'] | ConvertTo-Json -Depth 10 |
+                Set-Content -LiteralPath (Join-Path $EvidenceDirectory 'https-benchmark.json') -Encoding utf8
+            if ($loadExit -ne 0) { throw "The $count-device HTTPS benchmark failed." }
+        }
+        Remove-Item -LiteralPath $credentialPath
+
+        $reportHeaders = $auth + @('-H', "X-Tenant-ID: $($fixture.tenant)",
+            '-H', "X-Organization-ID: $($fixture.organization)")
+        $sampleTime = [DateTimeOffset]::Parse($results['https_benchmark']['devices_1'].samples[0].observed_at)
+        $requestPath = Join-Path $work 'report.json'
+        @{
+            definition_id = $fixture.definition
+            output_format = 'CSV'
+            parameters = @{
+                device = $fixture.device; metric = $fixture.metric
+                start = $sampleTime.AddMinutes(-1).ToString('o'); end = $sampleTime.AddSeconds(1).ToString('o')
+            }
+        } | ConvertTo-Json -Compress | Set-Content -LiteralPath $requestPath -Encoding ascii
+        $submitted = Invoke-Https '/api/v1/reports/runs/' ($reportHeaders +
+            @('-H', 'Content-Type: application/json', '--data-binary', "@$requestPath"))
+        if ($submitted.Status -ne 202) { throw "Private report request failed: $($submitted.Status)." }
+        $runId = ($submitted.Body | ConvertFrom-Json).id
+        $deadline = (Get-Date).AddSeconds(90)
+        do {
+            $progress = Invoke-Https "/api/v1/reports/runs/$runId/" $reportHeaders
+            if ($progress.Status -ne 200) { throw "Private report status failed: $($progress.Status)." }
+            $reportRun = $progress.Body | ConvertFrom-Json
+            if ($reportRun.run_state -eq 'FAILED') { throw 'Synthetic report generation failed.' }
+            if ($reportRun.artifact_id) { break }
+            Start-Sleep -Seconds 2
+        } while ((Get-Date) -lt $deadline)
+        if (-not $reportRun.artifact_id) { throw 'Timed out waiting for the private report.' }
+        $reportRoute = "/api/v1/reports/artifacts/$($reportRun.artifact_id)/"
+        if ((Invoke-Https $reportRoute).Status -ne 401) { throw 'Anonymous report download was not refused.' }
+        $downloadPath = Join-Path $work 'benchmark-report.csv'
+        $reportHash = {
+            $status = & curl.exe -sS --connect-timeout 3 --max-time 30 --cacert $certificate @connect @reportHeaders -o $downloadPath -w '%{http_code}' "$https$reportRoute"
+            if ($LASTEXITCODE -ne 0 -or $status -ne '200') { throw "Private report download failed: $status." }
+            if (@(Get-Content -LiteralPath $downloadPath).Count -lt 2) { throw 'Private report had no observations.' }
+            (Get-FileHash -LiteralPath $downloadPath -Algorithm SHA256).Hash
+        }
+        $beforeReportRestart = & $reportHash
+        Invoke-Compose @('restart', 'api', 'operations-worker') | Out-Null
+        Wait-Healthy 'api'
+        $afterReportRestart = & $reportHash
+        if ($afterReportRestart -ne $beforeReportRestart) { throw 'Private report changed after restart.' }
+        $results['private_report'] = @{
+            authorized_download = 200; anonymous_download = 401; sha256 = $afterReportRestart
+            persisted_after_restart = $true
+        }
     }
 
     # 8. Runtime identity, workers, Beat, isolation, limits and logging.
@@ -292,16 +446,37 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
     $ping = Invoke-Compose @('exec', '-T', 'scheduler-worker', 'celery', '-A', 'config', 'inspect', 'ping', '--timeout', '10')
     $results['workers_after_restart'] = @($ping | Select-String -Pattern 'pong').Count
 
-    # 11. Upgrade to a new image tag (no new migrations), then application rollback.
-    (Get-Content -LiteralPath $script:envFile) -replace '^UMS_IMAGE=.*', 'UMS_IMAGE=common-ums:qual-next' | Set-Content -LiteralPath $script:envFile -Encoding ascii
-    $plan = (Invoke-Compose @('--profile', 'migrate', 'run', '--rm', 'migrate', 'python', 'manage.py', 'migrate', '--plan')) -join ' '
-    Invoke-Compose @('up', '-d', 'schema-check', 'api', 'scheduler-worker', 'collector-worker', 'telemetry-worker', 'operations-worker', 'beat') | Out-Null
-    Wait-Healthy 'api'
-    $results['upgrade'] = @{ plan = $plan.Trim(); ready = (Invoke-Https '/health/ready/').Status }
-    (Get-Content -LiteralPath $script:envFile) -replace '^UMS_IMAGE=.*', "UMS_IMAGE=$image" | Set-Content -LiteralPath $script:envFile -Encoding ascii
-    Invoke-Compose @('up', '-d', 'schema-check', 'api', 'scheduler-worker', 'collector-worker', 'telemetry-worker', 'operations-worker', 'beat') | Out-Null
-    Wait-Healthy 'api'
-    $results['application_rollback_ready'] = (Invoke-Https '/health/ready/').Status
+    # 11. Run the previous release against the current schema and return to the candidate.
+    $results['application_rollback'] = 'not run'
+    if ($RollbackImage) {
+        $candidateId = & docker image inspect --format '{{.Id}}' $image
+        if ($LASTEXITCODE -ne 0) { throw 'Could not inspect candidate image.' }
+        $rollbackId = & docker image inspect --format '{{.Id}}' $RollbackImage
+        if ($LASTEXITCODE -ne 0 -or -not $rollbackId -or $rollbackId -eq $candidateId) {
+            throw 'Rollback requires a distinct, locally built release image.'
+        }
+        $switchResults = @()
+        foreach ($releaseImage in $RollbackImage, $image) {
+            (Get-Content -LiteralPath $script:envFile) -replace '^UMS_IMAGE=.*', "UMS_IMAGE=$releaseImage" |
+                Set-Content -LiteralPath $script:envFile -Encoding ascii
+            Invoke-Compose @('--profile', 'migrate', 'run', '--rm', 'migrate', 'python', 'manage.py', 'migrate', '--check') | Out-Null
+            # The application rollback exercises the serving path. Keep the
+            # database, Redis and already-qualified worker processes running.
+            Invoke-Compose @('stop', 'proxy') | Out-Null
+            Invoke-Compose @('up', '-d', 'schema-check', 'api', 'proxy') | Out-Null
+            Wait-Healthy 'api'
+            $apiId = (Invoke-Compose @('ps', '-q', 'api')) -join ''
+            $running = & docker inspect --format '{{.Image}}' $apiId
+            if ($LASTEXITCODE -ne 0) { throw 'Could not inspect running release image.' }
+            $expected = if ($releaseImage -eq $RollbackImage) { $rollbackId } else { $candidateId }
+            $readyStatus = (Invoke-Https '/health/ready/').Status
+            if ($running -ne $expected -or $readyStatus -ne 200 -or (& $count) -ne $before) {
+                throw 'Release switch failed its image identity, readiness, or persistence check.'
+            }
+            $switchResults += @{ image = $releaseImage; id = $running; ready = $readyStatus }
+            $results['application_rollback'] = $switchResults
+        }
+    }
 
     # 12. Incompatible schema: a reversed migration must stop new containers at the gate.
     Invoke-Compose @('--profile', 'migrate', 'run', '--rm', 'migrate', 'python', 'manage.py', 'migrate', 'configuration', '0004') | Out-Null

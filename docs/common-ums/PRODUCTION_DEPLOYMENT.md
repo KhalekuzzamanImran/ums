@@ -1,6 +1,7 @@
 # Production deployment runbook (Linux Docker host)
 
-**Status:** prepared; the stack is not yet qualified.
+**Status:** disposable stack qualification passed for the `78354d2`
+application source. See [production evidence](evidence/production-78354d2.json).
 `scripts/qualify_production.ps1` automates disposable qualification in the
 `common-ums-production-qual` project, with synthetic secrets, a self-signed
 certificate and loopback ports 58443/58080. It covers:
@@ -17,13 +18,14 @@ certificate and loopback ports 58443/58080. It covers:
 - memory limits, JSON logs, private report storage, and no secrets in the
   image history;
 - the backup profile, a database restart, and graceful stop and restart;
-- an image-tag redeployment smoke check. The current harness builds both
-  tags from the same image. Rollback acceptance requires two distinct
-  approved image revisions and a compatible schema.
+- a distinct application rollback with `-RollbackImage`. The run verified
+  the API and proxy against the `72c9a2e` image and again against
+  `78354d2`. Schema compatibility, running image identity, HTTPS readiness
+  and tenant persistence were checked in both directions.
 
-It was not executed on 2026-12-01 because of host memory pressure and a
-concurrent Docker workload. Gate 4 deployment qualification remains open
-until it passes and the results are recorded here and in TEST_STRATEGY.
+The production backup profile completed with a TimescaleDB
+continuous-aggregate warning. Production archive and restore acceptance
+still depends on storage selection and representative recovery evidence.
 
 ## Components
 
@@ -173,6 +175,14 @@ Start at 50 devices and three sweeps.
 ```powershell
 uv run --locked python scripts/benchmark_collector_https.py --collectors <disposable-json> --certificate <proxy-ca-pem> --devices 50 --sweeps 3
 ```
+
+For the isolated production harness, `-BenchmarkDevices 1` runs the
+single-collector smoke and captures JSON evidence. The attempted
+`-BenchmarkDevices 50` run reached HTTP 429 during setup from one source.
+The existing 30-request/minute anonymous throttle is shared by these
+collector views for that source. Qualifying the larger reference workload
+requires an approved test topology with realistic independent sources
+and an explicit decision on the collector rate policy.
 
 After validating the smoke result, repeat at 500 devices and six sweeps.
 For a longer soak on approved hardware, repeat bounded runs for the

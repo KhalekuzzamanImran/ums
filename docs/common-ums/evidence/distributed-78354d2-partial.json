@@ -1,0 +1,75 @@
+{
+    "source":  "78354d23ba28fbc300ab1d75955c991fb68c7b78",
+    "exit_code":  1,
+    "teardown_exit_code":  0,
+    "phases":  [
+                   {
+                       "phase":  "report_crash",
+                       "recorded_at":  "2026-12-03T09:11:26.974009+00:00",
+                       "killed_worker":  "worker-b@ca73290a5366",
+                       "recovery_seconds_after_release":  2.01,
+                       "run_status":  "SUCCEEDED",
+                       "runs_for_slot":  1,
+                       "artifacts":  1,
+                       "recovery_mechanism":  "dispatcher re-offers QUEUED runs; killed transaction rolled back",
+                       "released_monotonic":  7100.637954633
+                   },
+                   {
+                       "phase":  "report_revocation",
+                       "recorded_at":  "2026-12-03T09:12:14.461463+00:00",
+                       "run_status":  "FAILED",
+                       "error_code":  "REPORT_SCOPE_OR_PARAMETERS",
+                       "artifacts":  0
+                   },
+                   {
+                       "phase":  "collection_late",
+                       "recorded_at":  "2026-12-03T09:17:23.355975+00:00",
+                       "activation_status":  1,
+                       "blocked_attempt_seconds":  1.03,
+                       "watchdog_expired_runs":  1,
+                       "late_run_status":  "FAILED",
+                       "late_run_error":  "STALE_RUN",
+                       "late_attempt_status":  "FAILED",
+                       "rows_from_late_result":  0,
+                       "late_batches":  0,
+                       "next_success_seconds":  22.03,
+                       "next_poll_batches":  [
+                                                 [
+                                                     2,
+                                                     2,
+                                                     0
+                                                 ]
+                                             ],
+                       "next_poll_values":  [
+                                                7.0,
+                                                55.0
+                                            ],
+                       "rows_from_next_poll":  2,
+                       "ownership_matches":  true,
+                       "collection_after_deactivation":  0
+                   },
+                   {
+                       "phase":  "schedule_verify",
+                       "recorded_at":  "2026-12-03T09:19:22.108059+00:00",
+                       "slot":  "2026-12-03 09:17:00+00:00",
+                       "runs_for_slot":  1,
+                       "dispatch_seconds":  16.09,
+                       "status":  "SUCCEEDED"
+                   },
+                   {
+                       "phase":  "broker_recovery",
+                       "recorded_at":  "2026-12-03T09:20:19.626271+00:00",
+                       "reconnected_workers":  [
+                                                   "modbus@fccebce62a53",
+                                                   "worker-a@6ece72b10ce2",
+                                                   "worker-b@ca73290a5366"
+                                               ],
+                       "reconnect_seconds":  13.68,
+                       "durable_run_recovery_seconds":  0.05
+                   },
+                   {
+                       "phase":  "throughput",
+                       "failure":  "Timed out after 240s waiting for report runs settled; last error: None."
+                   }
+               ]
+}
