@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+from contextlib import nullcontext
 from datetime import timedelta
 from io import StringIO
 from stat import S_IMODE
@@ -78,7 +79,7 @@ def test_collector_throttle_isolates_verified_machines_at_one_source(resources, 
         pytest.param(True, id="timescale", marks=pytest.mark.timescale),
     ],
 )
-def test_bms_collector_to_scoped_telemetry(resources, settings, hypertables, tmp_path):
+def test_bms_collector_to_scoped_telemetry(resources, settings, hypertables, tmp_path, monkeypatch):
     if hypertables:
         assert connection.settings_dict["NAME"] == "test_common_ums_qualification"
         assert connection.settings_dict["HOST"] == "127.0.0.1"
@@ -423,6 +424,7 @@ def test_bms_collector_to_scoped_telemetry(resources, settings, hypertables, tmp
     assert client.get(f"{root}/configuration/", **headers).status_code == 403
     restored = json.loads(payload)
     restored["sequence"] = 3
+    restored["device_capacity"] = 2
     restored_payload = json.dumps(restored, sort_keys=True, separators=(",", ":")).encode()
     import_license(
         restored_payload,
@@ -464,6 +466,129 @@ def test_bms_collector_to_scoped_telemetry(resources, settings, hypertables, tmp
     )
     assert client.get(f"{root}/configuration/", **headers).status_code == 403
     assert submit(delayed).status_code == 403
+
+    # Recommission two controllers under one new credential; restore the first
+    # device's originally pinned location before permitting its reassignment.
+    device.location = floor
+    device.save()
+    gateway, token = register_collector(
+        actor=admin,
+        tenant_id=tenant.public_id,
+        site_id=site.public_id,
+        name="Multi-controller gateway",
+    )
+    second_device = type(device).objects.create(
+        organization=org,
+        site=site,
+        location=floor,
+        device_model=device.device_model,
+        code="SECOND",
+        name="Second",
+    )
+    second_manifest = json.loads(manifest.read_text())
+    second_manifest["controller"].update(host="192.0.2.11", device_instance=51)
+    manifest.write_text(json.dumps(second_manifest), encoding="utf-8")
+    response = StringIO()
+    call_command(
+        "configure_bacnet", *args[:-1], str(second_device.public_id), "--apply", stdout=response
+    )
+    second_controller = BacnetController.objects.get(
+        public_id=json.loads(response.getvalue())["controller"]
+    )
+    root_v2 = f"/api/v1/edge/v2/{gateway.public_id}"
+    monkeypatch.setattr("apps.edge.admission.admit", lambda *_: nullcontext())
+    machine = {"HTTP_AUTHORIZATION": f"Edge {token}", "secure": True}
+    settings.EDGE_MULTI_CONTROLLER_ENABLED = False
+    assert client.post(f"{root_v2}/batches/", {}, format="json", **machine).status_code == 404
+    settings.EDGE_MULTI_CONTROLLER_ENABLED = True
+    groups = []
+    for source in (controller, second_controller):
+        published = publish_controller(
+            actor=admin,
+            tenant_id=tenant.public_id,
+            collector_id=gateway.public_id,
+            controller_id=source.public_id,
+            additive=True,
+        )
+        assignment_id = published.payload["assignment_id"]
+        base = f"{root_v2}/assignments/{assignment_id}"
+        config = client.get(f"{base}/configuration/", **machine).json()
+        ack = {"revision": published.number, "checksum": config["checksum"]}
+        assert (
+            client.post(
+                f"{base}/acknowledgment/", {**ack, "checksum": "0" * 64}, format="json", **machine
+            ).status_code
+            == 409
+        )
+        assert (
+            client.post(f"{base}/acknowledgment/", ack, format="json", **machine).status_code == 204
+        )
+        groups.append(
+            {
+                "assignment_id": assignment_id,
+                "revision": published.number,
+                "observations": [
+                    {
+                        **observation,
+                        "point_id": config["points"][0]["id"],
+                        "observed_at": timezone.now().isoformat(),
+                    }
+                ],
+            }
+        )
+    payload_v2 = {"batch_id": str(uuid4()), "groups": groups}
+    assert (
+        client.get(f"/api/v1/edge/v1/{gateway.public_id}/configuration/", **machine).status_code
+        == 409
+    )
+    ordered = sorted(groups, key=lambda group: group["assignment_id"])
+    invalid = [ordered[0], {**ordered[1], "revision": 9999}]
+    assert (
+        client.post(
+            f"{root_v2}/batches/", {**payload_v2, "groups": invalid}, format="json", **machine
+        ).status_code
+        == 409
+    )
+    result = client.post(f"{root_v2}/batches/", payload_v2, format="json", **machine)
+    assert result.status_code == 200 and result.json()["inserted"] == 2
+    assert (
+        client.post(
+            f"{root_v2}/batches/", {**payload_v2, "groups": groups[:1]}, format="json", **machine
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(f"{root_v2}/batches/", payload_v2, format="json", **machine).json()
+        == result.json()
+    )
+    call_command(
+        "configure_edge",
+        *actor_args,
+        "remove-assignment",
+        "--collector",
+        str(gateway.public_id),
+        "--assignment",
+        groups[0]["assignment_id"],
+        stdout=StringIO(),
+    )
+    assert (
+        client.post(
+            f"{root_v2}/batches/",
+            {**payload_v2, "batch_id": str(uuid4())},
+            format="json",
+            **machine,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"{root_v2}/batches/",
+            {"batch_id": str(uuid4()), "groups": groups[1:]},
+            format="json",
+            **machine,
+        ).json()["duplicates"]
+        == 1
+    )
 
 
 def _check_workspace_and_report(

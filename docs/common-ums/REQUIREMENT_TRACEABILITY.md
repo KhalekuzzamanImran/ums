@@ -200,6 +200,12 @@ Gates 3 and 4 have not started.
 | QUAL-04 migration and upgrade | `configuration.0005`; `tests/test_onboarding_migration.py` | `-Stage migration-upgrade` (`72c9a2e`) | Qualified; reversal drops onboarding evidence |
 | QUAL-05 backup and recovery | `scripts/qualify_recovery.ps1`, `compose.recovery.yml`, `scripts/recovery/driver.py` | Recovery run 1 (`72c9a2e`) | Qualified on the disposable stack |
 | PERF-01 ingestion performance | Set-based latest upsert in `apps/telemetry/services/ingestion.py`; `backend/benchmarks/test_reference_workload.py` | `-Stage ingestion` (17 passed); `-Stage performance` at 50 and 500 devices | Measured; full regression pending |
+
+The multi-controller working tree adds v2 BACnet admission in
+`apps/edge/admission.py` and grouped ingestion in `apps/edge/services.py`.
+Focused disposable Redis checks passed. This evidence does not satisfy QUAL-03
+or PERF-01 for the v2 topology. Mounted database, production HTTPS, and
+multi-assignment recovery qualification remain pending.
 | DEP-01 production stack | `Dockerfile.production`, `compose.production.yml`, `scripts/qualify_production.ps1` | Not executed | Open |
 
 The bulk telemetry change at `0567c0f` leaves the migration history

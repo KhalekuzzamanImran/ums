@@ -3,7 +3,12 @@ import os
 from pathlib import Path
 from uuid import UUID
 
-from apps.edge.services import change_credential, publish_controller, register_collector
+from apps.edge.services import (
+    change_credential,
+    publish_controller,
+    register_collector,
+    remove_assignment,
+)
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.core.management.base import BaseCommand, CommandError
@@ -31,6 +36,12 @@ class Command(BaseCommand):
         publish = actions.add_parser("publish")
         publish.add_argument("--collector", type=UUID, required=True)
         publish.add_argument("--controller", type=UUID, required=True)
+        add = actions.add_parser("publish-assignment")
+        add.add_argument("--collector", type=UUID, required=True)
+        add.add_argument("--controller", type=UUID, required=True)
+        remove = actions.add_parser("remove-assignment")
+        remove.add_argument("--collector", type=UUID, required=True)
+        remove.add_argument("--assignment", type=UUID, required=True)
         rotate = actions.add_parser("rotate")
         rotate.add_argument("--collector", type=UUID, required=True)
         rotate.add_argument("--credential-out", type=Path, required=True)
@@ -57,14 +68,26 @@ class Command(BaseCommand):
             _write_credentials(options["credential_out"], collector_id, token)
         else:
             collector_id = options["collector"]
-            if action == "publish":
+            if action == "remove-assignment":
+                remove_assignment(
+                    actor=actor,
+                    tenant_id=tenant_id,
+                    collector_id=collector_id,
+                    assignment_id=options["assignment"],
+                )
+                return {"collector": str(collector_id), "action": action}
+            if action in ("publish", "publish-assignment"):
                 revision = publish_controller(
                     actor=actor,
                     tenant_id=tenant_id,
                     collector_id=collector_id,
                     controller_id=options["controller"],
+                    additive=action == "publish-assignment",
                 )
-                return {"collector": str(collector_id), "revision": revision.number}
+                result = {"collector": str(collector_id), "revision": revision.number}
+                if action == "publish-assignment":
+                    result["assignment"] = revision.payload["assignment_id"]
+                return result
             token = change_credential(
                 actor=actor,
                 tenant_id=tenant_id,

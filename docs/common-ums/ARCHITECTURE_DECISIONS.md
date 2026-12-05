@@ -155,3 +155,14 @@ event constraints. Their ORM primary keys include observed time and ID to
 match TimescaleDB partitioning. Latest rows, ingestion batches and edge receipts
 remain relational. Database and Django state advance in the same migration.
 See DATABASE_STRATEGY for conversion and rollback boundaries.
+
+## Multi-controller edge candidate
+
+The backend publishes independent immutable BACnet assignment revisions. The
+collector acknowledges the revision checksum before ingesting any observation for
+that revision. An aggregate receipt commits with the telemetry from all groups.
+PostgreSQL serializes publication and writes for the same collector. Redis reserves
+request, volume and concurrency capacity atomically before opening the ingestion
+transaction. Existing single-controller clients retain the v1 representation.
+The v2 HTTP routes require a separate default-off switch. See
+EDGE_INTEGRATION_CONTRACT for replay authorization and acceptance status.

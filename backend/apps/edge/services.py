@@ -111,7 +111,7 @@ def _controllers(collector):
 
 
 @transaction.atomic
-def publish_controller(*, actor, tenant_id, collector_id, controller_id):
+def publish_controller(*, actor, tenant_id, collector_id, controller_id, additive=False):
     _platform(actor)
     tenant = Tenant.objects.select_for_update().get(public_id=tenant_id, status="ACTIVE")
     collector = (
@@ -146,7 +146,10 @@ def publish_controller(*, actor, tenant_id, collector_id, controller_id):
         .exists()
     ):
         raise ValueError("Controller already has an active collector.")
-    # Version one replaces this collector's single controller assignment.
+    if additive and collector.revisions.filter(payload__version=1).exists():
+        raise ValueError("Provision a dedicated multi-controller collector before publication.")
+    if not additive and collector.revisions.filter(payload__version=2).exists():
+        raise ValueError("Use assignment publication for this multi-controller collector.")
     points = list(
         controller.points.filter(is_active=True, metric__isnull=False)
         .select_related("metric__metric", "location")
@@ -164,9 +167,10 @@ def publish_controller(*, actor, tenant_id, collector_id, controller_id):
             raise ValueError("Point location must match the device location.")
         if not point.metric.is_active or not point.metric.metric.is_active:
             raise ValueError("Point metric is inactive.")
-    collector.assignments.filter(is_active=True).exclude(controller=controller).update(
-        is_active=False
-    )
+    if not additive:
+        collector.assignments.filter(is_active=True).exclude(controller=controller).update(
+            is_active=False
+        )
     if assignment is None:
         assignment = EdgeAssignment.objects.create(collector=collector, controller=controller)
     previous = collector.revisions.order_by("-number").first()
@@ -174,7 +178,7 @@ def publish_controller(*, actor, tenant_id, collector_id, controller_id):
         collector=collector,
         number=previous.number + 1 if previous else 1,
         payload={
-            "version": 1,
+            "version": 2 if additive else 1,
             "controller_id": str(controller.public_id),
             "device_location_id": controller.endpoint.device.location_id,
             "ownership": _snapshot_scope(collector, device),
@@ -208,6 +212,23 @@ def publish_controller(*, actor, tenant_id, collector_id, controller_id):
     return revision
 
 
+@transaction.atomic
+def remove_assignment(*, actor, tenant_id, collector_id, assignment_id):
+    _platform(actor)
+    collector = (
+        _collector_query()
+        .select_for_update(of=("self",))
+        .get(public_id=collector_id, site__organization__tenant__public_id=tenant_id)
+    )
+    if not collector.revisions.filter(payload__version=2).exists():
+        raise ValueError("Selective removal requires multi-controller publication.")
+    assignment = collector.assignments.get(public_id=assignment_id)
+    if assignment.is_active:
+        assignment.is_active = False
+        assignment.save(update_fields=["is_active", "updated_at"])
+        _audit(actor, collector, "REMOVE_ASSIGNMENT")
+
+
 def _authenticate(collector_id, token, *, lock=True):
     if not isinstance(token, str) or not TOKEN_FORMAT.fullmatch(token):
         raise PermissionDenied("Invalid edge credential.")
@@ -220,9 +241,10 @@ def _authenticate(collector_id, token, *, lock=True):
     return collector
 
 
-def verified_collector_id(collector_id, token):
-    """Identify an authenticated collector for throttling without taking a write lock."""
-    return _authenticate(collector_id, token, lock=False).public_id
+def verified_collector_scope(collector_id, token):
+    """Identify the authenticated collector and tenant without taking a write lock."""
+    collector = _authenticate(collector_id, token, lock=False)
+    return collector.site.organization.tenant.public_id, collector.public_id
 
 
 def _snapshot_scope(collector, device):
@@ -235,7 +257,7 @@ def _snapshot_scope(collector, device):
     }
 
 
-def _current_configuration(collector):
+def _current_configuration(collector, assignment_id=None):
     tenant = collector.site.organization.tenant
     if BMS_EDGE not in tenant_capabilities(tenant)[1]:
         raise PermissionDenied("Tenant disabled BACnet edge collection.")
@@ -246,7 +268,12 @@ def _current_configuration(collector):
         and BMS_EDGE not in effective_capabilities(tenant).features
     ):
         raise PermissionDenied("The current license does not permit BACnet edge collection.")
-    revision = collector.revisions.order_by("-number").first()
+    revisions = collector.revisions.all()
+    if assignment_id is not None:
+        revisions = revisions.filter(payload__assignment_id=str(assignment_id), payload__version=2)
+    else:
+        revisions = revisions.filter(payload__version=1)
+    revision = revisions.order_by("-number").first()
     if revision is None:
         raise ValueError("No published configuration.")
     assignment = {
@@ -281,9 +308,28 @@ def configuration(collector_id, token):
     return {"revision": revision.number, **revision.payload}
 
 
+def _configuration_checksum(revision):
+    content = json.dumps(
+        {"revision": revision.number, **revision.payload}, sort_keys=True, separators=(",", ":")
+    )
+    return _digest(content)
+
+
 @transaction.atomic
-def acknowledge(collector_id, token, number):
-    revision, _ = _current_configuration(_authenticate(collector_id, token))
+def assignment_configuration(collector_id, token, assignment_id):
+    revision, _ = _current_configuration(_authenticate(collector_id, token), assignment_id)
+    return {
+        "revision": revision.number,
+        **revision.payload,
+        "checksum": _configuration_checksum(revision),
+    }
+
+
+@transaction.atomic
+def acknowledge(collector_id, token, number, *, assignment_id=None, checksum=None):
+    revision, _ = _current_configuration(_authenticate(collector_id, token), assignment_id)
+    if assignment_id is not None and checksum != _configuration_checksum(revision):
+        raise ValueError("Configuration checksum mismatch.")
     if revision.number != number:
         raise ValueError("Revision is no longer current.")
     if revision.acknowledged_at is None:
@@ -357,7 +403,22 @@ def ingest_batch(collector_id, token, *, batch_id: UUID, number: int, rows: list
         if receipt.payload_digest != digest:
             raise ValueError("Batch identifier was already used for different observations.")
         return receipt.acknowledgment
-    current_revision, controller = _current_configuration(collector)
+    result = _ingest_revision(collector, number, rows, None)
+    acknowledgment = {
+        "batch_id": str(batch_id),
+        "accepted": len(rows),
+        "inserted": result.inserted,
+        "duplicates": result.duplicates,
+        "rejected": result.rejected,
+    }
+    EdgeReceipt.objects.create(
+        collector=collector, batch_id=batch_id, payload_digest=digest, acknowledgment=acknowledgment
+    )
+    return acknowledgment
+
+
+def _ingest_revision(collector, number, rows, assignment_id):
+    current_revision, controller = _current_configuration(collector, assignment_id)
     revision = collector.revisions.filter(number=number, acknowledged_at__isnull=False).first()
     if (
         revision is None
@@ -368,12 +429,10 @@ def ingest_batch(collector_id, token, *, batch_id: UUID, number: int, rows: list
         or revision.payload["assignment_id"] != current_revision.payload.get("assignment_id")
     ):
         raise ValueError("Acknowledged revision ownership cannot be verified. Republish if needed.")
-    superseded_at = (
-        collector.revisions.filter(number__gt=number, acknowledged_at__isnull=False)
-        .order_by("number")
-        .values_list("acknowledged_at", flat=True)
-        .first()
-    )
+    successors = collector.revisions.filter(number__gt=number, acknowledged_at__isnull=False)
+    if assignment_id is not None:
+        successors = successors.filter(payload__assignment_id=str(assignment_id))
+    superseded_at = successors.order_by("number").values_list("acknowledged_at", flat=True).first()
     points = {point["id"]: point for point in revision.payload["points"]}
     envelopes = list(
         _envelopes(
@@ -385,20 +444,48 @@ def ingest_batch(collector_id, token, *, batch_id: UUID, number: int, rows: list
             superseded_at=superseded_at,
         )
     )
-    result = TelemetryIngestionService.ingest(
+    return TelemetryIngestionService.ingest(
         envelopes,
         "BACNET_IP",
         tenant_id=collector.site.organization.tenant.public_id,
         endpoint_id=controller.endpoint_id,
         expected_scope=revision.payload["ownership"],
     )
-    acknowledgment = {
-        "batch_id": str(batch_id),
-        "accepted": len(rows),
-        "inserted": result.inserted,
-        "duplicates": result.duplicates,
-        "rejected": result.rejected,
-    }
+
+
+@transaction.atomic
+def ingest_assignment_groups(collector_id, token, *, batch_id, groups, admitted_tenant):
+    collector = _authenticate(collector_id, token)
+    if collector.site.organization.tenant.public_id != admitted_tenant:
+        raise PermissionDenied("Collector tenant changed during admission.")
+    if not 1 <= len(groups) <= 500:
+        raise ValueError("A batch requires 1 to 500 assignment groups.")
+    total = sum(len(group["observations"]) for group in groups)
+    if not 1 <= total <= 500 or any(not group["observations"] for group in groups):
+        raise ValueError("A batch requires 1 to 500 observations across nonempty groups.")
+    normalized = [
+        [str(group["assignment_id"]), group["revision"], group["observations"]] for group in groups
+    ]
+    if len({group[0] for group in normalized}) != len(normalized):
+        raise ValueError("An assignment may appear only once in a batch.")
+    canonical = json.dumps(
+        ["edge.v2", normalized], sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
+    if len(canonical) > 512000:
+        raise ValueError("Batch exceeds the size limit.")
+    digest = _digest(canonical)
+    receipt = collector.edgereceipt_set.filter(batch_id=batch_id).first()
+    if receipt is not None:
+        if receipt.payload_digest != digest:
+            raise ValueError("Batch identifier was already used for different observations.")
+        return receipt.acknowledgment
+    acknowledgment = dict(
+        batch_id=str(batch_id), accepted=total, inserted=0, duplicates=0, rejected=0
+    )
+    for assignment_id, number, rows in sorted(normalized, key=lambda group: group[0]):
+        result = _ingest_revision(collector, number, rows, assignment_id)
+        for key in ("inserted", "duplicates", "rejected"):
+            acknowledgment[key] += getattr(result, key)
     EdgeReceipt.objects.create(
         collector=collector,
         batch_id=batch_id,

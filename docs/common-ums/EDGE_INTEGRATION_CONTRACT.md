@@ -46,11 +46,69 @@ and publication. One active collector assignment can own a controller.
 
 ## Versioned wire behavior
 
+### Multi-controller candidate (pending database qualification)
+
+The existing v1 routes keep their single-controller representation and receipt digest.
+For a newly provisioned collector, `configure_edge publish-assignment` adds or republishes a
+BACnet controller and returns its assignment UUID. Provision that identifier to the collector.
+Each publication pins its own points, scope and controller in one immutable revision. A
+collector uses one publication mode throughout its lifetime. The platform may selectively
+remove an assignment with `configure_edge remove-assignment`; republishing a removed
+controller creates a new assignment identity.
+
+Under `/api/v1/edge/v2/<collector>/`, GET `assignments/<assignment>/configuration/`
+returns the revision and its SHA-256 checksum. The checksum covers the JSON object without
+the checksum field, serialized with Python JSON ASCII escaping, sorted keys, no whitespace
+and comma/colon separators. POST `assignments/<assignment>/acknowledgment/` accepts the
+revision number and checksum. Acknowledgments of another assignment never supersede this one.
+POST `batches/` accepts a batch UUID and a nonempty `groups` array. Each group has a distinct
+`assignment_id`, a `revision` and v1-format `observations`. The aggregate cap remains 500
+observations. An invalid group rolls back the entire transaction. After removal, the current
+implementation denies fresh submissions for that assignment, including delayed submissions.
+An authenticated retry of identical previously committed content returns the recorded receipt.
+
+At 500 observations per full batch, five collectors each producing 8,000 observations per
+30 seconds need at least 32 ingestion requests per collector per minute and 80,000 observations
+per tenant per minute before retries or replay. The existing 30-request/minute default is
+insufficient. For v2 batches a single Redis operation reserves a verified collector's
+request and observation budgets, tenant observation budget and concurrency slot.
+The minute budget uses Redis time and resets on the minute boundary. The concurrency
+lease expires after 120 seconds following a worker failure. Database ingestion still takes
+the collector row lock. A production concurrency qualification must exercise requests
+that outlive a lease as well as worker crashes. Other collector endpoints retain their
+existing throttle. The existing 512 KiB request-body cap still applies.
+
+Configure disposable reference runs with `EDGE_INGESTION_REQUESTS_PER_MINUTE=60`,
+`EDGE_INGESTION_COLLECTOR_OBSERVATIONS_PER_MINUTE=24000`,
+`EDGE_INGESTION_TENANT_OBSERVATIONS_PER_MINUTE=120000` and
+`EDGE_INGESTION_CONCURRENCY=2`. All admitted requests, including replay, count against
+the same budgets. On 429 or retryable admission-store 503, retain the original batch and
+UUID, wait at least `Retry-After` and add randomized, bounded exponential backoff before
+retrying. Limit replay concurrency and share the available budget with live batches.
+
+Temporary disconnection and acknowledged revision replacement allow replay within the
+72-hour observation window while the assignment remains active and ownership remains pinned.
+Removal, reassignment or movement close the path for new submissions against the old
+assignment. Credential revocation also blocks retrieval of prior receipts. A secure
+post-retirement replay exception would require an approved way to prove that buffered
+content existed before retirement. The client observation timestamp alone cannot provide
+that proof. License grace and continuity still require approved policy.
+
+### Single-controller v1
+
 Use the versioned collector routes in API_INVENTORY over HTTPS. The collector
 must retrieve and acknowledge the current revision before posting data.
 A batch contains a client-generated UUID, revision number, and 1–500
 observations. Each observation has the published point UUID, an aware ISO
-8601 timestamp, quality code and raw numeric or state value. The server applies
+8601 timestamp, quality code and raw numeric or state value. Each revision
+pins one controller. Publishing a different controller deactivates the
+collector's previous assignment. A collector therefore cannot combine points
+from multiple controllers in a batch or alternate controller publications
+to sustain simultaneous assignments. The v1 limit is 500 observations even
+when the encoded body is below 512 KiB. Fleet benchmarks using one collector
+per controller measure a different topology from five collectors each owning
+100 devices.
+The server applies
 numeric scale and offset. The time window is 72 hours in the past and five
 minutes in the future.
 

@@ -767,3 +767,35 @@ private report restart check passed. The 50-device attempt hit HTTP 429
 under the existing single-source throttle. Larger HTTPS load and soak
 need an approved test topology and collector rate policy. Production
 WAL selection, activation and representative recovery remain open.
+
+### Multi-controller working tree at parent `1f03b1e`
+
+The candidate adds assignment-specific BACnet publication, checksum acknowledgment,
+selective removal and atomic grouped ingestion using the existing assignment, revision
+and receipt tables. Both `EDGE_API_ENABLED` and the default-off
+`EDGE_MULTI_CONTROLLER_ENABLED` are required for v2 HTTP routes. See
+`EDGE_INTEGRATION_CONTRACT.md` for the 500-observation aggregate limit and lifecycle.
+The mounted BMS test now exercises two assignments under one credential, a bad
+checksum, grouped receipt replay and selective removal. These test changes are
+unqualified. The attempted mounted qualification stopped at the Windows memory
+preflight with 2.35 GiB available and 79.6 GiB disk free. No operational migrations
+were applied. Django system checks, in-memory migration autodetection and Ruff passed.
+The earlier 147-test ordinary result and mounted TimescaleDB pass belong to the parent.
+Final database, atomic rate-policy, distributed, HTTPS and recovery acceptance remain open.
+
+The working tree now includes atomic admission for v2 ingestion, covering a shared
+collector request budget, collector observation budget, tenant observation budget and
+per-collector concurrency lease. The rate store rejected an injected connection
+failure, and the focused live Redis test passed isolation and admission checks across
+threads. Two focused tests passed against a disposable Redis 7 instance. Gunicorn,
+worker-crash and lease-overrun qualification remain pending. OpenAPI 1.15.0-rc.1 passed
+strict generation and structural comparison of all existing paths and components.
+The latest Windows preflight measured 2.68 GiB available. The next heavyweight stage
+is mounted BMS, followed by ordinary PostgreSQL and the historical TimescaleDB stage.
+
+The mounted BMS gate has now passed for this working-tree candidate
+(PostgreSQL 17.12, TimescaleDB 2.32.1, one pass in 138.98 seconds, 49% focused
+coverage, exit 0). This run exercised the mounted v1 and multi-controller
+v2 assertions. The vendor authority, platform frontend and independent
+collector now have separate sibling repositories. Their respective README
+files describe the local foundation and remaining integration work.

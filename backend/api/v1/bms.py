@@ -6,14 +6,16 @@ from api.bounded_json import BoundedJSONParser
 from api.organization_scope import resolve_organization_scope
 from api.release import ReleaseControlledView
 from apps.devices.models import Device
-from apps.edge import services
+from apps.edge import admission, services
 from apps.telemetry.models import QualityCode
 from apps.telemetry.services.bms_read import read_bms
+from django.conf import settings
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.urls import path
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
+from redis.exceptions import RedisError
 from rest_framework import serializers
-from rest_framework.exceptions import APIException, NotFound, PermissionDenied
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, Throttled
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle
@@ -22,6 +24,12 @@ from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle
 class EdgeConflict(APIException):
     status_code = 409
     default_code = "edge_conflict"
+
+
+class EdgeAdmissionUnavailable(Throttled):
+    status_code = 503
+    default_detail = "Ingestion admission is temporarily unavailable."
+    default_code = "edge_admission_unavailable"
 
 
 class RevisionInput(serializers.Serializer):
@@ -66,12 +74,15 @@ class CollectorThrottle(AnonRateThrottle):
         if len(self.history) >= self.num_requests:
             return False
         try:
-            collector_id = services.verified_collector_id(
+            scope = services.verified_collector_scope(
                 view.kwargs["collector_id"], view.credential(request)
             )
         except (DjangoPermissionDenied, PermissionDenied):
             return super().allow_request(request, view)
-        self.collector_id = collector_id
+        if view.shared_ingestion_admission:
+            view.verified_scope = scope
+            return True
+        self.collector_id = scope[1]
         return SimpleRateThrottle.allow_request(self, request, view)
 
     def get_cache_key(self, request, view):
@@ -81,6 +92,7 @@ class CollectorThrottle(AnonRateThrottle):
 
 
 class CollectorView(ReleaseControlledView):
+    shared_ingestion_admission = False
     release_setting = "EDGE_API_ENABLED"
     authentication_classes = ()
     permission_classes = (AllowAny,)
@@ -200,6 +212,104 @@ class EdgeBatchView(CollectorView):
         )
 
 
+class AssignmentConfigurationContract(EdgeConfigurationContract):
+    checksum = serializers.CharField()
+
+
+class AssignmentAcknowledgment(RevisionInput):
+    checksum = serializers.RegexField(r"^[0-9a-f]{64}$")
+
+
+class AssignmentGroup(RevisionInput):
+    assignment_id = serializers.UUIDField()
+    observations = serializers.ListField(
+        child=EdgeObservationPayload(), min_length=1, max_length=500
+    )
+
+
+class AssignmentBatch(serializers.Serializer):
+    batch_id = serializers.UUIDField()
+    groups = AssignmentGroup(many=True, allow_empty=False, max_length=500)
+
+    def validate_groups(self, groups):
+        if sum(len(group["observations"]) for group in groups) > 500:
+            raise serializers.ValidationError("A batch accepts at most 500 observations.")
+        return groups
+
+
+class MultiControllerView(CollectorView):
+    def initial(self, request, *args, **kwargs):
+        if not settings.EDGE_MULTI_CONTROLLER_ENABLED:
+            raise NotFound
+        super().initial(request, *args, **kwargs)
+
+
+class AssignmentConfigurationView(MultiControllerView):
+    @extend_schema(parameters=[EDGE_HEADER], responses=AssignmentConfigurationContract)
+    def get(self, request, collector_id, assignment_id):
+        return Response(
+            self.invoke(services.assignment_configuration, request, collector_id, assignment_id)
+        )
+
+
+class AssignmentAcknowledgmentView(MultiControllerView):
+    @extend_schema(
+        parameters=[EDGE_HEADER], request=AssignmentAcknowledgment, responses={204: None}
+    )
+    def post(self, request, collector_id, assignment_id):
+        data = AssignmentAcknowledgment(data=request.data)
+        data.is_valid(raise_exception=True)
+        self.invoke(
+            services.acknowledge,
+            request,
+            collector_id,
+            data.validated_data["revision"],
+            assignment_id=assignment_id,
+            checksum=data.validated_data["checksum"],
+        )
+        return Response(status=204)
+
+
+class AssignmentBatchView(MultiControllerView):
+    shared_ingestion_admission = True
+
+    def initial(self, request, *args, **kwargs):
+        try:
+            super().initial(request, *args, **kwargs)
+        except RedisError as exc:
+            raise EdgeAdmissionUnavailable(wait=2) from exc
+
+    @extend_schema(
+        parameters=[EDGE_HEADER],
+        request=AssignmentBatch,
+        responses={200: BatchReceipt, 429: None, 503: None},
+    )
+    def post(self, request, collector_id):
+        if not hasattr(self, "verified_scope"):
+            # The admission scope is derived from credentials, never from the request body.
+            self.verified_scope = self.invoke(
+                services.verified_collector_scope, request, collector_id
+            )
+        data = AssignmentBatch(data=request.data)
+        data.is_valid(raise_exception=True)
+        volume = sum(len(group["observations"]) for group in data.validated_data["groups"])
+        try:
+            with admission.admit(*self.verified_scope, volume):
+                return Response(
+                    self.invoke(
+                        services.ingest_assignment_groups,
+                        request,
+                        collector_id,
+                        admitted_tenant=self.verified_scope[0],
+                        **data.validated_data,
+                    )
+                )
+        except admission.AdmissionLimited as exc:
+            raise Throttled(wait=exc.args[0]) from exc
+        except admission.AdmissionUnavailable as exc:
+            raise EdgeAdmissionUnavailable(wait=2) from exc
+
+
 class TelemetryInput(serializers.Serializer):
     metric = serializers.UUIDField(required=False)
     start = serializers.DateTimeField(required=False)
@@ -275,6 +385,15 @@ class DeviceTelemetryView(ReleaseControlledView):
 
 
 urlpatterns = [
+    path(
+        "edge/v2/<uuid:collector_id>/assignments/<uuid:assignment_id>/configuration/",
+        AssignmentConfigurationView.as_view(),
+    ),
+    path(
+        "edge/v2/<uuid:collector_id>/assignments/<uuid:assignment_id>/acknowledgment/",
+        AssignmentAcknowledgmentView.as_view(),
+    ),
+    path("edge/v2/<uuid:collector_id>/batches/", AssignmentBatchView.as_view()),
     path("edge/v1/<uuid:collector_id>/configuration/", EdgeConfigurationView.as_view()),
     path("edge/v1/<uuid:collector_id>/acknowledgment/", EdgeAcknowledgeView.as_view()),
     path("edge/v1/<uuid:collector_id>/heartbeat/", EdgeHeartbeatView.as_view()),
