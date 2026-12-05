@@ -13,3 +13,9 @@ export const dashboardList = z.object({
   dashboards: z.array(z.object({ code: z.string(), label: z.string(),
     widgets: z.array(z.object({ code: z.string(), label: z.string(), kind: z.string() })) })),
 });
+
+export const telemetryResult = z.object({
+  results: z.array(z.object({ observed_at: z.string(), value: z.union([z.number(), z.string()]),
+    unit: z.string().nullable(), quality: z.string() })),
+  truncated: z.boolean(),
+});
