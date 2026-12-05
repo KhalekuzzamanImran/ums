@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from uuid import uuid4
@@ -9,6 +10,7 @@ from django.core.exceptions import PermissionDenied
 from django.test import TestCase
 from django.utils import timezone
 
+from .activation import parse_request
 from .issuance import issue
 from .models import Customer, EntitlementPlan, Installation
 
@@ -33,6 +35,12 @@ class IssuanceTest(TestCase):
         key = Ed25519PrivateKey.generate()
         options = dict(installation_pk=installation.pk, plan_pk=plan.pk, request_id=uuid4(),
                        expires_at=int(timezone.now().timestamp()) + 300, key_id="test", signer=key)
+        options["activation"] = parse_request(json.dumps(dict(
+            version=1, operation="activate", last_sequence=None,
+            installation_id=str(installation.installation_id), tenant_id=str(installation.tenant_id),
+        )).encode())
+        with self.assertRaises(PermissionDenied):
+            issue(actor=admin, **{**options, "activation": {**options["activation"], "tenant_id": str(uuid4())}})
         with self.assertRaises(PermissionDenied):
             issue(actor=user, **options)
         record = issue(actor=admin, **options)

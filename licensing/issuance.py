@@ -11,11 +11,15 @@ from .models import EntitlementPlan, Installation, Issuance
 
 
 @transaction.atomic
-def issue(*, actor, installation_pk, plan_pk, request_id, expires_at, key_id, signer):
+def issue(*, actor, installation_pk, plan_pk, request_id, expires_at, key_id, signer, activation=None):
     if not actor.is_active or not actor.has_perm("licensing.sign_license"):
         raise PermissionDenied
     installation = Installation.objects.select_for_update().get(pk=installation_pk)
     if not installation.active or not installation.customer.active:
+        raise PermissionDenied
+    if activation is not None and (activation["installation_id"], activation["tenant_id"]) != (
+        str(installation.installation_id), str(installation.tenant_id)
+    ):
         raise PermissionDenied
     previous = installation.issuance_set.order_by("-sequence").first()
     recorded = Issuance.objects.filter(request_id=request_id).first()
@@ -24,6 +28,8 @@ def issue(*, actor, installation_pk, plan_pk, request_id, expires_at, key_id, si
             json.loads(recorded.payload)["expires_at"]) != (actor.pk, installation.pk, plan_pk, expires_at):
             raise ValueError("Request identity conflicts with an earlier issuance.")
         return recorded
+    if activation is not None and activation["last_sequence"] != (previous.sequence if previous else None):
+        raise ValueError("Activation sequence does not match vendor history.")
     plan = EntitlementPlan.objects.get(pk=plan_pk)
     now = int(timezone.now().timestamp())
     if type(expires_at) is not int or not now < expires_at < 2**53:
