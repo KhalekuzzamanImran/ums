@@ -1,0 +1,69 @@
+/**
+ * Allowlist of backend API paths reachable through the browser proxy. The
+ * backend remains the authorization authority; this list only stops the proxy
+ * from becoming a general-purpose relay (no admin, onboarding, edge or license
+ * mutation routes are reachable from the browser).
+ */
+const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+const CODE = "[A-Za-z0-9][A-Za-z0-9._-]{0,99}";
+
+const READ = [
+  "auth/me/", "auth/me/tenants/",
+  "organizations/", `organizations/${UUID}/`, "organization-units/", "sites/", `sites/${UUID}/`,
+  "locations/", `locations/${UUID}/`, "devices/", `devices/${UUID}/`,
+  "catalog/utilities/", "catalog/units/",
+  "workspace/navigation/", "workspace/options/", "workspace/templates/", "workspace/revisions/",
+  `workspace/(?:dashboards|analytics-dashboards|equipment-analytics-dashboards|operations-dashboards|indicator-dashboards)/`,
+  `workspace/(?:dashboards|analytics-dashboards|equipment-analytics-dashboards|operations-dashboards|indicator-dashboards)/${CODE}/widgets/${CODE}/`,
+  `bms/devices/${UUID}/(?:latest|history)/`,
+  `telemetry/devices/${UUID}/metrics/${UUID}/freshness/`,
+  `analytics/devices/${UUID}/(?:consumption|production|peak-demand|interval-demand|consumption-trend|production-trend)/`,
+  `equipment/assets/${UUID}/`, `equipment/assets/${UUID}/(?:roles|readiness)/`,
+  `equipment/assets/${UUID}/analytics/(?:period|intensity|runtime|energy-efficiency)/`,
+  "alerts/instances/", `alerts/(?:instances|derived|numeric)/${UUID}/`, `alerts/(?:instances|derived|numeric)/${UUID}/events/`,
+  "notifications/inbox/", "maintenance/work-orders/", `maintenance/work-orders/${UUID}/`,
+  `reports/runs/${UUID}/`, `reports/artifacts/${UUID}/`,
+];
+const WRITE = [
+  "workspace/revisions/",
+  `alerts/(?:instances|derived|numeric)/${UUID}/`,
+  `notifications/inbox/${UUID}/read/`,
+  "maintenance/work-orders/", `maintenance/work-orders/${UUID}/`,
+  "reports/runs/",
+];
+
+const compile = (patterns: string[]) => new RegExp(`^(?:${patterns.join("|")})$`);
+const readPattern = compile(READ);
+const writePattern = compile(WRITE);
+
+export function allowedPath(method: string, path: string) {
+  if (path.includes("..") || path.includes("//") || path.includes("\\")) return false;
+  return method === "GET" ? readPattern.test(path) : method === "POST" ? writePattern.test(path) : false;
+}
+
+export const SCOPE_HEADERS = ["X-Tenant-ID", "X-Organization-ID", "X-Site-ID", "X-Location-ID"] as const;
+const uuidPattern = new RegExp(`^${UUID}$`);
+
+/** Copy only well-formed workspace scope headers from the browser request. */
+export function scopeHeadersFrom(source: Headers) {
+  const headers = new Headers();
+  for (const name of SCOPE_HEADERS) {
+    const value = source.get(name);
+    if (value === null) continue;
+    if (!uuidPattern.test(value)) return null;
+    headers.set(name, value);
+  }
+  return headers;
+}
+
+/** POSTs must come from this origin with the frontend's explicit request marker. */
+export function sameOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  if (request.headers.get("x-ums-request") !== "1" || !origin || !host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}

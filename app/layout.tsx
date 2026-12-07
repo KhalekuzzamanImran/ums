@@ -1,6 +1,19 @@
+import { GeistMono } from "geist/font/mono";
+import { GeistSans } from "geist/font/sans";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import "./styles.css";
+import { themeBootstrap } from "@/lib/theme";
+import "./globals.css";
 
-export default function Layout({ children }: { children: ReactNode }) {
-  return <html lang="en"><body><header>Common UMS</header>{children}</body></html>;
+export const metadata: Metadata = {
+  title: { default: "Common UMS", template: "%s · Common UMS" },
+  description: "Industrial utility management and operational intelligence",
+};
+export const viewport: Viewport = { themeColor: [{ color: "#0f172a" }] };
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return <html lang="en" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <head><script dangerouslySetInnerHTML={{ __html: themeBootstrap }} /></head>
+    <body className="font-sans">{children}</body>
+  </html>;
 }

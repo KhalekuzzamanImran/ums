@@ -23,6 +23,27 @@ export async function signIn(form: FormData) {
   redirect("/");
 }
 
+export type AuthState = { error: "invalid" | "failed" | "throttled" | "unavailable" } | null;
+
+/** Login for the interactive form: returns a typed error instead of redirecting on failure. */
+export async function authenticate(_previous: AuthState, form: FormData): Promise<AuthState> {
+  const data = credentials.safeParse({ email: form.get("email"), password: form.get("password") });
+  if (!data.success) return { error: "invalid" };
+  const response = await backend("auth/login/", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data.data),
+  }, false).catch(() => null);
+  if (!response) return { error: "unavailable" };
+  if (response.status === 429) return { error: "throttled" };
+  if (response.status >= 500) return { error: "unavailable" };
+  if (!response.ok) return { error: "failed" };
+  const session = tokens.safeParse(await response.json());
+  if (!session.success) return { error: "unavailable" };
+  const storage = await cookies();
+  storage.set("ums_access", session.data.access, sessionFlags);
+  storage.set("ums_refresh", session.data.refresh, sessionFlags);
+  redirect("/");
+}
+
 export async function signOut() {
   const storage = await cookies();
   const refresh = storage.get("ums_refresh")?.value;
@@ -34,7 +55,7 @@ export async function signOut() {
     storage.delete("ums_access");
     storage.delete("ums_refresh");
   }
-  redirect("/");
+  redirect("/login");
 }
 
 export async function refreshSession() {
