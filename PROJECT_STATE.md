@@ -27,7 +27,18 @@ The catalog has no deactivation effect on issued documents.
 ## Next
 
 - Serve the console behind the vendor TLS proxy and run a browser pass.
-- Track E: issue the synthetic integration license through the online queue.
+- Track E: `licensing/qualification_server.py` is a disposable HTTPS host.
+  - It runs the real vendor URLs on the in-memory database with a signer
+    generated in the process; the private key is never written or printed.
+  - Vendor approval is a harness decision made through
+    `review_online_request`, not a licensing policy.
+  - `licensing.test_qualification_server` passed. It covers TLS, a refused
+    credential, queue, approval, a verifiable signed response, and refusal
+    of an untrusted CA.
+  - The suite stands at 23 tests, 3 skipped.
+  - The cross-application run is driven from `common-ums`
+    (`tests/test_track_e_integration.py`) and has not run yet because of
+    memory.
 
 The private-key file is mounted from the vendor environment. The signing CLI
 authenticates the operator and exports to a new file. Deployment policy must
