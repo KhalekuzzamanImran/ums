@@ -8,7 +8,7 @@ const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
 const CODE = "[A-Za-z0-9][A-Za-z0-9._-]{0,99}";
 
 const READ = [
-  "auth/me/", "auth/me/tenants/",
+  "auth/me/", "auth/me/tenants/", "auth/me/workspaces/", "metric-bindings/", "search/",
   "organizations/", `organizations/${UUID}/`, "organization-units/", "sites/", `sites/${UUID}/`,
   "locations/", `locations/${UUID}/`, "devices/", `devices/${UUID}/`,
   "catalog/utilities/", "catalog/units/",
@@ -22,7 +22,7 @@ const READ = [
   `equipment/assets/${UUID}/analytics/(?:period|intensity|runtime|energy-efficiency)/`,
   "alerts/instances/", "alerts/feed/", `alerts/(?:instances|derived|numeric)/${UUID}/`, `alerts/(?:instances|derived|numeric)/${UUID}/events/`,
   "notifications/inbox/", "maintenance/work-orders/", "maintenance/work-orders/feed/", `maintenance/work-orders/${UUID}/`,
-  `reports/runs/${UUID}/`, `reports/artifacts/${UUID}/`,
+  "reports/definitions/", "reports/runs/mine/", `reports/runs/${UUID}/`, `reports/artifacts/${UUID}/`,
 ];
 const WRITE = [
   "workspace/revisions/",

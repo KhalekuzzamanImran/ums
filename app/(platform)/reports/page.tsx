@@ -14,7 +14,10 @@ import { FieldError, Input, Label, NativeSelect } from "@/components/ui/input";
 import { StateMessage } from "@/components/ui/states";
 import { apiDownload, apiPost, scopeHeaders } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
-import { reportReceipt, reportRun } from "@/lib/api/schemas";
+import { reportDefinitions, reportReceipt, reportRun } from "@/lib/api/schemas";
+import { ReportHistory, ReportRunner } from "@/components/pages/report-runner";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/states";
 import { humanize } from "@/lib/format";
 import { RANGE_PRESETS } from "@/lib/range";
 import { useScopedQuery, useWorkspace } from "@/lib/workspace";
@@ -37,7 +40,24 @@ const ACTIVE = new Set(["PENDING", "QUEUED", "RUNNING"]);
 
 /** Reports run in organization-wide context; artifacts download privately through the authenticated proxy. */
 export default function ReportsPage() {
-  const { scope, period, range, selection } = useWorkspace();
+  const { selection } = useWorkspace();
+  const definitions = useScopedQuery(selection.site ? null : "reports/definitions/", reportDefinitions, { level: "organization", retry: false, staleTime: 60_000 });
+  if (selection.site) return <StateMessage icon={FileText} title="Reports run at organization level">Select the whole organization in the workspace selector to run reports.</StateMessage>;
+  const header = <PageHeader title="Reports & Exports" description="Run a provisioned report definition and download its private artifact. Access and expiry are checked by the service on every download." />;
+  if (definitions.isPending) return <div className="space-y-4">{header}<Skeleton className="h-48" /></div>;
+  // A service without report discovery (UI-10 switched off) answers 404: keep the identifier form.
+  if (definitions.error instanceof ApiError && definitions.error.status === 404) return <div className="space-y-4">{header}<ManualReportForm /></div>;
+  if (definitions.error) return <div className="space-y-4">{header}<ErrorState error={definitions.error} subject="report definitions" /></div>;
+  return <div className="space-y-4">{header}
+    {definitions.data.results.length ? <ReportRunner definitions={definitions.data.results} />
+      : <StateMessage icon={FileText} title="No reports available">No report definition is provisioned for this organization, or you may not run organization reports.</StateMessage>}
+    <ReportHistory />
+  </div>;
+}
+
+/** Fallback for services without report discovery: enter provisioned identifiers directly. */
+function ManualReportForm() {
+  const { scope, period, range } = useWorkspace();
   const [run, setRun] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { definition_id: "", output_format: "CSV", device: "", metric: "", revision: "" } });
@@ -57,9 +77,7 @@ export default function ReportsPage() {
     try { await apiDownload(`reports/artifacts/${progress.data.artifact_id}/`, scopeHeaders(scope, "organization"), `report.${progress.data.output_format.toLowerCase()}`); }
     catch (error) { setDownloadError(error instanceof ApiError ? error.message : "The download failed."); }
   };
-  if (selection.site) return <StateMessage icon={FileText} title="Reports run at organization level">Select the whole organization in the workspace selector to run reports.</StateMessage>;
   return <div className="space-y-4">
-    <PageHeader title="Reports & Exports" description="Run a provisioned report definition and download its private artifact. Access and expiry are checked by the service on every download." />
     <Card><CardHeader><CardTitle>Run a report</CardTitle></CardHeader>
       <CardContent><form onSubmit={form.handleSubmit((v) => start.mutate(v))} className="grid gap-3 sm:grid-cols-2" noValidate>
         <div className="space-y-1 sm:col-span-2"><Label htmlFor="r-def">Report definition</Label>

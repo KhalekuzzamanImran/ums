@@ -106,6 +106,24 @@ describe("site-scoped roles", () => {
     const tree = await screen.findByRole("tree", { name: "Location hierarchy" });
     expect(within(tree).getByText("Factory One")).toBeInTheDocument();
   });
+
+  it("builds the workspace from discovery for an operator without site-view, never requesting the resource lists", async () => {
+    const legacy = ["organizations/", "organization-units/", "sites/", "locations/"];
+    const api = mockApi(tenants([{ public_id: IDS.tenantA, code: "a", name: "Alpha" }]),
+      route("GET", "auth/me/workspaces/", () => ({ body: { truncated: false, organizations: [{
+        id: IDS.orgA, code: "A", name: "Alpha Org", access: "RESTRICTED", truncated: false, units: [],
+        sites: [{ id: IDS.site, code: "F1", name: "Factory One", parent: null, granted: false }],
+        locations: [{ id: IDS.building, code: "B1", name: "Building 1", parent: null, granted: true, site: IDS.site }],
+      }] } })),
+      ...legacy.map((path) => route("GET", path, () => ({ status: 403, body: { error: { details: { detail: "denied" } } } }))));
+    const user = userEvent.setup();
+    renderWithProviders(<><Probe /><WorkspaceSelector /></>);
+    await waitFor(() => expect(screen.getByTestId("selection")).toHaveTextContent(IDS.site));
+    await user.click(screen.getByRole("button", { name: "Select workspace" }));
+    const tree = await screen.findByRole("tree", { name: "Location hierarchy" });
+    expect(within(tree).getByText("Factory One")).toBeInTheDocument();
+    expect(api.calls.filter((call) => legacy.includes(call.path))).toEqual([]);
+  });
 });
 
 describe("backend-generated navigation", () => {

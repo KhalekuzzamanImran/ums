@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import GridLayout, { useContainerWidth, type Layout } from "react-grid-layout";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState, StateMessage } from "@/components/ui/states";
 import { apiPost, scopeHeaders } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
-import { revisionState, revisionSummary, type DashboardGroup, type Revision } from "@/lib/api/schemas";
+import { metricBindingPage, revisionState, revisionSummary, type DashboardGroup, type Revision } from "@/lib/api/schemas";
 import { GROUP_LABELS, type WidgetModel } from "@/lib/dashboard";
 import {
   addWidget, applyLayout, cloneDefinition, compatibleKinds, editableGroups, existingBindings, layoutProblem, matchesPublished,
@@ -122,34 +122,72 @@ const addSchema = z.object({
   kind: z.enum(["kpi", "numeric", "status", "gauge", "line", "area", "bar", "table"]),
 });
 
+type BindingOption = { device: string; metric: string; label: string; kinds: string[] | null };
+
+/**
+ * Readable measurements for the add-widget picker. Uses measurement discovery (UI-09), which
+ * lists only bindings the signed-in user may read and the widget kinds their grants support.
+ * While that route answers 404 it falls back to bindings already validated in this workspace.
+ */
+function useBindingOptions(definition: Definition, term: string, enabled: boolean) {
+  const query = term.trim().length >= 1 ? { q: term.trim().slice(0, 100) } : undefined;
+  const discovered = useScopedQuery(enabled ? "metric-bindings/" : null, metricBindingPage, {
+    level: "organization", query, retry: false, staleTime: 60_000,
+  });
+  const legacy = discovered.error instanceof ApiError && discovered.error.notFound;
+  const options = useMemo<BindingOption[] | null>(() => {
+    if (legacy) return existingBindings(definition).map((item) => ({ ...item, kinds: null }));
+    if (!discovered.data) return null;
+    return discovered.data.results.filter((row) => row.widget_kinds.length).map((row) => ({
+      device: row.device.id, metric: row.metric.id, kinds: row.widget_kinds,
+      label: `${row.device.name} · ${row.metric.name}${row.metric.unit ? ` (${row.metric.unit})` : ""}`,
+    }));
+  }, [legacy, discovered.data, definition]);
+  return { options, legacy, error: legacy ? null : discovered.error, hasMore: discovered.data?.has_next ?? false };
+}
+
 function AddWidgetDialog({ open, onOpenChange, definition, onAdd }: {
   open: boolean; onOpenChange: (open: boolean) => void; definition: Definition;
   onAdd: (input: { label: string; kind: string; device: string; metric: string }) => string | null;
 }) {
-  const bindings = useMemo(() => existingBindings(definition), [definition]);
+  const [term, setTerm] = useState("");
+  const { options, legacy, error, hasMore } = useBindingOptions(definition, term, open);
   const form = useForm<z.infer<typeof addSchema>>({ resolver: zodResolver(addSchema), defaultValues: { label: "", binding: "", kind: "line" } });
   const [problem, setProblem] = useState<string | null>(null);
+  const watchedBinding = useWatch({ control: form.control, name: "binding" });
+  const chosen = options?.find((item) => `${item.device}:${item.metric}` === watchedBinding);
+  const kinds = Object.keys(KINDS_HELP).filter((kind) => !chosen?.kinds || chosen.kinds.includes(kind));
   const submit = form.handleSubmit((values) => {
-    const binding = bindings.find((item) => `${item.device}:${item.metric}` === values.binding)!;
-    const error = onAdd({ label: values.label, kind: values.kind, device: binding.device, metric: binding.metric });
-    if (error) setProblem(error); else { form.reset(); onOpenChange(false); }
+    const binding = options?.find((item) => `${item.device}:${item.metric}` === values.binding);
+    if (!binding) { setProblem("Choose a measurement from the list."); return; }
+    if (binding.kinds && !binding.kinds.includes(values.kind)) { setProblem("Your access does not allow this visualization for that measurement."); return; }
+    const failure = onAdd({ label: values.label, kind: values.kind, device: binding.device, metric: binding.metric });
+    if (failure) setProblem(failure); else { form.reset(); setTerm(""); onOpenChange(false); }
   });
   return <Dialog open={open} onOpenChange={onOpenChange} title="Add widget"
-    description="New widgets reuse measurement bindings already validated for this organization. The service re-validates every binding when you save.">
-    {bindings.length === 0 ? <StateMessage compact title="No approved measurements">
-      This workspace has no validated device measurement bindings yet. Bindings are created by platform onboarding.</StateMessage>
+    description={legacy
+      ? "Measurement discovery is not enabled: new widgets reuse bindings already validated for this organization. The service re-validates every binding when you save."
+      : "Only measurements you are authorized to read are listed. The service re-validates every binding when you save, and viewers only see widgets they may read."}>
+    {error ? <ErrorState compact error={error} subject="measurements" />
+      : options === null ? <Skeleton className="h-24" />
       : <form onSubmit={submit} className="space-y-3" noValidate>
-        <div className="space-y-1.5"><Label htmlFor="add-binding">Measurement</Label>
-          <NativeSelect id="add-binding" {...form.register("binding")}><option value="">Select a measurement…</option>
-            {bindings.map((item) => <option key={`${item.device}:${item.metric}`} value={`${item.device}:${item.metric}`}>{item.label}</option>)}</NativeSelect>
-          <FieldError>{form.formState.errors.binding?.message}</FieldError></div>
+        {!legacy && <div className="space-y-1.5"><Label htmlFor="add-search">Find a measurement</Label>
+          <Input id="add-search" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Device or measurement name" /></div>}
+        {options.length === 0 ? <StateMessage compact title="No readable measurements">
+          {legacy ? "This workspace has no validated device measurement bindings yet. Bindings are created by platform onboarding."
+            : term ? "No readable measurement matches this search." : "You cannot read any device measurements in this organization."}</StateMessage>
+          : <div className="space-y-1.5"><Label htmlFor="add-binding">Measurement</Label>
+            <NativeSelect id="add-binding" {...form.register("binding")}><option value="">Select a measurement…</option>
+              {options.map((item) => <option key={`${item.device}:${item.metric}`} value={`${item.device}:${item.metric}`}>{item.label}</option>)}</NativeSelect>
+            {hasMore && <p className="text-xs text-muted-foreground">More measurements match; refine the search to narrow the list.</p>}
+            <FieldError>{form.formState.errors.binding?.message}</FieldError></div>}
         <div className="space-y-1.5"><Label htmlFor="add-kind">Visualization</Label>
-          <NativeSelect id="add-kind" {...form.register("kind")}>{Object.entries(KINDS_HELP).map(([kind, help]) => <option key={kind} value={kind}>{help}</option>)}</NativeSelect></div>
+          <NativeSelect id="add-kind" {...form.register("kind")}>{kinds.map((kind) => <option key={kind} value={kind}>{KINDS_HELP[kind]}</option>)}</NativeSelect></div>
         <div className="space-y-1.5"><Label htmlFor="add-label">Label</Label>
           <Input id="add-label" {...form.register("label")} /><FieldError>{form.formState.errors.label?.message}</FieldError></div>
         <FieldError>{problem ?? undefined}</FieldError>
         <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button type="submit"><Plus />Add</Button></div>
+          <Button type="submit" disabled={!options.length}><Plus />Add</Button></div>
       </form>}
   </Dialog>;
 }

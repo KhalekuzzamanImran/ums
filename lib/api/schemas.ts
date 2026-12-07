@@ -24,6 +24,65 @@ export const accessibleTenants = z.object({
 });
 export type Tenant = z.infer<typeof accessibleTenants>["tenants"][number];
 
+// Accessible workspace discovery (backend v1.19.0-rc.1, UI-08): minimal, grant-derived tree.
+const workspaceNode = z.object({
+  id: z.uuid(), code: z.string(), name: z.string(), parent: z.uuid().nullable(), granted: z.boolean(),
+});
+export const accessibleWorkspaces = z.object({
+  organizations: z.array(z.object({
+    id: z.uuid(), code: z.string(), name: z.string(), access: z.enum(["ORGANIZATION", "RESTRICTED"]),
+    units: z.array(workspaceNode), sites: z.array(workspaceNode),
+    locations: z.array(workspaceNode.extend({ site: z.uuid().nullable() })),
+    truncated: z.boolean(),
+  })),
+  truncated: z.boolean(),
+});
+export type AccessibleWorkspace = z.infer<typeof accessibleWorkspaces>["organizations"][number];
+
+// Measurement discovery (UI-09): readable bindings with the widget kinds the caller may render.
+export const metricBindingPage = z.object({
+  results: z.array(z.object({
+    device: z.object({ id: z.uuid(), code: z.string(), name: z.string(), site: z.uuid(), location: z.uuid().nullable() }),
+    metric: z.object({
+      id: z.uuid(), code: z.string(), name: z.string(), value_type: z.string(), unit: z.string().nullable(),
+    }),
+    widget_kinds: z.array(z.string()),
+  })),
+  page: z.number().int(),
+  has_next: z.boolean(),
+});
+export type MetricBinding = z.infer<typeof metricBindingPage>["results"][number];
+
+// Report discovery (UI-10).
+export const reportDefinitions = z.object({
+  results: z.array(z.object({
+    id: z.uuid(), code: z.string(), name: z.string(), description: z.string(), data_source: z.string(),
+    allowed_formats: z.array(z.string()), default_format: z.string(), requires_period: z.boolean(),
+    parameters: z.array(z.object({
+      key: z.string(), label: z.string(), data_type: z.string(), required: z.boolean(),
+      default: z.unknown().optional(), validation: z.record(z.string(), z.unknown()),
+    })),
+  })),
+});
+export type ReportDefinition = z.infer<typeof reportDefinitions>["results"][number];
+export const myReportRuns = z.object({
+  results: z.array(z.object({
+    id: z.uuid(), definition: z.object({ id: z.uuid(), name: z.string() }), run_state: z.string(),
+    output_format: z.string(), requested_at: z.string(), finished_at: z.string().nullable(),
+    row_count: z.number().nullable(), error_code: z.string(), artifact_id: z.uuid().nullable(),
+  })),
+});
+
+// Global search (UI-11).
+export const searchResult = z.object({
+  results: z.array(z.object({
+    type: z.enum(["location", "device", "equipment", "controller"]), id: z.uuid(), code: z.string(),
+    name: z.string(), site: z.uuid().nullable(), location: z.uuid().nullable(),
+  })),
+  truncated: z.array(z.string()),
+});
+export type SearchHit = z.infer<typeof searchResult>["results"][number];
+
 export const organizationPage = page(z.object({
   public_id: z.uuid(), code: z.string(), name: z.string(), timezone: z.string().optional(),
 }));

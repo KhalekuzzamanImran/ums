@@ -28,10 +28,10 @@ function Node({ node, depth }: { node: ScopeNode; depth: number }) {
 }
 
 export default function LocationsPage() {
-  const { tree, units } = useHierarchy();
+  const { tree, hierarchyError } = useHierarchy();
   return <div>
     <PageHeader title="Location Explorer" description="The organization hierarchy you can read: groups, concerns, sites, buildings, floors and nested locations." />
-    {tree === null ? (units.error ? <ErrorState error={units.error} subject="the location hierarchy" /> : <Skeleton className="h-64" />)
+    {tree === null ? (hierarchyError ? <ErrorState error={hierarchyError} subject="the location hierarchy" /> : <Skeleton className="h-64" />)
       : !tree.length ? <EmptyState icon={MapPin} title="No readable locations" />
       : <><div className="mb-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
           <span>{count(tree, "unit")} groups and concerns</span>·<span>{count(tree, "site")} sites</span>·<span>{count(tree, "location")} locations</span></div>

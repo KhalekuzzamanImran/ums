@@ -75,8 +75,16 @@ test("analyst: runs an authorized report and downloads the private artifact", as
   test.skip(info.project.name !== "desktop", "Report generation is exercised once.");
   await signIn(page, users.analyst);
   await page.goto("/reports");
-  await page.getByLabel("Report definition").fill(seed.energy_report);
-  await page.getByLabel(/Rollup revision/).fill(seed.org_energy);
+  // With report discovery (UI-10) the definition is chosen by name; without it, by identifier.
+  const discovered = page.getByLabel("Report", { exact: true });
+  await expect(discovered.or(page.getByLabel("Report definition"))).toBeVisible();
+  if (await discovered.count()) {
+    await discovered.selectOption({ label: "Organization energy" });
+    await page.getByLabel("Revision", { exact: true }).fill(seed.org_energy);
+  } else {
+    await page.getByLabel("Report definition").fill(seed.energy_report);
+    await page.getByLabel(/Rollup revision/).fill(seed.org_energy);
+  }
   await page.getByRole("button", { name: "Run report" }).click();
   const download = page.getByRole("button", { name: /Download CSV/ });
   await expect(download).toBeVisible({ timeout: 30_000 });
@@ -86,6 +94,7 @@ test("analyst: runs an authorized report and downloads the private artifact", as
   const body = readFileSync(path, "utf8");
   expect(body.length).toBeGreaterThan(0);
   expect(body).toMatch(/\d/);
+  if (await discovered.count()) await expect(page.getByRole("listitem").filter({ hasText: "Organization energy" }).first()).toBeVisible();
   await shot(page, info.project.name, "report-succeeded");
 });
 

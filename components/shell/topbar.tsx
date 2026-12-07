@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Command } from "cmdk";
 import {
-  Bell, CalendarRange, ChevronRight, CornerDownLeft, LogOut, Menu, Monitor, Moon, Search, Sun, UserRound,
+  Bell, CalendarRange, ChevronRight, CornerDownLeft, Loader2, LogOut, Menu, Monitor, Moon, Search, Sun, UserRound,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Dialog } from "@/components/ui/sheet";
 import { useWorkspaceLabels } from "@/components/workspace/workspace-selector";
-import { inbox } from "@/lib/api/schemas";
+import { inbox, searchResult, type SearchHit } from "@/lib/api/schemas";
 import { flattenNavigation, MODULES } from "@/lib/navigation";
 import { RANGE_PRESETS, type RangePreset } from "@/lib/range";
 import { useTheme, type ThemePreference } from "@/lib/theme";
@@ -55,10 +55,27 @@ function Breadcrumbs() {
   </nav>;
 }
 
-/** Search across authorized navigation entries only; resource search needs a backend search API. */
+const HIT_LABEL: Record<SearchHit["type"], string> = { location: "Location", device: "Device", equipment: "Equipment", controller: "Controller" };
+
+/** Where a resource hit opens; the destination page re-authorizes in the hit's site context. */
+export function hitDestination(hit: SearchHit) {
+  if (hit.type === "equipment") return `/equipment/${hit.id}`;
+  if (hit.type === "location") return "/monitoring/locations";
+  return "/monitoring/devices";
+}
+
+function useDebounced(value: string, delay = 250) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => { const timer = window.setTimeout(() => setDebounced(value), delay); return () => window.clearTimeout(timer); }, [value, delay]);
+  return debounced;
+}
+
+/** Search authorized navigation entries and, through the service's scoped search (UI-11), resources. */
 function CommandPalette() {
   const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
   const router = useRouter();
+  const { selection, select } = useWorkspace();
   const navigation = useNavigation();
   const modules = useModules();
   const entries = useMemo(() => [
@@ -66,6 +83,15 @@ function CommandPalette() {
     ...flattenNavigation(navigation.items),
     ...modules.map((module) => ({ label: module.label, href: module.href, trail: [module.section] })),
   ], [navigation.items, modules]);
+  const term = useDebounced(text.trim());
+  const searchable = open && term.length >= 2 && term.length <= 100;
+  const hits = useScopedQuery(searchable ? "search/" : null, searchResult, {
+    level: "organization", query: { q: term }, retry: false, staleTime: 30_000,
+  });
+  const needle = text.trim().toLowerCase();
+  const pages = needle ? entries.filter((entry) => `${entry.label} ${entry.trail.join(" ")}`.toLowerCase().includes(needle)) : entries;
+  // A service without the search API (404) keeps page search only; other failures are shown.
+  const searchUnavailable = hits.error?.status === 404;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -78,27 +104,52 @@ function CommandPalette() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const openHit = (hit: SearchHit) => {
+    setOpen(false);
+    if (hit.site && selection.tenant && selection.organization) {
+      select({ tenant: selection.tenant, organization: selection.organization, site: hit.site, ...(hit.location ? { location: hit.location } : {}) });
+    }
+    router.push(hitDestination(hit));
+  };
+  const itemClass = "flex cursor-default items-center gap-2 rounded-md px-2.5 py-2 text-sm data-[selected=true]:bg-primary-soft data-[selected=true]:text-primary";
+
   return <>
-    <button type="button" onClick={() => setOpen(true)} aria-label="Search navigation"
+    <button type="button" onClick={() => setOpen(true)} aria-label="Search"
       className="flex h-9 w-9 items-center gap-2 rounded-md border border-border bg-surface px-2.5 text-sm text-subtle-foreground hover:border-border-strong sm:w-56 lg:w-72">
-      <Search className="size-4 shrink-0" /><span className="hidden flex-1 text-left sm:inline">Search pages…</span>
+      <Search className="size-4 shrink-0" /><span className="hidden flex-1 text-left sm:inline">Search…</span>
       <kbd className="hidden rounded border border-border bg-surface-muted px-1.5 font-mono text-[10px] text-muted-foreground sm:inline">Ctrl K</kbd>
     </button>
-    <Dialog open={open} onOpenChange={setOpen} title="Search" description="Pages and modules you are authorized to open in this workspace.">
-      <Command label="Search pages" className="overflow-hidden rounded-lg border border-border">
+    <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) setText(""); }} title="Search"
+      description="Pages, locations, devices, equipment and controllers you are authorized to open in this organization.">
+      <Command label="Search" shouldFilter={false} className="overflow-hidden rounded-lg border border-border">
         <div className="flex items-center gap-2 border-b border-border px-3">
           <Search className="size-4 text-subtle-foreground" />
-          <Command.Input autoFocus placeholder="Type a page or module name…" className="h-10 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground" />
+          <Command.Input autoFocus value={text} onValueChange={setText} maxLength={100} placeholder="Type a page, location, device or equipment name…"
+            className="h-10 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground" />
+          {hits.isFetching && <Loader2 className="size-4 animate-spin text-subtle-foreground" />}
         </div>
         <Command.List className="max-h-80 overflow-y-auto p-1 scrollbar-thin">
-          <Command.Empty className="px-3 py-6 text-center text-sm text-muted-foreground">No authorized page matches.</Command.Empty>
-          {entries.map((entry) => <Command.Item key={entry.href + entry.label} value={`${entry.label} ${entry.trail.join(" ")}`}
-            onSelect={() => { setOpen(false); router.push(entry.href); }}
-            className="flex cursor-default items-center gap-2 rounded-md px-2.5 py-2 text-sm data-[selected=true]:bg-primary-soft data-[selected=true]:text-primary">
-            <span className="flex-1 truncate">{entry.label}</span>
-            {entry.trail.length > 0 && <span className="truncate text-xs text-muted-foreground">{entry.trail.join(" › ")}</span>}
-            <CornerDownLeft className="size-3.5 opacity-50" />
-          </Command.Item>)}
+          {!pages.length && !(hits.data?.results.length) && !hits.isFetching &&
+            <div className="px-3 py-6 text-center text-sm text-muted-foreground">No authorized page or resource matches.</div>}
+          {pages.length > 0 && <Command.Group heading="Pages" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground">
+            {pages.map((entry) => <Command.Item key={entry.href + entry.label} value={`page ${entry.href} ${entry.label}`}
+              onSelect={() => { setOpen(false); router.push(entry.href); }} className={itemClass}>
+              <span className="flex-1 truncate">{entry.label}</span>
+              {entry.trail.length > 0 && <span className="truncate text-xs text-muted-foreground">{entry.trail.join(" › ")}</span>}
+              <CornerDownLeft className="size-3.5 opacity-50" />
+            </Command.Item>)}</Command.Group>}
+          {searchable && !searchUnavailable && hits.data && hits.data.results.length > 0 &&
+            <Command.Group heading="Resources" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground">
+              {hits.data.results.map((hit) => <Command.Item key={`${hit.type}:${hit.id}`} value={`${hit.type} ${hit.id}`} onSelect={() => openHit(hit)} className={itemClass}>
+                <span className="flex-1 truncate">{hit.name}</span>
+                <span className="truncate font-mono text-xs text-muted-foreground">{hit.code}</span>
+                <span className="rounded border border-border px-1 text-[10px] text-muted-foreground">{HIT_LABEL[hit.type]}</span>
+              </Command.Item>)}
+            </Command.Group>}
+          {searchable && hits.data && hits.data.truncated.length > 0 &&
+            <p className="px-2.5 py-1 text-xs text-muted-foreground">More {hits.data.truncated.map((type) => HIT_LABEL[type as SearchHit["type"]]?.toLowerCase() ?? type).join(", ")} results exist; refine the search.</p>}
+          {searchable && hits.error && !searchUnavailable &&
+            <p role="alert" className="px-2.5 py-1 text-xs text-critical">Resource search failed: {hits.error.message}</p>}
         </Command.List>
       </Command>
     </Dialog>

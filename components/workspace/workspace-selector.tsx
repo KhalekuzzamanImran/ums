@@ -7,7 +7,6 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { ScopeNode } from "@/app/hierarchy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
@@ -28,7 +27,7 @@ function NodeIcon({ node }: { node: ScopeNode }) {
 /** Applies the default workspace for the user's actual readable scope and drops stale selections. */
 export function useDefaultWorkspace() {
   const { selection, select } = useWorkspace();
-  const { tenants, discoveryUnavailable, organizations, units, sites } = useHierarchy();
+  const { tenants, discoveryUnavailable, organizations, preferredSite } = useHierarchy();
 
   useEffect(() => {
     if (!tenants.data) return;
@@ -44,16 +43,11 @@ export function useDefaultWorkspace() {
     else if (!selection.organization && list.length === 1) select({ tenant: selection.tenant, organization: list[0].public_id });
   }, [organizations.data, selection.tenant, selection.organization, select]);
 
-  // A user who can read exactly one site and no organization units is site-scoped: open that site.
-  // Units the role may not read (403) count as none: site operators rarely hold unit grants.
-  const unitsForbidden = units.error instanceof ApiError && units.error.forbidden;
+  // A restricted user with exactly one accessible site and no units opens that site.
   useEffect(() => {
-    if (!selection.organization || selection.site || !sites.data) return;
-    const noUnits = unitsForbidden || units.data?.results.length === 0;
-    if (noUnits && sites.data.results.length === 1) {
-      select({ ...selection, site: sites.data.results[0].public_id });
-    }
-  }, [units.data, unitsForbidden, sites.data, selection, select]);
+    if (!selection.organization || selection.site || !preferredSite) return;
+    select({ ...selection, site: preferredSite });
+  }, [preferredSite, selection, select]);
 
   return { discoveryUnavailable };
 }
@@ -136,7 +130,7 @@ function allIds(nodes: ScopeNode[]): string[] {
 
 export function WorkspaceSelector({ compact }: { compact?: boolean }) {
   const { selection, select } = useWorkspace();
-  const { tenants, discoveryUnavailable, organizations, tree, units } = useHierarchy();
+  const { tenants, discoveryUnavailable, organizations, tree, hierarchyError } = useHierarchy();
   const labels = useWorkspaceLabels();
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState("");
@@ -224,7 +218,7 @@ export function WorkspaceSelector({ compact }: { compact?: boolean }) {
             <Input aria-label="Filter sites and locations" value={term} onChange={(e) => setTerm(e.target.value)}
               placeholder="Filter…" className="h-8 pl-8 text-xs" />
           </div>
-          {tree === null ? (units.error ? <ErrorState compact error={units.error} subject="the location hierarchy" /> : <Skeleton className="h-24" />)
+          {tree === null ? (hierarchyError ? <ErrorState compact error={hierarchyError} subject="the location hierarchy" /> : <Skeleton className="h-24" />)
             : filtered.length === 0 ? <p className="px-1 py-2 text-xs text-muted-foreground">{term ? "No matching scope." : "No sites are readable in this organization."}</p>
             : <ul role="tree" aria-label="Location hierarchy">{filtered.map((node) =>
               <TreeNode key={node.id} node={node} depth={0} selection={selection} onSelect={choose} expanded={shownExpanded} toggle={toggle} />)}</ul>}
