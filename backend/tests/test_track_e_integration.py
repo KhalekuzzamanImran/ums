@@ -29,6 +29,7 @@ import ipaddress
 import json
 import os
 import socket
+import sqlite3
 import ssl
 import subprocess
 import sys
@@ -484,6 +485,13 @@ def test_four_application_synthetic_scenario(resources, settings, tmp_path):
         report = _collector(
             "full", assignment=assignment, port=port, seconds=60, until_sent=2, **common
         )
+        # Shared admission really ran in the disposable Redis (minute buckets expire in ~60 s).
+        import redis
+
+        admitted = redis.Redis.from_url(redis_url).keys(
+            f"common-ums:edge:v2:{{{tenant.public_id}}}*"
+        )
+        assert admitted, "No Redis admission state was recorded for the tenant."
         health = report["assignments"][assignment]
         assert report["sender"]["sent"] >= 2, report
         assert report["sender"]["quarantined"] == 0, report
@@ -519,6 +527,27 @@ def test_four_application_synthetic_scenario(resources, settings, tmp_path):
         held = _collector("collect-only", assignment=assignment, port=port, seconds=3, **common)
         pending = held["buffer"]["pending_batches"]
         assert pending >= 1, held
+
+        # Real Redis enforcement over HTTPS: with a per-collector budget smaller than one
+        # buffered batch, the collector's own batch is refused with 429 and Retry-After.
+        with sqlite3.connect(buffer) as database:
+            body = database.execute("SELECT body FROM pending ORDER BY rowid LIMIT 1").fetchone()[0]
+        token = json.loads(credentials.read_text(encoding="utf-8"))["token"]
+        limits = settings.EDGE_INGESTION_LIMITS
+        settings.EDGE_INGESTION_LIMITS = (limits[0], 1, limits[2], limits[3])
+        count = stored.count()
+        limited = urllib.request.Request(  # noqa: S310 - https URL built by this test
+            f"{backend.url}/api/v1/edge/v2/{collector.public_id}/batches/",
+            data=body,
+            headers={"Authorization": f"Edge {token}", "Content-Type": "application/json"},
+        )
+        context = ssl.create_default_context(cafile=str(pki["ca"]))
+        with pytest.raises(urllib.error.HTTPError) as refused_batch:
+            urllib.request.urlopen(limited, context=context, timeout=20)  # noqa: S310
+        assert refused_batch.value.code == 429
+        assert int(refused_batch.value.headers["Retry-After"]) >= 1
+        assert stored.count() == count
+        settings.EDGE_INGESTION_LIMITS = limits
         _command("configure_edge", *actor, "revoke", "--collector", str(collector.public_id))
         before = stored.count()
         refused = _collector("send-only", **common)

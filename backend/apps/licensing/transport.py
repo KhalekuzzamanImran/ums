@@ -114,9 +114,10 @@ def _queue_call(method, path, body=None):
                 )
             if response.headers.get_content_type() != "application/json":
                 raise ValueError("Unexpected vendor activation queue content type.")
-    except (VendorUnavailable, ValueError):
+    except VendorUnavailable:
         raise
     except (OSError, HTTPException) as exc:
+        # Includes ssl.SSLCertVerificationError, which is also a ValueError.
         raise VendorUnavailable("Could not reach the vendor activation queue.") from exc
     finally:
         connection.close()

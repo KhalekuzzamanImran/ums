@@ -1149,4 +1149,37 @@ Components verified on their own: the license server's
 signature verification) passed, with the suite at 23 tests, 3 skipped. The
 collector's `tests/test_qualification.py` passed, with the suite at 40
 tests. The backend's queue-client unit tests passed (4 tests).
-**The cross-application run itself has not been executed.**
+**Executed 2026-12-07 on the source of `6ac8781` plus the fix below: 1
+passed in 37 s.** Environment: qualification PostgreSQL on 127.0.0.1:55432
+(test database), a disposable `redis:7-alpine` on 127.0.0.1:56379 (64 MiB,
+no persistence), and committed license-server `e07ebb7` and collector
+`aa3856c`. Free memory before the run was 4.31 GiB.
+
+Verified by assertion:
+1. The submit with the system trust store is refused (an untrusted
+   certificate).
+2. The submit with the synthetic CA returns `PENDING`.
+3. Harness approval, then the poll returns `ISSUED` with sequence 1. The
+   Ed25519 signature, installation and tenant were verified on import.
+4. Effective features are `bms.edge` and `bms.telemetry`, with collector
+   capacity 2.
+5. The collector authenticated, retrieved and acknowledged revision N over
+   HTTPS. The device answered at least 2 ReadProperty requests and ignored
+   none.
+6. At least 2 batches were confirmed by validated durable receipts, with
+   none quarantined. Redis admission keys for the tenant exist.
+7. The stored `BACNET_IP` rows are exactly {20.5, 21.5}, carrying tenant
+   provenance.
+8. A reader JWT login over HTTPS, then `latest`, returns [20.5, 21.5]. With
+   another tenant's header the read is 403.
+9. With a per-collector budget of 1, the collector's own buffered batch is
+   refused with 429 and `Retry-After`, and nothing is stored.
+10. After credential revocation, the collector's sender is `REFUSED`, every
+    pending batch is retained, and nothing new is stored.
+
+Defect found and fixed: a TLS verification failure
+(`ssl.SSLCertVerificationError` is also a `ValueError`) escaped the queue
+client unwrapped. It now reports `VendorUnavailable`.
+
+This is service, protocol and HTTPS integration evidence. **It is not
+browser-level or complete product acceptance.**
