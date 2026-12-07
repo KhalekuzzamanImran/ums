@@ -8,7 +8,7 @@ const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
 const CODE = "[A-Za-z0-9][A-Za-z0-9._-]{0,99}";
 
 const READ = [
-  "auth/me/", "auth/me/tenants/", "auth/me/workspaces/", "metric-bindings/", "search/",
+  "auth/me/", "auth/me/tenants/", "auth/me/workspaces/", "metric-bindings/", "search/", "workspace/utility-dashboards/",
   "organizations/", `organizations/${UUID}/`, "organization-units/", "sites/", `sites/${UUID}/`,
   "locations/", `locations/${UUID}/`, "devices/", `devices/${UUID}/`,
   "catalog/utilities/", "catalog/units/",

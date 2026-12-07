@@ -83,6 +83,14 @@ export const searchResult = z.object({
 });
 export type SearchHit = z.infer<typeof searchResult>["results"][number];
 
+// Utility-to-dashboard mapping (UI-12): published template instances that declare the utility.
+export const utilityDashboardMap = z.object({
+  results: z.array(z.object({
+    utility: z.object({ id: z.uuid(), code: z.string(), name: z.string(), description: z.string() }),
+    dashboards: z.array(z.object({ code: z.string(), label: z.string(), template: z.string() })),
+  })),
+});
+
 export const organizationPage = page(z.object({
   public_id: z.uuid(), code: z.string(), name: z.string(), timezone: z.string().optional(),
 }));

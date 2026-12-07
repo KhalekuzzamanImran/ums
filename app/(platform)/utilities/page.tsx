@@ -9,7 +9,7 @@ import { useNavigation } from "@/components/shell/sidebar";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
-import { utilityPage } from "@/lib/api/schemas";
+import { utilityDashboardMap, utilityPage } from "@/lib/api/schemas";
 import { flattenNavigation, type ResolvedNavItem } from "@/lib/navigation";
 import { useScopedQuery } from "@/lib/workspace";
 
@@ -28,6 +28,17 @@ export default function UtilitiesPage() {
   const { dashboards, pending } = useDashboards();
   const index = useMemo(() => dashboardIndex(dashboards), [dashboards]);
   const entries = utilityEntries(navigation.items);
+  // The service maps utilities to dashboards by template declaration (UI-12); label matching
+  // is only the fallback for services without that route (404).
+  const mapping = useScopedQuery("workspace/utility-dashboards/", utilityDashboardMap, { retry: false, staleTime: 120_000 });
+  const mapped = useMemo(() => new Map((mapping.data?.results ?? []).map((row) => [row.utility.code, row.dashboards])), [mapping.data]);
+  const matchByLabel = mapping.error?.status === 404;
+  const targetsFor = (name: string, code: string) => {
+    if (!matchByLabel) return (mapped.get(code) ?? []).map((d) => ({ label: d.label, href: `/dashboards/${encodeURIComponent(d.code)}` }));
+    const found = findDashboard(name, code);
+    return found ? [found] : [];
+  };
+  const checking = mapping.isPending || (matchByLabel && pending);
   const findDashboard = (name: string, code: string) => entries.find((entry) => entry.label.toLowerCase().includes(name.toLowerCase()))
     ?? index.filter((d) => d.label.toLowerCase().includes(name.toLowerCase()) || d.code.includes(code.toLowerCase()))
       .map((d) => ({ label: d.label, href: `/dashboards/${encodeURIComponent(d.code)}`, trail: [] as string[] }))[0];
@@ -41,14 +52,16 @@ export default function UtilitiesPage() {
         : !catalog.data.results.length ? <EmptyState title="No utilities in the catalog" />
         : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{catalog.data.results.filter((u) => u.is_active !== false).map((utility) => {
           const Icon = iconFor(`${utility.code} ${utility.name}`);
-          const target = pending ? undefined : findDashboard(utility.name, utility.code);
+          const targets = checking ? [] : targetsFor(utility.name, utility.code);
           return <div key={utility.public_id} className="flex flex-col rounded-lg border border-border bg-surface p-4 shadow-card">
             <div className="flex items-center gap-3"><span className="flex size-9 items-center justify-center rounded-md bg-accent-soft text-accent"><Icon className="size-4" /></span>
               <div className="min-w-0"><p className="truncate text-sm font-semibold">{utility.name}</p><p className="text-xs text-muted-foreground">{utility.code}</p></div></div>
             {utility.description && <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">{utility.description}</p>}
-            <div className="mt-auto pt-3">{target ? <Link href={target.href} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-              Open {target.label}<ArrowRight className="size-3" /></Link>
-              : <Badge>{pending ? "Checking…" : "No dashboard configured in this scope"}</Badge>}</div>
+            <div className="mt-auto flex flex-col items-start gap-1 pt-3">{targets.length ? targets.map((target) =>
+              <Link key={target.href} href={target.href} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                Open {target.label}<ArrowRight className="size-3" /></Link>)
+              : mapping.error && !matchByLabel ? <Badge tone="warning">Dashboards unavailable</Badge>
+              : <Badge>{checking ? "Checking…" : "No dashboard configured in this scope"}</Badge>}</div>
           </div>;
         })}</div>}
     </section>
