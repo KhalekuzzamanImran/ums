@@ -8,6 +8,10 @@ const decimal = z.string().nullable();
 const page = <T extends z.ZodType>(item: T) =>
   z.object({ count: z.number().optional(), next: z.string().nullable().optional(), results: z.array(item) });
 const bounded = <T extends z.ZodType>(item: T) => z.object({ results: z.array(item), truncated: z.boolean() });
+/** Organization-wide feeds (UI-07): bounded rows plus the exact authorized total. */
+const feed = <T extends z.ZodType>(item: T) => z.object({ results: z.array(item), truncated: z.boolean(), total: z.number().int().nonnegative() });
+/** Optional arrays the backend may send as null (absent for this widget kind). */
+const list = <T extends z.ZodType>(item: T) => z.array(item).nullish().transform((value) => value ?? []);
 
 export const identity = z.object({
   public_id: z.uuid(), email: z.string(), first_name: z.string(), last_name: z.string(), is_active: z.boolean(),
@@ -33,7 +37,8 @@ export const sitePage = page(z.object({
   timezone: z.string().optional(), address: z.string().optional(),
 }));
 export const locationPage = page(z.object({
-  public_id: z.uuid(), site: z.uuid(), parent_location: z.uuid().nullable(),
+  // DRF omits the dotted parent field for top-level locations, so absent means null.
+  public_id: z.uuid(), site: z.uuid(), parent_location: z.uuid().nullish().transform((value) => value ?? null),
   code: z.string(), name: z.string(), location_type: z.string().optional().default(""),
 }));
 
@@ -93,9 +98,9 @@ export const equipmentData = z.object({
   kind: z.string(), value: decimal, unit: z.string().nullable(), completeness: z.string(),
   start: z.string().nullable().optional(), end: z.string().nullable().optional(),
   evaluated_at: z.string().nullable().optional(),
-  sources: z.array(z.object({ role: z.string(), device: z.string(), quantity: decimal.optional(),
-    unit: z.string().nullable().optional(), completeness: z.string(), observed_at: z.string().nullable().optional() })).default([]),
-  roles: z.array(z.object({ role: z.string(), required: z.boolean(), state: z.string() })).default([]),
+  sources: list(z.object({ role: z.string(), device: z.string(), quantity: decimal.optional(),
+    unit: z.string().nullable().optional(), completeness: z.string(), observed_at: z.string().nullable().optional() })),
+  roles: list(z.object({ role: z.string(), required: z.boolean(), state: z.string() })),
   comparison: z.array(z.object({ asset: z.string(), value: decimal, unit: z.string().nullable(), completeness: z.string() }))
     .nullable().optional(),
   buckets: z.array(z.object({ start: z.string(), end: z.string(), value: decimal, completeness: z.string() })).nullable().optional(),
@@ -119,6 +124,7 @@ export const alert = z.object({
 });
 export type Alert = z.infer<typeof alert>;
 export const alertList = bounded(alert);
+export const alertFeed = feed(alert);
 export const alertEvents = bounded(z.object({
   event: z.string(), at: z.string(), numeric_value: decimal, state_value: z.string(),
 }));
@@ -131,6 +137,7 @@ export const workOrders = bounded(z.object({
   id: z.string(), asset: z.string(), plan: z.string().nullable(), assignee: z.string().nullable(), title: z.string(),
   priority: z.string(), status: z.string(), due_at: z.string(),
 }));
+export const workOrderFeed = feed(workOrders.shape.results.element);
 export const devicePage = page(z.object({
   public_id: z.uuid(), code: z.string(), name: z.string(), status: z.string().optional(), is_active: z.boolean().optional(),
   site_name: z.string(), location_name: z.string().nullable().optional(), model_name: z.string(),

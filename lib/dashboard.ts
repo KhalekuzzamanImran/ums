@@ -3,6 +3,9 @@ import type { dashboardGroups, DashboardGroup, WidgetDisplay } from "./api/schem
 import type { Period } from "./range";
 
 /** One widget from any backend dashboard group, normalized for the grid. */
+/** The indicator widget endpoint accepts at most 20 history points per request. */
+export const INDICATOR_HISTORY_LIMIT = 20;
+
 export type WidgetModel = {
   group: DashboardGroup;
   dashboard: string;
@@ -80,7 +83,7 @@ export function widgetRequest(widget: WidgetModel, period: Period) {
       if (EQUIPMENT_INSTANT_KINDS.has(widget.kind)) return { path, query: undefined };
       return { path, query: widget.kind.endsWith("_trend") ? trend : span };
     case "indicator-dashboards":
-      return { path, query: { ...span, limit: 100 } };
+      return { path, query: { ...span, limit: INDICATOR_HISTORY_LIMIT } };
     case "operations-dashboards":
       // Operations widgets are configured with filters and evaluated at request time.
       return { path, query: undefined };

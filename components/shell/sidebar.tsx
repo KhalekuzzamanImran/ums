@@ -3,16 +3,19 @@
 import { ChevronDown, CircleSlash, Gauge, PanelLeftClose, PanelLeftOpen, Settings, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { dashboardIndex, useDashboards } from "@/components/dashboard/dashboard-view";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
 import { WorkspaceSelector } from "@/components/workspace/workspace-selector";
 import { useQueries } from "@tanstack/react-query";
 import { apiGet, scopeHeaders } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
 import { resourceKey } from "@/lib/api/keys";
 import { navigation as navigationSchema } from "@/lib/api/schemas";
-import { MODULES, resolveNavigation, type ResolvedNavItem } from "@/lib/navigation";
+import { useStored, writeStored } from "@/lib/stored";
+import { MODULES, pruneUnreadableDashboards, resolveNavigation, type ResolvedNavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { useScopedQuery, useWorkspace } from "@/lib/workspace";
 import { z } from "zod";
@@ -22,11 +25,10 @@ const ShellContext = createContext<ShellState>({ collapsed: false, setCollapsed:
 export const useShell = () => useContext(ShellContext);
 
 export function ShellProvider({ children }: { children: ReactNode }) {
-  const [collapsed, setState] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("ums.sidebar") === "compact");
+  const collapsed = useStored("local", "ums.sidebar") === "compact";
   const [mobileOpen, setMobileOpen] = useState(false);
   const setCollapsed = (value: boolean) => {
-    window.localStorage.setItem("ums.sidebar", value ? "compact" : "expanded");
-    setState(value);
+    writeStored("local", "ums.sidebar", value ? "compact" : "expanded");
   };
   return <ShellContext.Provider value={{ collapsed, setCollapsed, mobileOpen, setMobileOpen }}>{children}</ShellContext.Provider>;
 }
@@ -34,7 +36,13 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 /** The backend-generated workspace navigation for the current scope. */
 export function useNavigation() {
   const query = useScopedQuery("workspace/navigation/", navigationSchema, { staleTime: 60_000 });
-  return { ...query, items: query.data ? resolveNavigation(query.data.items) : [] };
+  const { dashboards, pending, errors } = useDashboards();
+  // A forbidden group simply has no dashboards for this user; any other failure keeps every entry.
+  const failed = errors.some((error) => !(error instanceof ApiError && error.forbidden));
+  const readable = useMemo(() => pending || failed ? null : new Set(dashboardIndex(dashboards).map((entry) => entry.code)),
+    [dashboards, pending, failed]);
+  const items = useMemo(() => query.data ? pruneUnreadableDashboards(resolveNavigation(query.data.items), readable) : [], [query.data, readable]);
+  return { ...query, items };
 }
 
 /** Built-in modules appear only while their API answers successfully in this scope. */

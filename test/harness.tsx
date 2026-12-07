@@ -37,7 +37,8 @@ export function mockApi(...handlers: Handler[]) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input), "http://ums.test");
     const call: Call = {
-      method: init.method ?? "GET", path: url.pathname.replace(/^\/api\/ums\//, ""), search: url.searchParams,
+      method: init.method ?? "GET", // The client sends slash-less proxy paths; fixtures use the backend's slash-terminated form.
+      path: `${url.pathname.replace(/^\/api\/ums\//, "").replace(/\/+$/, "")}/`, search: url.searchParams,
       headers: new Headers(init.headers), body: init.body ? JSON.parse(String(init.body)) : undefined,
     };
     calls.push(call);

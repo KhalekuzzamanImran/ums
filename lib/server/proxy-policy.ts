@@ -20,8 +20,8 @@ const READ = [
   `analytics/devices/${UUID}/(?:consumption|production|peak-demand|interval-demand|consumption-trend|production-trend)/`,
   `equipment/assets/${UUID}/`, `equipment/assets/${UUID}/(?:roles|readiness)/`,
   `equipment/assets/${UUID}/analytics/(?:period|intensity|runtime|energy-efficiency)/`,
-  "alerts/instances/", `alerts/(?:instances|derived|numeric)/${UUID}/`, `alerts/(?:instances|derived|numeric)/${UUID}/events/`,
-  "notifications/inbox/", "maintenance/work-orders/", `maintenance/work-orders/${UUID}/`,
+  "alerts/instances/", "alerts/feed/", `alerts/(?:instances|derived|numeric)/${UUID}/`, `alerts/(?:instances|derived|numeric)/${UUID}/events/`,
+  "notifications/inbox/", "maintenance/work-orders/", "maintenance/work-orders/feed/", `maintenance/work-orders/${UUID}/`,
   `reports/runs/${UUID}/`, `reports/artifacts/${UUID}/`,
 ];
 const WRITE = [

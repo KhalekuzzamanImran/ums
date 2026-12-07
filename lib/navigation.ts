@@ -56,6 +56,22 @@ export function resolveNavigation(items: NavItem[]): ResolvedNavItem[] {
   });
 }
 
+/**
+ * Drop dashboard entries with no readable dashboard in this scope (the backend lists a
+ * dashboard only when some widget's data is readable), and groups left empty. `readable`
+ * is null while dashboards are loading or failed, which keeps every entry.
+ */
+export function pruneUnreadableDashboards(items: ResolvedNavItem[], readable: ReadonlySet<string> | null): ResolvedNavItem[] {
+  if (!readable) return items;
+  return items.flatMap((item) => {
+    const children = pruneUnreadableDashboards(item.children, readable);
+    const code = item.href?.startsWith("/dashboards/") ? decodeURIComponent(item.href.slice("/dashboards/".length)) : null;
+    if (code && !readable.has(code)) return [];
+    if (!item.href && item.children.length > 0 && children.length === 0) return [];
+    return [{ ...item, children }];
+  });
+}
+
 /** Flatten for search: only navigable, supported entries, with their ancestor trail. */
 export function flattenNavigation(items: ResolvedNavItem[], trail: string[] = []): { label: string; href: string; trail: string[] }[] {
   return items.flatMap((item) => [
@@ -67,7 +83,7 @@ export function flattenNavigation(items: ResolvedNavItem[], trail: string[] = []
 /** Built-in product modules. Each is shown only when its backend API answers in the current scope. */
 export type ModuleEntry = { code: string; label: string; href: string; icon: LucideIcon; probe: string; section: string };
 export const MODULES: ModuleEntry[] = [
-  { code: "alerts", label: "Alarms & Events", href: "/operations/alerts", icon: BellRing, probe: "alerts/instances/", section: "Operations" },
+  { code: "alerts", label: "Alarms & Events", href: "/operations/alerts", icon: BellRing, probe: "alerts/feed/", section: "Operations" },
   { code: "notifications", label: "Notifications", href: "/operations/notifications", icon: Bell, probe: "notifications/inbox/", section: "Operations" },
   { code: "devices", label: "Devices & Meters", href: "/monitoring/devices", icon: Cpu, probe: "devices/", section: "Industrial Monitoring" },
   { code: "locations", label: "Location Explorer", href: "/monitoring/locations", icon: MapPin, probe: "locations/", section: "Industrial Monitoring" },

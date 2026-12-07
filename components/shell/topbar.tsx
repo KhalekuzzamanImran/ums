@@ -20,6 +20,7 @@ import { inbox } from "@/lib/api/schemas";
 import { flattenNavigation, MODULES } from "@/lib/navigation";
 import { RANGE_PRESETS, type RangePreset } from "@/lib/range";
 import { useTheme, type ThemePreference } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 import { useScopedQuery, useWorkspace } from "@/lib/workspace";
 import { useModules, useNavigation, useShell } from "./sidebar";
 
@@ -44,9 +45,11 @@ function Breadcrumbs() {
   const labels = useWorkspaceLabels();
   const page = usePageLabel();
   const crumbs = [labels.organization ?? labels.tenant, ...labels.path.map((node) => node.label)].filter(Boolean) as string[];
-  return <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1 text-[13px] md:flex">
-    {crumbs.map((crumb, index) => <span key={index} className="flex min-w-0 items-center gap-1 text-muted-foreground">
-      <span className="truncate max-w-40">{crumb}</span><ChevronRight className="size-3.5 shrink-0 text-subtle-foreground" />
+  // Narrow screens keep the most specific scope and the page so the context is never hidden.
+  return <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 text-xs md:text-[13px]">
+    {crumbs.map((crumb, index) => <span key={index} className={cn("min-w-0 items-center gap-1 text-muted-foreground",
+      index === crumbs.length - 1 ? "flex" : "hidden md:flex")}>
+      <span className="truncate max-w-28 md:max-w-40">{crumb}</span><ChevronRight className="size-3.5 shrink-0 text-subtle-foreground" />
     </span>)}
     <span aria-current="page" className="truncate font-medium text-foreground">{page}</span>
   </nav>;

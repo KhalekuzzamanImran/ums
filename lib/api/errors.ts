@@ -21,10 +21,31 @@ export class ApiError extends Error {
   get retryable() { return this.rateLimited || this.unavailable || this.status === 0; }
 }
 
+/** First human-readable validation message in a DRF error body ({field: [msg]} or {detail: msg}). */
+export function validationDetail(details: unknown, depth = 0): string | null {
+  if (depth > 3 || details === null || details === undefined) return null;
+  if (typeof details === "string") return details.trim() || null;
+  if (Array.isArray(details)) {
+    for (const item of details) { const found = validationDetail(item, depth + 1); if (found) return found; }
+    return null;
+  }
+  if (typeof details === "object") {
+    for (const [field, value] of Object.entries(details as Record<string, unknown>)) {
+      const found = validationDetail(value, depth + 1);
+      if (found) return field === "detail" || field === "non_field_errors" ? found : `${field}: ${found}`;
+    }
+  }
+  return null;
+}
+
 export function errorMessage(status: number, body: unknown): string {
   const envelope = body as { error?: { message?: string; details?: unknown }; detail?: unknown } | null;
   const detail = envelope?.error?.message ?? envelope?.detail;
   if (typeof detail === "string" && detail) return detail;
+  if (status === 400 || status === 409) {
+    const validation = validationDetail(envelope?.error?.details);
+    if (validation) return validation.length > 240 ? `${validation.slice(0, 237)}…` : validation;
+  }
   switch (status) {
     case 0: return "The Common UMS service could not be reached.";
     case 400: return "The request was rejected as invalid.";

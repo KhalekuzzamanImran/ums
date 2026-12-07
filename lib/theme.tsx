@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { useStored, writeStored } from "./stored";
 
 export type ThemePreference = "light" | "dark" | "system";
 const STORAGE_KEY = "ums.theme";
@@ -19,12 +20,10 @@ function resolve(preference: ThemePreference): "light" | "dark" {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setState] = useState<ThemePreference>(() => {
-    if (typeof window === "undefined") return "light";
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    return stored === "dark" || stored === "system" || stored === "light" ? stored : "light";
-  });
-  const [resolved, setResolved] = useState<"light" | "dark">(() => resolve(preference));
+  const stored = useStored("local", STORAGE_KEY);
+  const preference: ThemePreference = stored === "dark" || stored === "system" ? stored : "light";
+  // Resolved after mount (it depends on the media query), so server and client agree on first render.
+  const [resolved, setResolved] = useState<"light" | "dark">("light");
 
   useEffect(() => {
     const apply = () => {
@@ -40,8 +39,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [preference]);
 
   const setPreference = useCallback((next: ThemePreference) => {
-    window.localStorage.setItem(STORAGE_KEY, next);
-    setState(next);
+    writeStored("local", STORAGE_KEY, next);
   }, []);
 
   return <Context.Provider value={{ preference, resolved, setPreference }}>{children}</Context.Provider>;

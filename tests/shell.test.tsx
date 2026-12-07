@@ -92,19 +92,39 @@ describe("tenant discovery and workspace selection", () => {
   });
 });
 
+describe("site-scoped roles", () => {
+  it("opens the only readable site when organization units are forbidden and shows it in the tree", async () => {
+    selectWorkspace({ tenant: IDS.tenantA, organization: IDS.orgA });
+    mockApi(tenants([{ public_id: IDS.tenantA, code: "a", name: "Alpha" }]), orgs,
+      route("GET", "organization-units/", () => ({ status: 403, body: { error: { details: { detail: "denied" } } } })),
+      route("GET", "sites/", () => ({ body: page([{ public_id: IDS.site, concern: IDS.concern, code: "F1", name: "Factory One" }]) })),
+      route("GET", "locations/", () => ({ body: page([]) })));
+    const user = userEvent.setup();
+    renderWithProviders(<><Probe /><WorkspaceSelector /></>);
+    await waitFor(() => expect(screen.getByTestId("selection")).toHaveTextContent(IDS.site));
+    await user.click(screen.getByRole("button", { name: "Select workspace" }));
+    const tree = await screen.findByRole("tree", { name: "Location hierarchy" });
+    expect(within(tree).getByText("Factory One")).toBeInTheDocument();
+  });
+});
+
 describe("backend-generated navigation", () => {
   const nav = route("GET", "workspace/navigation/", () => ({ body: { items: [
     { code: "template_group.utilities", label: "Utilities", icon: "utility", route: null, children: [
       { code: "template.electricity", label: "Electricity", icon: "utility", route: "utility", children: [] },
+      { code: "template.steam", label: "Steam", icon: "utility", route: "utility", children: [] },
       { code: "futuristic", label: "Quantum", icon: "chart", route: "quantum_route", children: [] }] },
     { code: "alerts", label: "Alarms", icon: "alarm", route: "operations", children: [] }] } }));
 
   it("renders configured entries, nests them, highlights the active route and disables unknown routes", async () => {
     selectWorkspace({ tenant: IDS.tenantA, organization: IDS.orgA });
-    mockApi(tenants([{ public_id: IDS.tenantA, code: "a", name: "Alpha" }]), orgs, nav, ...hierarchy);
+    // Only Electricity has a readable dashboard in this scope, so Steam is not offered.
+    const readable = route("GET", "workspace/dashboards/", () => ({ body: { dashboards: [{ code: "electricity", label: "Electricity", widgets: [] }] } }));
+    mockApi(tenants([{ public_id: IDS.tenantA, code: "a", name: "Alpha" }]), orgs, nav, readable, ...hierarchy);
     renderWithProviders(<ShellProvider><Sidebar /></ShellProvider>);
     const primary = await screen.findByRole("navigation", { name: "Primary" });
     expect(await within(primary).findByRole("link", { name: "Electricity" })).toHaveAttribute("href", "/dashboards/electricity");
+    await waitFor(() => expect(within(primary).queryByRole("link", { name: "Steam" })).toBeNull());
     expect(within(primary).getByRole("link", { name: "Alarms" })).toHaveAttribute("aria-current", "page");
     expect(within(primary).queryByRole("link", { name: /Quantum/ })).toBeNull();
     expect(within(primary).getByText("Quantum").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");

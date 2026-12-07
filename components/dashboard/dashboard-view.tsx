@@ -20,21 +20,24 @@ import { WidgetCard } from "./widget-card";
  * contain only widgets whose every source the user can currently read.
  */
 export function useDashboards() {
-  const { scope } = useWorkspace();
+  const { scope, period } = useWorkspace();
   const ready = !!scope.tenant && !!scope.organization;
   const results = useQueries({
-    queries: GROUPS.map((group) => ({
-      queryKey: resourceKey(scope, `workspace/${group}/`),
+    queries: GROUPS.map((group) => {
+      // Indicator listings are authorized against the evaluated period, so they need one.
+      const query = group === "indicator-dashboards" ? { start: period.start, end: period.end } : undefined;
+      return {
+      queryKey: resourceKey(scope, `workspace/${group}/`, query),
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         try {
-          return normalize(group, await apiGet(`workspace/${group}/`, dashboardGroups[group], { headers: scopeHeaders(scope), signal }));
+          return normalize(group, await apiGet(`workspace/${group}/`, dashboardGroups[group], { headers: scopeHeaders(scope), query, signal }));
         } catch (error) {
           if (error instanceof ApiError && error.notFound) return [] as DashboardModel[];
           throw error;
         }
       },
       enabled: ready, staleTime: 60_000,
-    })),
+    }; }),
   });
   const dashboards = useMemo(() => results.flatMap((result) => result.data ?? []), [results]);
   const errors = results.map((result) => result.error).filter(Boolean) as Error[];

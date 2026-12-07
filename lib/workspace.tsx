@@ -10,6 +10,7 @@ import { ApiError } from "./api/errors";
 import { isForeignScope, resourceKey, type Scope } from "./api/keys";
 import type { Identity } from "./api/schemas";
 import { periodFor, presetHours, type Period, type RangePreset } from "./range";
+import { useStored, writeStored } from "./stored";
 
 export type Selection = { tenant?: string; organization?: string; site?: string; location?: string };
 
@@ -45,14 +46,14 @@ export function sanitizeSelection(value: unknown): Selection {
 
 export function WorkspaceProvider({ identity, children }: { identity: Identity; children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [selection, setSelection] = useState<Selection>(() => {
-    if (typeof window === "undefined") return {};
+  const stored = useStored("session", storageKey(identity.public_id));
+  const selection = useMemo<Selection>(() => {
     try {
-      return sanitizeSelection(JSON.parse(window.sessionStorage.getItem(storageKey(identity.public_id)) ?? "null"));
+      return sanitizeSelection(JSON.parse(stored ?? "null"));
     } catch {
       return {};
     }
-  });
+  }, [stored]);
   const [range, setRange] = useState<RangePreset>("24h");
   const [tick, setTick] = useState(() => Date.now());
 
@@ -69,9 +70,7 @@ export function WorkspaceProvider({ identity, children }: { identity: Identity; 
   const previousTenant = useRef(selection.tenant);
 
   const select = useCallback((next: Selection) => {
-    const clean = sanitizeSelection(next);
-    setSelection(clean);
-    window.sessionStorage.setItem(storageKey(identity.public_id), JSON.stringify(clean));
+    writeStored("session", storageKey(identity.public_id), JSON.stringify(sanitizeSelection(next)));
   }, [identity.public_id]);
 
   // Context change: cancel obsolete in-flight reads; drop every other tenant's cache entirely.

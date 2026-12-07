@@ -25,7 +25,9 @@ function url(path: string, query?: Query) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query ?? {})) if (value !== undefined) params.set(key, String(value));
   const search = params.toString();
-  return `/api/ums/${path.replace(/^\/+/, "")}${search ? `?${search}` : ""}`;
+  // Next.js redirects slash-terminated routes (308), which costs a round trip and can drop
+  // request headers; the proxy restores the backend's trailing slash itself.
+  return `/api/ums/${path.replace(/^\/+/, "").replace(/\/+$/, "")}${search ? `?${search}` : ""}`;
 }
 
 async function failure(response: Response): Promise<ApiError> {

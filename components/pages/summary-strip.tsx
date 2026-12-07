@@ -3,7 +3,8 @@
 import { BellRing, Building, Cpu, Factory, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { alertList, devicePage, locationPage, sitePage } from "@/lib/api/schemas";
+import { ApiError } from "@/lib/api/errors";
+import { alertFeed, devicePage, locationPage, sitePage } from "@/lib/api/schemas";
 import { cn } from "@/lib/utils";
 import { useScopedQuery, useWorkspace } from "@/lib/workspace";
 
@@ -29,7 +30,7 @@ export function SummaryStrip() {
   const locations = useScopedQuery("locations/", locationPage, { ...opts, query: { page_size: 1, ...(selection.site ? { site__public_id: selection.site } : {}) } });
   const devices = useScopedQuery("devices/", devicePage, { ...opts, query: { page_size: 1, ...(selection.site ? { site__public_id: selection.site } : {}),
     ...(selection.location ? { location__public_id: selection.location } : {}) } });
-  const alerts = useScopedQuery("alerts/instances/", alertList, { query: { active_only: "true" }, retry: false, staleTime: 60_000, refetchInterval: 120_000 });
+  const alerts = useScopedQuery("alerts/feed/", alertFeed, { query: { active_only: "true" }, retry: false, staleTime: 60_000, refetchInterval: 120_000 });
   const count = (query: { data?: { count?: number; results: unknown[] } }) => query.data ? String(query.data.count ?? query.data.results.length) : null;
   return <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
     {selection.site
@@ -37,8 +38,8 @@ export function SummaryStrip() {
       : <Stat icon={Factory} label="Sites" value={count(sites)} pending={sites.isPending} hint={sites.isError ? "Not readable" : "Readable in organization"} />}
     <Stat icon={Building} label="Buildings & locations" value={count(locations)} pending={locations.isPending} hint={locations.isError ? "Not readable" : undefined} href="/monitoring/locations" />
     <Stat icon={Cpu} label="Devices & meters" value={count(devices)} pending={devices.isPending} hint={devices.isError ? "Not readable" : undefined} href="/monitoring/devices" />
-    <Stat icon={BellRing} label="Active alerts" tone={alerts.data && alerts.data.results.length > 0 ? "critical" : undefined}
-      value={alerts.data ? `${alerts.data.results.length}${alerts.data.truncated ? "+" : ""}` : null} pending={alerts.isPending && !alerts.isError}
-      hint={alerts.isError ? "Alerting not enabled" : undefined} href={alerts.data ? "/operations/alerts" : undefined} />
+    <Stat icon={BellRing} label="Active alerts" tone={alerts.data && alerts.data.total > 0 ? "critical" : undefined}
+      value={alerts.data ? alerts.data.total.toLocaleString() : null} pending={alerts.isPending && !alerts.isError}
+      hint={alerts.isError ? (alerts.error instanceof ApiError && alerts.error.notFound ? "Alerting not enabled" : "Not readable") : undefined} href={alerts.data ? "/operations/alerts" : undefined} />
   </div>;
 }

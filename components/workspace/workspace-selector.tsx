@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { ScopeNode } from "@/app/hierarchy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api/errors";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
@@ -44,12 +45,15 @@ export function useDefaultWorkspace() {
   }, [organizations.data, selection.tenant, selection.organization, select]);
 
   // A user who can read exactly one site and no organization units is site-scoped: open that site.
+  // Units the role may not read (403) count as none: site operators rarely hold unit grants.
+  const unitsForbidden = units.error instanceof ApiError && units.error.forbidden;
   useEffect(() => {
-    if (!selection.organization || selection.site || !units.data || !sites.data) return;
-    if (units.data.results.length === 0 && sites.data.results.length === 1) {
+    if (!selection.organization || selection.site || !sites.data) return;
+    const noUnits = unitsForbidden || units.data?.results.length === 0;
+    if (noUnits && sites.data.results.length === 1) {
       select({ ...selection, site: sites.data.results[0].public_id });
     }
-  }, [units.data, sites.data, selection, select]);
+  }, [units.data, unitsForbidden, sites.data, selection, select]);
 
   return { discoveryUnavailable };
 }

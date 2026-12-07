@@ -22,8 +22,17 @@ import { useScopedQuery, useWorkspace } from "@/lib/workspace";
 const uuid = z.uuid("Enter a valid identifier.");
 const schema = z.object({
   definition_id: uuid, output_format: z.enum(["CSV", "XLSX", "PDF"]),
-  device: z.union([z.literal(""), uuid]), metric: z.union([z.literal(""), uuid]),
-});
+  device: z.union([z.literal(""), uuid]), metric: z.union([z.literal(""), uuid]), revision: z.union([z.literal(""), uuid]),
+}).refine((v) => !v.device === !v.metric, { message: "Enter both a device and a measurement, or neither.", path: ["metric"] });
+
+/** Declared report parameters; the period comes from the top bar and is sent whenever a subject is given. */
+function parameters(values: z.infer<typeof schema>, period: { start: string; end: string }) {
+  const subject = {
+    ...(values.device ? { device: values.device, metric: values.metric } : {}),
+    ...(values.revision ? { revision: values.revision } : {}),
+  };
+  return Object.keys(subject).length ? { ...subject, start: period.start, end: period.end } : {};
+}
 const ACTIVE = new Set(["PENDING", "QUEUED", "RUNNING"]);
 
 /** Reports run in organization-wide context; artifacts download privately through the authenticated proxy. */
@@ -31,11 +40,11 @@ export default function ReportsPage() {
   const { scope, period, range, selection } = useWorkspace();
   const [run, setRun] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { definition_id: "", output_format: "CSV", device: "", metric: "" } });
+  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { definition_id: "", output_format: "CSV", device: "", metric: "", revision: "" } });
   const start = useMutation({
     mutationFn: (values: z.infer<typeof schema>) => apiPost("reports/runs/", {
       definition_id: values.definition_id, output_format: values.output_format,
-      parameters: values.device && values.metric ? { device: values.device, metric: values.metric, start: period.start, end: period.end } : {},
+      parameters: parameters(values, period),
     }, reportReceipt, { headers: scopeHeaders(scope, "organization") }),
     onSuccess: (receipt) => setRun(receipt.id),
   });
@@ -63,6 +72,8 @@ export default function ReportsPage() {
           <FieldError>{form.formState.errors.device?.message}</FieldError></div>
         <div className="space-y-1"><Label htmlFor="r-met">Measurement (for history reports)</Label><Input id="r-met" className="font-mono text-xs" {...form.register("metric")} />
           <FieldError>{form.formState.errors.metric?.message}</FieldError></div>
+        <div className="space-y-1 sm:col-span-2"><Label htmlFor="r-rev">Rollup revision (for utility period reports)</Label><Input id="r-rev" className="font-mono text-xs" {...form.register("revision")} />
+          <FieldError>{form.formState.errors.revision?.message}</FieldError></div>
         <div className="sm:col-span-2"><Button type="submit" disabled={start.isPending}>{start.isPending ? <Loader2 className="animate-spin" /> : <Play />}Run report</Button></div>
         {start.error && <p role="alert" className="text-xs text-critical sm:col-span-2">{start.error instanceof ApiError ? start.error.message : "The report could not be started."}</p>}
       </form></CardContent></Card>

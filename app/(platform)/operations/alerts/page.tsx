@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { apiPost, scopeHeaders } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
-import { alert as alertSchema, alertEvents, alertList, type Alert } from "@/lib/api/schemas";
+import { alert as alertSchema, alertEvents, alertFeed, type Alert } from "@/lib/api/schemas";
 import { formatDateTime, formatValue, humanize } from "@/lib/format";
 import { shortId } from "@/lib/utils";
 import { useScopedQuery, useWorkspace } from "@/lib/workspace";
@@ -67,10 +67,10 @@ export default function AlertsPage() {
   const [severity, setSeverity] = useState<"all" | "CRITICAL" | "WARNING">("all");
   const [term, setTerm] = useState("");
   const [selected, setSelected] = useState<Alert | null>(null);
-  const query = useScopedQuery("alerts/instances/", alertList, { query: { active_only: status === "active" ? "true" : undefined }, refetchInterval: 60_000 });
+  const query = useScopedQuery("alerts/feed/", alertFeed, { query: { active_only: status === "active" ? "true" : undefined,
+    severity: severity === "all" ? undefined : severity }, refetchInterval: 60_000 });
   const names = useNames();
-  const rows = useMemo(() => query.data?.results.filter((row) => (severity === "all" || row.severity === severity)
-    && (!term || `${row.title} ${names(row.device ?? "") ?? ""}`.toLowerCase().includes(term.toLowerCase()))), [query.data, severity, term, names]);
+  const rows = useMemo(() => query.data?.results.filter((row) => (!term || `${row.title} ${names(row.device ?? "") ?? ""}`.toLowerCase().includes(term.toLowerCase()))), [query.data, term, names]);
   const columns: Column<Alert>[] = [
     { id: "severity", header: "Severity", cell: (r) => <span className="flex items-center gap-2"><StatusDot tone={severityTone(r.severity)} />{humanize(r.severity)}</span> },
     { id: "title", header: "Alert", cell: (r) => <span className="font-medium">{r.title}</span>, hideable: false },
@@ -87,7 +87,9 @@ export default function AlertsPage() {
       toolbar={<><SearchInput value={term} onChange={setTerm} placeholder="Search alerts…" label="Search alerts" />
         <FilterChips label="Status" value={status} onChange={setStatus} options={[{ value: "active", label: "Active" }, { value: "all", label: "All" }]} />
         <FilterChips label="Severity" value={severity} onChange={setSeverity} options={[{ value: "all", label: "Any severity" }, { value: "CRITICAL", label: "Critical" }, { value: "WARNING", label: "Warning" }]} /></>} />
-    {query.data?.truncated && <p className="mt-2 text-xs text-muted-foreground">The service returned a bounded list; narrow the scope to see older alerts.</p>}
+    {query.data && <p className="mt-2 text-xs text-muted-foreground">{query.data.truncated
+      ? `Showing the newest ${query.data.results.length} of ${query.data.total.toLocaleString()} alerts from the last 7 days; narrow the scope or filters to see more.`
+      : `${query.data.total.toLocaleString()} alert${query.data.total === 1 ? "" : "s"} from the last 7 days.`}</p>}
     {selected && <AlertDetail alert={selected} onClose={() => setSelected(null)} />}
   </div>;
 }
