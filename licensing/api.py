@@ -10,29 +10,21 @@ Revocation distribution, key trust transitions, reinstatement and grace periods 
 vendor policy decisions and are intentionally not implemented here.
 """
 
-import hashlib
 import hmac
 import json
 from uuid import UUID
 
 from django.conf import settings
-from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
-from django.db import transaction
+from django.core.exceptions import PermissionDenied
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
-from .activation import parse_request
-from .issuance import issue, response
-from .models import ActivationRecord, ApiCredential, AuditEvent, Installation, Issuance
-from .signing import SignerUnavailable, configured_signer
+from .models import ApiCredential, OnlineActivationRequest
+from .workflows import installation_for_token, process_activation, submit_online_request, token_digest
 
 MAX_BODY = 16384
-
-
-def token_digest(token):
-    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 def _error(status, message):
@@ -57,10 +49,6 @@ def _credential(request):
     return credential
 
 
-def _audit(actor, action, target="", **detail):
-    AuditEvent.objects.create(actor=actor, action=action, target=target, detail=detail)
-
-
 @csrf_exempt  # Token-authenticated machine API: no cookies or browser session.
 @require_POST
 def activate(request):
@@ -81,68 +69,71 @@ def activate(request):
             raise ValueError
     except (ValueError, KeyError, TypeError, AttributeError):
         return _error(400, "Provide activation_request, request_id, plan and expires_at.")
-    digest = hashlib.sha256(raw).hexdigest()
-    try:
-        activation = parse_request(raw)
-    except ValueError as exc:
-        _audit(actor, "activation.rejected", reason=str(exc), request_digest=digest)
-        return _error(400, str(exc))
-    record = dict(
-        operator=actor,
-        request_digest=digest,
+    outcome = process_activation(
+        actor=actor,
+        raw=raw,
         request_id=request_id,
-        operation=activation["operation"],
-        last_sequence=activation["last_sequence"],
+        plan_pk=plan_pk,
+        expires_at=expires_at,
+        channel="api",
     )
-    installation = Installation.objects.filter(
-        installation_id=activation["installation_id"], tenant_id=activation["tenant_id"]
-    ).first()
+    return JsonResponse(outcome.body(), status=outcome.status)
+
+
+def _secure(request):
+    return request.is_secure() or settings.VENDOR_ALLOW_INSECURE_API
+
+
+def _installation(request):
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    return installation_for_token(token) if scheme == "Installation" else None
+
+
+@csrf_exempt  # Installation-token machine API: no cookies or browser session.
+@require_POST
+def submit_online_activation(request):
+    """An installation queues its own activation or renewal request for vendor review."""
+    if not _secure(request):
+        return _error(403, "HTTPS is required.")
+    if len(request.body) > MAX_BODY:
+        return _error(413, "Request body is too large.")
+    installation = _installation(request)
     if installation is None:
-        ActivationRecord.objects.create(outcome="UNKNOWN_INSTALLATION", **record)
-        _audit(actor, "activation.unknown_installation", request_digest=digest)
-        return _error(404, "No registered installation matches this binding.")
+        return _error(401, "A valid installation credential is required.")
     try:
-        key_id, signer = configured_signer()
-    except SignerUnavailable:
-        ActivationRecord.objects.create(
-            installation=installation, outcome="SIGNER_UNAVAILABLE", **record
-        )
-        return _error(503, "Signing is unavailable. Retry with the same request_id.")
-    replayed = Issuance.objects.filter(request_id=request_id).exists()
+        body = json.loads(request.body)
+        raw = body["activation_request"].encode("utf-8")
+        request_id = UUID(body["request_id"])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return _error(400, "Provide activation_request and request_id.")
     try:
-        with transaction.atomic():
-            issued = issue(
-                actor=actor,
-                installation_pk=installation.pk,
-                plan_pk=plan_pk,
-                request_id=request_id,
-                expires_at=expires_at,
-                key_id=key_id,
-                signer=signer,
-                activation=activation,
-            )
+        queued, created = submit_online_request(installation=installation, raw=raw, request_id=request_id)
     except PermissionDenied:
-        ActivationRecord.objects.create(installation=installation, outcome="DENIED", **record)
-        _audit(actor, "activation.denied", str(installation.installation_id), request_digest=digest)
-        return _error(403, "Not authorized to sign for this installation.")
-    except ObjectDoesNotExist:
-        return _error(404, "Unknown entitlement plan.")
+        return _error(403, "The request does not match this installation.")
     except ValueError as exc:
-        ActivationRecord.objects.create(installation=installation, outcome="CONFLICT", **record)
-        _audit(actor, "activation.conflict", str(installation.installation_id), reason=str(exc))
-        return _error(409, str(exc))
-    ActivationRecord.objects.create(
-        installation=installation,
-        issuance=issued,
-        outcome="REPLAYED" if replayed else "ISSUED",
-        **record,
-    )
-    _audit(
-        actor,
-        "license.replayed" if replayed else "license.issued",
-        str(installation.installation_id),
-        sequence=issued.sequence,
-        key_id=issued.key_id,
-        request_id=str(request_id),
-    )
-    return JsonResponse({"sequence": issued.sequence, "response": response(issued)})
+        return _error(409 if "conflicts" in str(exc) else 400, str(exc))
+    return JsonResponse(_online_body(queued), status=202 if created else 200)
+
+
+@require_GET
+def online_activation_status(request, request_id):
+    if not _secure(request):
+        return _error(403, "HTTPS is required.")
+    installation = _installation(request)
+    if installation is None:
+        return _error(401, "A valid installation credential is required.")
+    queued = OnlineActivationRequest.objects.filter(installation=installation, request_id=request_id).first()
+    if queued is None:  # Other installations' requests are indistinguishable from unknown ones.
+        return _error(404, "Unknown request.")
+    return JsonResponse(_online_body(queued))
+
+
+def _online_body(queued):
+    from .issuance import response
+
+    body = {"request_id": str(queued.request_id), "status": queued.status, "operation": queued.operation}
+    if queued.status == OnlineActivationRequest.ISSUED:
+        body.update(sequence=queued.issuance.sequence, response=response(queued.issuance))
+    elif queued.status == OnlineActivationRequest.REJECTED:
+        body["reason"] = queued.reason
+    return body

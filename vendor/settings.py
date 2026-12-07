@@ -42,3 +42,11 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 VENDOR_ALLOW_INSECURE_API = os.environ.get("VENDOR_ALLOW_INSECURE_API") == "true"
 if os.environ.get("VENDOR_TEST_DATABASE") == "postgres":
     DATABASES["default"]["TEST"] = {"NAME": "test_ums_vendor"}
+LOGIN_URL = "console:login"
+LOGIN_REDIRECT_URL = "console:home"
+LOGOUT_REDIRECT_URL = "console:login"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_AGE = 8 * 3600
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+MIDDLEWARE.append("django.middleware.clickjacking.XFrameOptionsMiddleware")

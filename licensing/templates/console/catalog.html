@@ -1,0 +1,16 @@
+{% extends "console/base.html" %}{% block title %}Product catalog{% endblock %}
+{% block content %}
+<h1>Product catalog</h1>
+<p class="muted">Codes must match the Common UMS backend capability catalog. Plans may only reference active codes.</p>
+{% for m in modules %}
+<div class="card"><strong><code>{{ m.code }}</code></strong> {{ m.label }} <span class="badge {{ m.active|yesno:'on,off' }}">{{ m.active|yesno:"Active,Inactive" }}</span>
+{% if perms.licensing.change_productmodule %}<form class="inline" method="post" action="{% url 'console:catalog_toggle' 'module' m.pk %}">{% csrf_token %}<button class="secondary">{{ m.active|yesno:"Deactivate,Activate" }}</button></form>{% endif %}
+<ul>{% for f in m.features.all %}<li><code>{{ f.code }}</code> {{ f.label }} <span class="badge {{ f.active|yesno:'on,off' }}">{{ f.active|yesno:"Active,Inactive" }}</span>
+{% if perms.licensing.change_productfeature %}<form class="inline" method="post" action="{% url 'console:catalog_toggle' 'feature' f.pk %}">{% csrf_token %}<button class="secondary">{{ f.active|yesno:"Deactivate,Activate" }}</button></form>{% endif %}</li>
+{% empty %}<li class="muted">No features.</li>{% endfor %}</ul></div>
+{% empty %}<p class="muted">The catalog is empty.</p>{% endfor %}
+<div class="grid">
+{% if perms.licensing.add_productmodule %}<form method="post" class="card">{% csrf_token %}<h2>Add module</h2><input type="hidden" name="kind" value="module">{% with form=module_form %}{% include "console/_form.html" %}{% endwith %}<button>Add module</button></form>{% endif %}
+{% if perms.licensing.add_productfeature %}<form method="post" class="card">{% csrf_token %}<h2>Add feature</h2><input type="hidden" name="kind" value="feature">{% with form=feature_form %}{% include "console/_form.html" %}{% endwith %}<button>Add feature</button></form>{% endif %}
+</div>
+{% endblock %}

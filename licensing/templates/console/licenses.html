@@ -1,0 +1,16 @@
+{% extends "console/base.html" %}{% block title %}License inventory{% endblock %}
+{% block content %}
+<h1>License inventory</h1>
+<p class="muted">States are factual: a newer sequence supersedes, and expiry is the signed <code>expires_at</code>. No grace period is applied.</p>
+<form class="toolbar" method="get">
+<label>Customer <select name="customer"><option value="">All</option>{% for c in customers %}<option value="{{ c.pk }}" {% if filters.customer == c.pk|stringformat:"d" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+<label>State <select name="state"><option value="">All</option>{% for s in states %}<option {% if filters.state == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+<label>Expiring within (days) <input name="expiring" value="{{ filters.expiring }}" inputmode="numeric" size="5"></label>
+<button class="secondary">Filter</button></form>
+<table><thead><tr><th>Customer</th><th>Installation</th><th>Seq.</th><th>State</th><th>Plan</th><th>Expires (UTC)</th><th>Issued</th></tr></thead><tbody>
+{% for i in page %}<tr><td>{{ i.installation.customer.name }}</td><td><a href="{% url 'console:installation' i.installation.pk %}">{{ i.installation }}</a></td>
+<td><a href="{% url 'console:license' i.pk %}">{{ i.sequence }}</a></td><td><span class="badge {{ i.state }}">{{ i.state }}</span></td><td>{{ i.plan.name }}</td>
+<td>{{ i.expires|date:"Y-m-d H:i" }}</td><td>{{ i.created_at|date:"Y-m-d H:i" }}</td></tr>
+{% empty %}<tr><td colspan="7" class="muted">No licenses match.</td></tr>{% endfor %}</tbody></table>
+{% include "console/_pager.html" %}
+{% endblock %}

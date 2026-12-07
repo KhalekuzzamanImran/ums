@@ -1,0 +1,14 @@
+{% extends "console/base.html" %}{% block title %}Signing keys{% endblock %}
+{% block content %}
+<h1>Signing keys</h1>
+<p class="muted">Public metadata only. Private keys stay in the mounted vendor environment. Trust transitions, rotation and retirement are LIC-A04 vendor policy and are not managed here.</p>
+<div class="card"><h2 style="margin-top:0">Mounted signer</h2>
+{% if signer %}Key <code>{{ signer.key_id }}</code>, public key <code>{{ signer.public_key }}</code>, SHA-256 <code>{{ signer.fingerprint }}</code>
+{% if signer_registered %}<span class="badge on">Registered</span>{% else %}<span class="badge off">Not registered</span>{% endif %}
+{% else %}<span class="badge off">Unavailable</span>{% endif %}</div>
+<table><thead><tr><th>Key ID</th><th>Fingerprint</th><th>Registered by</th><th>When</th><th>Notes</th></tr></thead><tbody>
+{% for k in keys %}<tr><td><code>{{ k.key_id }}</code></td><td><code>{{ k.fingerprint }}</code></td><td>{{ k.registered_by }}</td><td>{{ k.created_at|date:"Y-m-d" }}</td><td>{{ k.notes }}</td></tr>
+{% empty %}<tr><td colspan="5" class="muted">No keys registered.</td></tr>{% endfor %}</tbody></table>
+<h2>Installation verification keys</h2><p class="muted">The <code>LICENSE_VERIFICATION_KEYS</code> value for Common UMS installations.</p><pre>{{ verification }}</pre>
+{% if perms.licensing.add_signingkey %}<form method="post" class="card">{% csrf_token %}<h2 style="margin-top:0">Register public key</h2>{% include "console/_form.html" %}<button>Register</button></form>{% endif %}
+{% endblock %}

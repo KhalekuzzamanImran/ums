@@ -1,0 +1,15 @@
+{% extends "console/base.html" %}{% block title %}License {{ issuance.sequence }}{% endblock %}
+{% block content %}
+<h1>License sequence {{ issuance.sequence }} <span class="badge {{ issuance.state }}">{{ issuance.state }}</span></h1>
+<div class="card">
+<div>Customer: {{ issuance.installation.customer.name }} · Installation: <a href="{% url 'console:installation' issuance.installation.pk %}">{{ issuance.installation }}</a></div>
+<div>Plan at issuance: {{ issuance.plan.name }} · Key: <code>{{ issuance.key_id }}</code> · Operator: {{ issuance.operator }} · Issued {{ issuance.created_at|date:"Y-m-d H:i" }} UTC</div>
+<div>Expires: {{ issuance.expires|date:"Y-m-d H:i" }} UTC</div>
+{% if perms.licensing.export_license %}<p><a class="button" href="{% url 'console:license_export' issuance.pk %}">Download signed response</a></p>{% endif %}
+</div>
+<h2>Signed payload</h2><pre>{{ document }}</pre>
+<h2>Activation records</h2>
+<table><thead><tr><th>When</th><th>Operation</th><th>Outcome</th><th>Operator</th></tr></thead><tbody>
+{% for a in activations %}<tr><td>{{ a.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ a.operation }}</td><td><span class="badge {{ a.outcome }}">{{ a.outcome }}</span></td><td>{{ a.operator }}</td></tr>
+{% empty %}<tr><td colspan="4" class="muted">Issued outside the activation workflow.</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "console/base.html" %}{% block title %}Entitlement plans{% endblock %}
+{% block content %}
+<h1>Entitlement plans</h1>
+{% if perms.licensing.add_entitlementplan %}<p><a class="button" href="{% url 'console:plan_create' %}">New plan</a></p>{% endif %}
+<table><thead><tr><th>Name</th><th>Modules</th><th>Features</th><th>Devices</th><th>Collectors</th><th>Status</th></tr></thead><tbody>
+{% for p in plans %}<tr><td>{% if perms.licensing.change_entitlementplan %}<a href="{% url 'console:plan_edit' p.pk %}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}</td>
+<td>{{ p.modules|join:", " }}</td><td>{{ p.features|join:", " }}</td><td>{{ p.device_capacity }}</td><td>{{ p.collector_capacity }}</td>
+<td><span class="badge {{ p.active|yesno:'on,off' }}">{{ p.active|yesno:"Active,Inactive" }}</span></td></tr>
+{% empty %}<tr><td colspan="6" class="muted">No plans.</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

@@ -1,6 +1,8 @@
 # Common UMS vendor licensing authority
 
-Vendor admins manage customers, installations and entitlement templates in Django Admin.
+Vendor operators manage customers, installations, the product catalog, plans, licenses,
+activations, signing-key metadata and audit in the console at `/console/`. Django Admin
+remains available to platform superusers.
 The issuance service creates an auditable, idempotent, installation-bound Ed25519
 document compatible with the Common UMS backend v1 verifier. A signing provider is
 passed by the authorized caller. The production signer and activation transport
@@ -27,3 +29,18 @@ key trust transitions, reinstatement, grace and continuity require vendor policy
   mounted from the vendor environment. Without it the API answers 503.
 - Run the PostgreSQL concurrency test with `VENDOR_TEST_DATABASE=postgres` and
   `POSTGRES_*` pointing at a disposable database.
+
+## Console (LIC-A05..A08)
+
+- Sign in at `/console/login/`. Every page and action requires the matching
+  `licensing.*` permission (`view_`, `add_`, `change_`, plus `sign_license`,
+  `export_license` and `review_onlineactivationrequest`).
+- Offline activation or renewal: Activate / renew → paste the customer's request,
+  choose a plan and an explicit expiry → download the signed response.
+- Online activation: create an installation credential on the installation page.
+  The installation posts `{activation_request, request_id}` to
+  `/api/v1/installation/activation-requests/` with `Authorization: Installation <token>`
+  and polls `/api/v1/installation/activation-requests/<request_id>/`. An operator
+  approves or rejects it under Online requests.
+- Signing keys: register the public key of each mounted signer and copy the
+  `LICENSE_VERIFICATION_KEYS` document for installations.
