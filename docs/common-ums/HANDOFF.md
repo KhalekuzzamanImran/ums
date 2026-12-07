@@ -904,4 +904,8 @@ script trampolines broke after the directory move. Use
   electrical page (v1.20.0-rc.1, `ELECTRICAL_TOPOLOGY_API_ENABLED`,
   migration `configuration/0006`, which is not applied operationally).
 - Known limit: readings use `read_bms` (BACnet/IP), like latest widgets.
-- Next: UI-14 tenant administration APIs.
+- UI-14 tenant administration (v1.21.0-rc.1, `TENANT_ADMIN_API_ENABLED`) is
+  implemented and integrated in the frontend admin page. The proxy gained
+  `PATCH` for three admin routes only.
+- Next: rerun the ordinary `postgres` stage on the new head, then UI-04 with
+  the new switches.

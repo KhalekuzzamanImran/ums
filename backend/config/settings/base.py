@@ -160,6 +160,9 @@ DISCOVERY_API_ENABLED = env_bool("DISCOVERY_API_ENABLED", False)
 
 # Configured per-site electrical topology (read for granted users, configured by platform admins).
 ELECTRICAL_TOPOLOGY_API_ENABLED = env_bool("ELECTRICAL_TOPOLOGY_API_ENABLED", False)
+
+# Organization administration (roles, memberships, audit, settings) for tenant administrators.
+TENANT_ADMIN_API_ENABLED = env_bool("TENANT_ADMIN_API_ENABLED", False)
 REPORT_API_ENABLED = env_bool("REPORT_API_ENABLED", False)
 LICENSE_STATUS_API_ENABLED = env_bool("LICENSE_STATUS_API_ENABLED", False)
 UTILITY_ANALYTICS_API_ENABLED = env_bool("UTILITY_ANALYTICS_API_ENABLED", False)

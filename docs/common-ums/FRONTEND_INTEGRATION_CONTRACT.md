@@ -514,3 +514,41 @@ Codes in connections refer to node codes. The response is
 - Removed elements are deactivated, never deleted.
 - Each change is audited (`CONFIGURATION/ELECTRICAL_TOPOLOGY`).
 - The frontend proxy does not forward `PUT` for this route.
+
+## Tenant organization administration (v1.21.0-rc.1, UI-14)
+
+All routes are behind `TENANT_ADMIN_API_ENABLED`, which is off by default.
+
+- Send organization headers only. A site header returns 400.
+- Every route requires a current tenant membership and an
+  organization-wide grant of the matching model permission.
+- Responses are `private, no-store`.
+
+| Route | Method | Permission |
+| --- | --- | --- |
+| `admin/permissions/` | GET | `organizations.view_role`; lists only the tenant-domain permissions the caller holds organization-wide |
+| `admin/roles/` | GET, POST | `view_role`, `add_role` |
+| `admin/roles/<id>/` | PATCH | `change_role` (name, description, permissions, active) |
+| `admin/memberships/` | GET (`q`, `role`, `page`), POST | `view_organizationmembership`, `add_organizationmembership` |
+| `admin/memberships/<id>/` | PATCH | `change_organizationmembership` (role, `valid_from`, `valid_to`) |
+| `admin/memberships/<id>/revoke/` | POST | `change_organizationmembership` |
+| `admin/audit/` | GET (`category`, `action`, `outcome`, `actor`, `since`, `until`, `page`) | `audit.view_auditevent` |
+| `admin/organization/` | GET, PATCH (name, description, IANA timezone) | `view_organization`, `change_organization` |
+
+Rules:
+
+- **No escalation.** A role or membership may carry only permissions the
+  caller holds organization-wide. Permissions from the users, tenancy,
+  licensing, capabilities, credentials and edge apps are never assignable.
+  Editing a role or membership that exceeds the caller's reach is refused.
+- **No self-administration.** Callers cannot create, change or revoke their
+  own memberships.
+- **Existing members only.** Assignees must already be current members of
+  the tenant. No accounts are created and nothing is sent.
+- **Revocation fails closed.** It ends validity now, or withdraws a grant
+  that has not started. Nothing is deleted.
+- **Audited.** Every change is written as `ADMINISTRATION/*`.
+- **Minimal audit listing.** It omits source IP, user agent, change
+  payloads and metadata.
+- The frontend proxy forwards `PATCH` only for `admin/roles/<id>/`,
+  `admin/memberships/<id>/` and `admin/organization/`.

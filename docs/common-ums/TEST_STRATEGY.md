@@ -1085,6 +1085,18 @@ UI-12 and the UI-04 rerun with discovery (2026-12-07):
 | `spectacular --validate --fail-on-warn` (VERSION 1.19.0-rc.2) | UI-12 working tree | No warnings. A structural diff against v1.19.0-rc.1 shows 0 changed and 0 removed operations and components, with 1 operation and 4 components added |
 | Frontend UI-04 Playwright, dev server, `DISCOVERY_API_ENABLED=true`, fresh `ums_ui_discovery` database, operator seeded without site-view | backend `46f689b` seed; frontend `da8dc10` | 21 passed, 6 skipped |
 
+UI-14 tenant administration (2026-12-07):
+
+| Run | Snapshot | Result |
+| --- | --- | --- |
+| Focused PostgreSQL: `test_tenant_admin.py` | UI-14 working tree | 6 passed |
+| `spectacular --validate --fail-on-warn` (VERSION 1.21.0-rc.1) | UI-14 working tree | No warnings. A structural diff against v1.20.0-rc.1 shows 0 changed and 0 removed operations and components, with 11 operations and 19 components added |
+
+Found during UI-14 and fixed before commit: the membership row lock
+combined with `select_related` produced `FOR UPDATE` on nullable outer
+joins, which PostgreSQL rejects. It now locks only the membership row
+(`of=("self",)`).
+
 UI-13 electrical topology (2026-12-07):
 
 | Run | Snapshot | Result |

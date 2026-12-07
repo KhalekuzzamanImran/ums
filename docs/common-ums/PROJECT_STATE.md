@@ -272,6 +272,12 @@ Electrical topology is a candidate (OpenAPI v1.20.0-rc.1,
   `read_bms`, with an explicit status whenever a value is missing.
 - Not applied to any operational database.
 
+Tenant organization administration is a candidate (OpenAPI v1.21.0-rc.1,
+`TENANT_ADMIN_API_ENABLED`, default off). It covers roles, memberships,
+the audit trail and organization settings under organization-wide grants,
+with no escalation, no self-change, fail-closed revocation and audited
+changes. User accounts are not created through it.
+
 Qualification so far:
 
 - On 2026-12-07 the full ordinary `postgres` stage passed at `f7fb1ec`:
