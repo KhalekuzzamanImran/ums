@@ -37,6 +37,11 @@ class Buffer:
         self.connection.execute(
             "CREATE TABLE IF NOT EXISTS pending (id TEXT PRIMARY KEY, body BLOB NOT NULL)"
         )
+        # Batches the backend refused permanently are kept for operator diagnosis, never deleted.
+        self.connection.execute(
+            "CREATE TABLE IF NOT EXISTS quarantine (id TEXT PRIMARY KEY, body BLOB NOT NULL,"
+            " status INTEGER NOT NULL, reason TEXT NOT NULL, quarantined_at TEXT NOT NULL)"
+        )
         self.max_bytes = max_bytes
 
     def add(self, revision, observations):
@@ -65,6 +70,25 @@ class Buffer:
                 raise BufferFull("Pending batches retained. Collection must pause.")
             self.connection.execute("INSERT INTO pending VALUES (?, ?)", (batch_id, body))
         return batch_id
+
+    def quarantine(self, batch_id, body, status, reason):
+        from datetime import UTC, datetime
+
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.connection.execute(
+                "INSERT OR REPLACE INTO quarantine VALUES (?, ?, ?, ?, ?)",
+                (batch_id, body, int(status), str(reason)[:500], datetime.now(UTC).isoformat()),
+            )
+            self.connection.execute("DELETE FROM pending WHERE id = ? AND body = ?", (batch_id, body))
+
+    def stats(self):
+        pending, used = self.connection.execute(
+            "SELECT COUNT(*), COALESCE(SUM(length(body)), 0) FROM pending"
+        ).fetchone()
+        quarantined = self.connection.execute("SELECT COUNT(*) FROM quarantine").fetchone()[0]
+        return {"pending_batches": pending, "pending_bytes": used, "max_bytes": self.max_bytes,
+                "quarantined_batches": quarantined}
 
     def first(self):
         return self.connection.execute("SELECT id, body FROM pending ORDER BY rowid LIMIT 1").fetchone()
