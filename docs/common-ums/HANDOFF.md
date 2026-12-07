@@ -893,6 +893,12 @@ script trampolines broke after the directory move. Use
     `qualify_production.ps1 -Instance <name> -HttpsPort <p> -HttpPort <p>`
     once at least 3 GiB is free beside it.
 - `qualify_distributed.ps1` also waits for memory.
-- Next: integrate UI-08..UI-11 in the frontend. Then implement UI-12
-  utility mapping, UI-13 electrical topology and UI-14 tenant
-  administration.
+- UI-08..UI-11 are integrated in the frontend (`da8dc10`, `9d746a5`).
+- UI-04 was rerun with discovery on: 21 passed and 6 skipped (dev server).
+  Database `ums_ui_discovery` (55432) was kept for reruns.
+- `e2e/discovery.spec.ts` is not yet run. Claude Code stopped the isolated
+  servers for low memory.
+- UI-12 `workspace/utility-dashboards/` (v1.19.0-rc.2) is implemented and
+  integrated in the frontend utilities page.
+- Next: UI-13 electrical topology (model, API, frontend), then UI-14
+  tenant administration.

@@ -18,6 +18,7 @@
 from api.organization_scope import resolve_organization_scope, resolve_tenant
 from api.release import ReleaseControlledView
 from apps.capabilities.effective import BMS_TELEMETRY
+from apps.catalog.models import Utility
 from apps.configuration.models import EquipmentAsset
 from apps.devices.models import BacnetController, Device
 from apps.metrics.models import DeviceModelMetric
@@ -27,6 +28,8 @@ from apps.reports.models import ReportArtifact, ReportDefinition, ReportRun
 from apps.reports.services.access import may_run_organization_report
 from apps.tenancy.models import TenantMembership
 from apps.workspace.operation_queries import _authorized_devices
+from apps.workspace.services import _published, navigation
+from apps.workspace.template_catalog import TEMPLATE_PREFIX, TEMPLATES
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.db.models import F, Q
 from django.urls import path
@@ -601,10 +604,86 @@ class SearchView(DiscoveryView):
         }
 
 
+class UtilityReference(serializers.Serializer):
+    id = serializers.UUIDField()
+    code = serializers.CharField()
+    name = serializers.CharField()
+    description = serializers.CharField()
+
+
+class UtilityDashboardLink(serializers.Serializer):
+    code = serializers.CharField()
+    label = serializers.CharField()
+    template = serializers.CharField()
+
+
+class UtilityDashboardEntry(serializers.Serializer):
+    utility = UtilityReference()
+    dashboards = UtilityDashboardLink(many=True)
+
+
+class UtilityDashboardMap(serializers.Serializer):
+    results = UtilityDashboardEntry(many=True)
+
+
+def _visible_routes(items):
+    """Navigation codes and labels the caller may open in the current scope."""
+    found = {}
+    for item in items:
+        found[item["code"]] = item["label"]
+        found |= _visible_routes(item["children"])
+    return found
+
+
+class UtilityDashboardsView(DiscoveryView):
+    """Map each active catalog utility to the published utility dashboards the caller may open.
+
+    The link is declarative: a published template instance whose template declares the
+    utility. Visibility is the workspace navigation's own authorization for the current
+    organization, site or location context, so no dashboard appears that navigation hides.
+    """
+
+    @extend_schema(responses=UtilityDashboardMap)
+    def get(self, request):
+        organization, _site = resolve_organization_scope(request)
+        _member(request, organization)
+        routes = _visible_routes(navigation(request))
+        linked = {}
+        for record in _published(organization).get("templates", []):
+            template = TEMPLATES.get(record.get("template"))
+            code = record.get("instance")
+            if template is None or template.utility is None or not code:
+                continue
+            label = routes.get(TEMPLATE_PREFIX + code)
+            if label is None:
+                continue
+            linked.setdefault(template.utility, []).append(
+                {"code": code, "label": label, "template": template.code}
+            )
+        results = [
+            {
+                "utility": {
+                    "id": utility.public_id,
+                    "code": utility.code,
+                    "name": utility.name,
+                    "description": utility.description,
+                },
+                "dashboards": sorted(linked.get(utility.code, []), key=lambda item: item["label"]),
+            }
+            for utility in Utility.objects.filter(is_active=True).order_by("name")
+        ]
+        return Response({"results": results}, headers=NO_STORE)
+
+
 urlpatterns = [
     path("auth/me/workspaces/", MyWorkspacesView.as_view(), name="me-workspaces"),
     path("metric-bindings/", MetricBindingsView.as_view(), name="metric-bindings"),
     path("reports/definitions/", ReportDefinitionsView.as_view(), name="report-definitions"),
     path("reports/runs/mine/", MyReportRunsView.as_view(), name="my-report-runs"),
     path("search/", SearchView.as_view(), name="search"),
+    path(
+        "workspace/utility-dashboards/",
+        UtilityDashboardsView.as_view(),
+        name="utility-dashboards",
+    ),
 ]

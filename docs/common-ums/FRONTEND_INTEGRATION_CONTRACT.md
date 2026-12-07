@@ -439,3 +439,19 @@ Both routes need organization context (no site header) and the
 `type` is `location`, `device`, `equipment` or `controller`. Each type
 returns at most 10 hits, and only within the caller's view grant for that
 type.
+
+### `GET workspace/utility-dashboards/` (v1.19.0-rc.2, UI-12)
+
+Requires organization headers. Site and location headers are optional. The
+response is:
+
+```
+{results: [{utility: {id, code, name, description}, dashboards: [{code, label, template}]}]}
+```
+
+- Every active catalog utility is listed.
+- A dashboard is linked when a published template instance uses a template
+  that declares that utility. Labels are never matched.
+- Dashboards appear only where workspace navigation shows them to the
+  caller in the current context. Revoked grants remove them.
+- Open a dashboard at `/dashboards/<code>`.

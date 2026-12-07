@@ -1077,6 +1077,14 @@ Not run: `qualify_distributed.ps1` and `qualify_production.ps1`. Free
 memory was about 3.7 GiB, and the default production project name is held
 by an idle stack that this session did not create; see HANDOFF.
 
+UI-12 and the UI-04 rerun with discovery (2026-12-07):
+
+| Run | Snapshot | Result |
+| --- | --- | --- |
+| Focused PostgreSQL: `test_discovery.py` and `test_workspace_templates.py` | UI-12 working tree | 15 passed (`--basetemp` in the session scratchpad; the default Windows pytest temp directory was not writable) |
+| `spectacular --validate --fail-on-warn` (VERSION 1.19.0-rc.2) | UI-12 working tree | No warnings. A structural diff against v1.19.0-rc.1 shows 0 changed and 0 removed operations and components, with 1 operation and 4 components added |
+| Frontend UI-04 Playwright, dev server, `DISCOVERY_API_ENABLED=true`, fresh `ums_ui_discovery` database, operator seeded without site-view | backend `46f689b` seed; frontend `da8dc10` | 21 passed, 6 skipped |
+
 During the discovery work, a defect was found and fixed before commit:
 measurement filters applied in separate `.filter()` calls on the
 multi-valued `device_model__devices` relation created independent joins.

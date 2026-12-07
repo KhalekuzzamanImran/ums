@@ -90,10 +90,15 @@ New file: `api/v1/discovery.py`, behind `DISCOVERY_API_ENABLED`.
 | `metric-bindings/` | UI-09 measurement discovery |
 | `reports/definitions/` and `reports/runs/mine/` | UI-10 report definitions and history |
 | `search/` | UI-11 global search |
+| `workspace/utility-dashboards/` | UI-12 utility-to-dashboard mapping (v1.19.0-rc.2) |
+
+Frontend integration of UI-08..UI-12 is committed in ums-platform-frontend.
+UI-04 was rerun with `DISCOVERY_API_ENABLED` on a fresh `ums_ui_discovery`
+database: 21 passed and 6 skipped (dev server). The seed no longer grants
+the operator site-view.
 
 Open:
 
-- UI-12 utility-to-dashboard mapping;
 - UI-13 electrical topology model and API;
 - UI-14 tenant administration APIs;
 - the distributed and production qualification stages (resource blocked).

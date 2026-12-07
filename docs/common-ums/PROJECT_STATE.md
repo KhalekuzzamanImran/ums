@@ -258,6 +258,9 @@ default off):
 - `GET /api/v1/reports/definitions/` and `GET /api/v1/reports/runs/mine/`
   cover report definition discovery and the caller's own history.
 - `GET /api/v1/search/` is a bounded, grant-scoped search.
+- `GET /api/v1/workspace/utility-dashboards/` (v1.19.0-rc.2, UI-12) maps
+  catalog utilities to published utility dashboards by template
+  declaration, under navigation authorization.
 
 Qualification so far:
 

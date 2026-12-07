@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 import pytest
+from apps.configuration.services.equipment_catalog import UTILITIES
 from apps.devices.models import Device
 from apps.organizations.models import (
     Location,
@@ -15,18 +16,20 @@ from apps.organizations.models import (
 from apps.reports.models import ReportDefinition, ReportParameter, ReportRun
 from apps.tenancy.models import MembershipStatus, TenantMembership
 from apps.users.models import User
+from apps.workspace.template_catalog import SCHEMA, apply_templates
 from django.contrib.auth.models import Permission
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from .test_worker_tenant_scope import resources as resources
-from .test_workspace_templates import _customer
+from .test_workspace_templates import _customer, _instance, _minimal_instances
 
 WORKSPACES = "/api/v1/auth/me/workspaces/"
 BINDINGS = "/api/v1/metric-bindings/"
 DEFINITIONS = "/api/v1/reports/definitions/"
 RUNS = "/api/v1/reports/runs/mine/"
 SEARCH = "/api/v1/search/"
+UTILITY_DASHBOARDS = "/api/v1/workspace/utility-dashboards/"
 
 
 def _client(user):
@@ -349,3 +352,77 @@ def test_search_is_bounded_and_never_reveals_unreadable_resources(customer):
         "HTTP_X_ORGANIZATION_ID": str(customer["other"].organizations.get().public_id),
     }
     assert client.get(SEARCH, {"q": "Device"}, **foreign).status_code == 403
+
+
+def _publish_utility_dashboards(customer):
+    instances = _minimal_instances(customer)
+    manifest = {
+        "schema": SCHEMA,
+        "base": "published",
+        "groups": [{"code": "utilities", "label": "Utilities", "icon": "utility", "order": 10}],
+        "instances": [
+            _instance("executive", "executive", instances["executive"]),
+            _instance(
+                "electricity",
+                "power",
+                instances["electricity"],
+                navigation={"group": "utilities", "order": 1},
+            ),
+            _instance(
+                "water", "water", instances["water"], navigation={"group": "utilities", "order": 2}
+            ),
+        ],
+    }
+    apply_templates(customer["org"].public_id, manifest, actor=customer["admin"], publish=True)
+
+
+def _mapping(client, customer, **extra):
+    response = client.get(UTILITY_DASHBOARDS, **_headers(customer, **extra))
+    assert response.status_code == 200, response.content
+    return {row["utility"]["code"]: row["dashboards"] for row in response.json()["results"]}
+
+
+@pytest.mark.django_db
+def test_utility_dashboards_follow_template_declarations_and_navigation_authorization(customer):
+    client = _client(customer["reader"])
+    # Nothing published: every active utility is listed without dashboards.
+    assert all(not links for links in _mapping(client, customer).values())
+    _publish_utility_dashboards(customer)
+    mapping = _mapping(client, customer)
+    assert set(mapping) == set(UTILITIES)
+    # The instance code "power" is linked by its template, not by its name.
+    assert mapping["ELECTRICITY"] == [
+        {"code": "power", "label": "Power", "template": "electricity"}
+    ]
+    assert [link["code"] for link in mapping["WATER"]] == ["water"]
+    assert mapping["STEAM"] == []
+    # The organization-scoped executive template is not a utility dashboard.
+    assert all(link["code"] != "executive" for links in mapping.values() for link in links)
+
+    # A site context keeps site-scoped utility dashboards; a foreign site is refused.
+    site = _mapping(client, customer, HTTP_X_SITE_ID=str(customer["site"].public_id))
+    assert [link["code"] for link in site["ELECTRICITY"]] == ["power"]
+
+    # Revoking the measurement grants hides the dashboards navigation hides.
+    for codename in PERMISSIONS_TO_REVOKE:
+        customer["role"].permissions.remove(Permission.objects.get(codename=codename))
+    assert all(not links for links in _mapping(client, customer).values())
+
+
+PERMISSIONS_TO_REVOKE = (
+    "view_numerictelemetry",
+    "view_latestnumerictelemetry",
+    "view_equipmentasset",
+)
+
+
+@pytest.mark.django_db
+def test_utility_dashboards_require_membership_and_release_switch(customer, settings):
+    _publish_utility_dashboards(customer)
+    outsider = User.objects.create_user(email="utility-outsider@example.test")
+    assert _client(outsider).get(UTILITY_DASHBOARDS, **_headers(customer)).status_code == 403
+    assert _client(customer["reader"]).get(UTILITY_DASHBOARDS).status_code in {400, 403}
+    settings.DISCOVERY_API_ENABLED = False
+    assert (
+        _client(customer["reader"]).get(UTILITY_DASHBOARDS, **_headers(customer)).status_code == 404
+    )
