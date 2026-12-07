@@ -33,6 +33,7 @@ DATABASES = {"default": {
     "USER": os.environ.get("POSTGRES_USER", "ums_vendor"),
     "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
     "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
+    "PORT": os.environ.get("POSTGRES_PORT", "5432"),
 }}
 if os.environ.get("VENDOR_TEST_DATABASE") == "memory":
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
