@@ -11,6 +11,7 @@ from apps.telemetry.models import QualityCode
 from apps.telemetry.services.bms_read import read_bms
 from django.conf import settings
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.db import OperationalError, connection, transaction
 from django.urls import path
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from redis.exceptions import RedisError
@@ -294,19 +295,25 @@ class AssignmentBatchView(MultiControllerView):
         data.is_valid(raise_exception=True)
         volume = sum(len(group["observations"]) for group in data.validated_data["groups"])
         try:
-            with admission.admit(*self.verified_scope, volume):
-                return Response(
-                    self.invoke(
-                        services.ingest_assignment_groups,
-                        request,
-                        collector_id,
-                        admitted_tenant=self.verified_scope[0],
-                        **data.validated_data,
-                    )
+            with (
+                admission.admit(*self.verified_scope, volume) as lease,
+                transaction.atomic(),
+            ):
+                # Work is bounded inside the lease and commits only while it is held.
+                admission.bound_statements(connection)
+                receipt = self.invoke(
+                    services.ingest_assignment_groups,
+                    request,
+                    collector_id,
+                    admitted_tenant=self.verified_scope[0],
+                    **data.validated_data,
                 )
+                lease.confirm()
+            return Response(receipt)
         except admission.AdmissionLimited as exc:
             raise Throttled(wait=exc.args[0]) from exc
-        except admission.AdmissionUnavailable as exc:
+        except (admission.AdmissionUnavailable, OperationalError) as exc:
+            # OperationalError covers a statement cancelled by the budget.
             raise EdgeAdmissionUnavailable(wait=2) from exc
 
 

@@ -5,6 +5,7 @@ from contextlib import nullcontext
 from datetime import timedelta
 from io import StringIO
 from stat import S_IMODE
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -496,7 +497,9 @@ def test_bms_collector_to_scoped_telemetry(resources, settings, hypertables, tmp
         public_id=json.loads(response.getvalue())["controller"]
     )
     root_v2 = f"/api/v1/edge/v2/{gateway.public_id}"
-    monkeypatch.setattr("apps.edge.admission.admit", lambda *_: nullcontext())
+    # Shared Redis admission is qualified separately; stand in a lease that stays held.
+    held = SimpleNamespace(confirm=lambda: None)
+    monkeypatch.setattr("apps.edge.admission.admit", lambda *_: nullcontext(held))
     machine = {"HTTP_AUTHORIZATION": f"Edge {token}", "secure": True}
     settings.EDGE_MULTI_CONTROLLER_ENABLED = False
     assert client.post(f"{root_v2}/batches/", {}, format="json", **machine).status_code == 404

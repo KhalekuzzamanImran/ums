@@ -46,12 +46,58 @@ return 0
 """
 
 
+# A reservation lives for LEASE_MS. Work under it is bounded well inside that span:
+# each SQL statement by STATEMENT_BUDGET_MS, and the commit by an ownership check that
+# requires at least COMMIT_MARGIN_MS of the lease to remain.
+LEASE_MS = 120_000
+STATEMENT_BUDGET_MS = 60_000
+COMMIT_MARGIN_MS = 10_000
+
+# True only while this request's own reservation exists with enough time left.
+OWNS = """
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local expires = redis.call('ZSCORE', KEYS[1], ARGV[1])
+if expires and tonumber(expires) - now >= tonumber(ARGV[2]) then
+    return 1
+end
+return 0
+"""
+
+
 class AdmissionLimited(Exception):
     pass
 
 
 class AdmissionUnavailable(Exception):
     pass
+
+
+class Lease:
+    """A request's own concurrency reservation; released only by its holder."""
+
+    def __init__(self, store, key, member):
+        self.store, self.key, self.member = store, key, member
+
+    def confirm(self):
+        """Raise unless the reservation is still held with the commit margin remaining.
+
+        Call it as the last step inside the ingestion transaction: an expired lease
+        rolls the work back instead of committing alongside a successor request.
+        """
+        try:
+            owned = self.store.eval(OWNS, 1, self.key, self.member, COMMIT_MARGIN_MS)
+        except RedisError as exc:
+            raise AdmissionUnavailable from exc
+        if not owned:
+            raise AdmissionUnavailable("Concurrency lease expired before commit.")
+
+
+def bound_statements(connection):
+    """Bound every statement of the current transaction to the statement budget."""
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL statement_timeout = %s", [STATEMENT_BUDGET_MS])
 
 
 @lru_cache(maxsize=4)
@@ -80,7 +126,7 @@ def admit(tenant_id, collector_id, observations):
             collector_volume,
             tenant_volume,
             concurrency,
-            120_000,
+            LEASE_MS,
             lease,
         )
     except (RedisError, ValueError) as exc:
@@ -88,7 +134,7 @@ def admit(tenant_id, collector_id, observations):
     if wait:
         raise AdmissionLimited(wait)
     try:
-        yield
+        yield Lease(store, leases, lease)
     finally:
         # Expiry also recovers slots after a worker dies.
         with suppress(RedisError):
