@@ -26,7 +26,11 @@ class Command(BaseCommand):
         mode.add_argument("--export", action="store_true")
         mode.add_argument("--import-response", type=Path)
         mode.add_argument("--status", action="store_true")
-        mode.add_argument("--sync", action="store_true")
+        mode.add_argument(
+            "--sync",
+            action="store_true",
+            help="Deprecated unauthenticated exchange; refused unless explicitly enabled.",
+        )
         mode.add_argument("--submit", action="store_true", help="Queue for vendor review.")
         mode.add_argument("--poll", type=UUID, metavar="REQUEST_ID")
         parser.add_argument("--request-id", type=UUID, help="Reuse a request ID when retrying.")

@@ -58,8 +58,9 @@ BMS TimescaleDB workflow passed. See [test strategy](TEST_STRATEGY.md).
 - `python backend/manage.py license_installation` prints or establishes the
   stable vendor enrollment UUID. The import service accepts client-configured
   Ed25519 public keys, a canonical signed payload and the expected tenant.
-  Use `license_exchange --sync` for vendor HTTPS activation or renewal. The
-  installation sets `LICENSE_VENDOR_ENDPOINT`. The platform-only status route remains behind its qualification switch.
+  Use `license_exchange --submit` and `--poll` with
+  `LICENSE_VENDOR_QUEUE_ENDPOINT` for vendor HTTPS activation or renewal.
+  `--sync` is deprecated and gated off (see LICENSING_ARCHITECTURE). The platform-only status route remains behind its qualification switch.
 
 - Save a workspace draft or publish a new immutable organization revision with
   `python backend/manage.py configure_workspace workspace.json --actor ADMIN_UUID --organization ORGANIZATION_UUID`.

@@ -63,6 +63,46 @@ expects. The backend client for that queue:
 - The installation never chooses a plan or term. The vendor operator
   decides in the console.
 
+**Supported workflow (owner decision, 2026-12-07):**
+1. The installation submits an authenticated request.
+2. The vendor validates the installation identity and records the request.
+3. An authorized operator approves or rejects it.
+4. A signed license is issued.
+5. The installation polls.
+6. The backend imports only after signature, installation, tenant and
+   trusted-key validation.
+
+**`--sync` is deprecated.** The installation inventory found no consumer:
+no scheduled task, script, frontend or sibling application calls it.
+- It stays only as an explicitly gated interface.
+  `LICENSE_LEGACY_EXCHANGE_ENABLED` defaults to off, and while it is off
+  the command refuses before any export or connection.
+- The platform status route reports `vendor_connectivity: UNKNOWN` when
+  the queue endpoint is configured, or when the legacy exchange is enabled
+  and configured.
+- Remove `--sync` once no installation sets the flag.
+
+Qualification:
+- Backend (`tests/test_license_transport.py`):
+  - the credential header, HTTPS only, and verification on;
+  - an untrusted certificate (Track E);
+  - pending and rejected states;
+  - only `ISSUED` imported;
+  - contract and status refusals;
+  - 503 and a refused connection reported as unavailability, with no
+    import;
+  - a tampered payload, a foreign installation and an untrusted signing
+    key rejected by the real import, with nothing installed;
+  - the legacy gate.
+- License server (`test_console.py`):
+  - idempotent duplicates and a reused-ID conflict (409);
+  - rejection with reason;
+  - ownership: 403 for a foreign binding, 404 for another installation's
+    request;
+  - plain HTTP refused and bad credentials (401).
+- The automatic approval in `qualification_server.py` runs only on the
+  in-memory database and is never part of the vendor console or API.
+
 Vendor decisions still required are the authenticated revocation feed and
 state-transition rules, the permitted verification-key distribution and
 revocation process, and the operation-level rules for expired, grace and

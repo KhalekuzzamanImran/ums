@@ -109,5 +109,6 @@ Open:
   `UMS_QUALIFY_TRACK_E=1 EDGE_TEST_DISPOSABLE_REDIS_URL=redis://127.0.0.1:<port>/0`
   with `tests/test_track_e_integration.py`. It needs at least 3.25 GiB free
   and skips itself below that;
-- decide whether `license_exchange --sync` (bare exchange) is retired in
-  favour of the queue client. No vendor endpoint serves it today.
+- remove the deprecated `license_exchange --sync` once no installation
+  enables `LICENSE_LEGACY_EXCHANGE_ENABLED` (decided 2026-12-07: queue
+  workflow only).

@@ -51,7 +51,17 @@ def _exchange(document):
         connection.close()
 
 
+class LegacyExchangeDisabled(PermissionError):
+    """The deprecated unauthenticated exchange is not enabled for this installation."""
+
+
 def synchronize_license(*, tenant_id, actor):
+    """Deprecated bare exchange. Use the authenticated queue (`submit_online_activation`)."""
+    if not settings.LICENSE_LEGACY_EXCHANGE_ENABLED:
+        raise LegacyExchangeDisabled(
+            "The unauthenticated license exchange is deprecated and disabled; use "
+            "license_exchange --submit and --poll with the vendor activation queue."
+        )
     request = export_request(tenant_id=tenant_id, actor=actor)
     response = _exchange(request)
     return accept_response(response, tenant_id=tenant_id, actor=actor)

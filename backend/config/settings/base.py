@@ -282,7 +282,10 @@ CACHES = {
 }
 
 LICENSE_VERIFICATION_KEYS = env("LICENSE_VERIFICATION_KEYS", "{}")
+# Deprecated: the unauthenticated bare exchange behind `license_exchange --sync`. No
+# vendor authority serves it; it is refused unless explicitly re-enabled.
 LICENSE_VENDOR_ENDPOINT = env("LICENSE_VENDOR_ENDPOINT", "")
+LICENSE_LEGACY_EXCHANGE_ENABLED = env_bool("LICENSE_LEGACY_EXCHANGE_ENABLED", False)
 # Vendor online activation queue (ums-license-server LIC-A07). The installation
 # credential is read from a file mounted by the deployment; an optional CA file adds
 # a private trust anchor while hostname and certificate verification stay on.

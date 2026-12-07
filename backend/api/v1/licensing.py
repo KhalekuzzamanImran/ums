@@ -29,7 +29,8 @@ class LicenseStatusView(ReleaseControlledView):
                 "tenant_id": tenant.public_id,
                 "license_state": evaluation.status,
                 "vendor_connectivity": "UNKNOWN"
-                if settings.LICENSE_VENDOR_ENDPOINT
+                if settings.LICENSE_VENDOR_QUEUE_ENDPOINT
+                or (settings.LICENSE_LEGACY_EXCHANGE_ENABLED and settings.LICENSE_VENDOR_ENDPOINT)
                 else "UNCONFIGURED",
             },
             headers={"Cache-Control": "private, no-store"},
