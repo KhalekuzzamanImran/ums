@@ -36,3 +36,8 @@ DATABASES = {"default": {
 }}
 if os.environ.get("VENDOR_TEST_DATABASE") == "memory":
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
+# The machine API requires HTTPS behind a proxy that sets X-Forwarded-Proto.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+VENDOR_ALLOW_INSECURE_API = os.environ.get("VENDOR_ALLOW_INSECURE_API") == "true"
+if os.environ.get("VENDOR_TEST_DATABASE") == "postgres":
+    DATABASES["default"]["TEST"] = {"NAME": "test_ums_vendor"}

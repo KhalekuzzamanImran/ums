@@ -4,14 +4,13 @@ from getpass import getpass
 from pathlib import Path
 from uuid import UUID
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from django.contrib.auth import authenticate
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.core.management.base import BaseCommand, CommandError
 
 from licensing.activation import parse_request
 from licensing.issuance import issue, response
+from licensing.signing import SignerUnavailable, configured_signer
 
 
 class Command(BaseCommand):
@@ -31,12 +30,7 @@ class Command(BaseCommand):
             actor = authenticate(username=options["operator"], password=getpass("Vendor operator password: "))
             if actor is None or not actor.has_perm("licensing.sign_license"):
                 raise PermissionDenied
-            key_file = Path(os.environ["VENDOR_SIGNING_KEY_FILE"])
-            key_id = os.environ["VENDOR_SIGNING_KEY_ID"]
-            with key_file.open("rb") as stream:
-                key = load_pem_private_key(stream.read(16384), password=None)
-            if not isinstance(key, Ed25519PrivateKey) or not 1 <= len(key_id) <= 80:
-                raise ValueError("Invalid Ed25519 signer or key identifier.")
+            key_id, key = configured_signer()
             with options["activation_request"].open("rb") as stream:
                 activation = parse_request(stream.read(4097))
             record = issue(
@@ -49,6 +43,6 @@ class Command(BaseCommand):
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
                 json.dump(response(record), stream)
                 stream.write("\n")
-        except (KeyError, OSError, PermissionDenied, ObjectDoesNotExist, ValueError) as exc:
+        except (KeyError, OSError, SignerUnavailable, PermissionDenied, ObjectDoesNotExist, ValueError) as exc:
             raise CommandError("Issuance or export failed. Retry with the same request ID after correcting the error.") from exc
         self.stdout.write(self.style.SUCCESS(f"Exported license sequence {record.sequence}."))
