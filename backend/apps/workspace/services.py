@@ -294,17 +294,40 @@ def validate_workspace(organization, definition):
         )
 
 
+class RevisionConflict(Exception):
+    """The caller edited a revision that is no longer the latest one."""
+
+    def __init__(self, latest_version):
+        super().__init__("The workspace changed since this revision was loaded.")
+        self.latest_version = latest_version
+
+
+_UNCHECKED = object()
+
+
 @transaction.atomic
-def save_workspace(organization_id, definition, *, actor, publish=False):
+def save_workspace(
+    organization_id, definition, *, actor, publish=False, expected_version=_UNCHECKED
+):
+    """Validate and append an immutable revision.
+
+    ``expected_version`` (the latest version the editor loaded, or ``None``
+    when none existed) is compared after the organization row is locked, so
+    two concurrent editors cannot both succeed from the same base revision.
+    """
     if not (actor.is_active and actor.is_superuser):
         raise PermissionDenied
     organization = Organization.objects.select_for_update().get(
         public_id=organization_id, is_active=True, tenant__status="ACTIVE"
     )
-    validate_workspace(organization, definition)
     latest = (
         WorkspaceRevision.objects.filter(organization=organization).order_by("-version").first()
     )
+    if expected_version is not _UNCHECKED and (latest.version if latest else None) != (
+        expected_version
+    ):
+        raise RevisionConflict(latest.version if latest else None)
+    validate_workspace(organization, definition)
     revision = WorkspaceRevision.objects.create(
         organization=organization,
         version=latest.version + 1 if latest else 1,

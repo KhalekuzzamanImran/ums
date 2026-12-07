@@ -221,3 +221,5 @@ phase awaiting verification. The previous QUAL-05 results continue to
 apply to the unchanged recovery harness and its tested dataset.
 
 | UI-05 Tenant discovery | `api/v1/auth/views.py::MyTenantsView`, OpenAPI v1.16.0-rc.1 | `tests/test_tenant_discovery.py` focused PostgreSQL pass; full stage pending |
+
+| UI-06 Dashboard editor persistence | `api/v1/workspace_editor.py`, `save_workspace(expected_version=...)`, OpenAPI v1.17.0-rc.1 | `tests/test_workspace_editor.py` focused PostgreSQL pass; full stage pending |

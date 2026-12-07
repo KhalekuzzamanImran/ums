@@ -151,6 +151,8 @@ BMS_TELEMETRY_API_ENABLED = env_bool("BMS_TELEMETRY_API_ENABLED", False)
 WORKSPACE_API_ENABLED = env_bool("WORKSPACE_API_ENABLED", False)
 # Additive identity-scoped tenant discovery for the platform frontend.
 TENANT_DISCOVERY_API_ENABLED = env_bool("TENANT_DISCOVERY_API_ENABLED", False)
+# Platform-superuser workspace draft/publication API for the dashboard editor.
+WORKSPACE_EDITOR_API_ENABLED = env_bool("WORKSPACE_EDITOR_API_ENABLED", False)
 REPORT_API_ENABLED = env_bool("REPORT_API_ENABLED", False)
 LICENSE_STATUS_API_ENABLED = env_bool("LICENSE_STATUS_API_ENABLED", False)
 UTILITY_ANALYTICS_API_ENABLED = env_bool("UTILITY_ANALYTICS_API_ENABLED", False)

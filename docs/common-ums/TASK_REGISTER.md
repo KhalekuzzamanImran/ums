@@ -59,3 +59,9 @@ production WAL storage selection and a representative recovery drill.
 Status: candidate implemented, focused PostgreSQL tests passed. Route
 `GET /api/v1/auth/me/tenants/` behind `TENANT_DISCOVERY_API_ENABLED`.
 Next: include it in the next full ordinary `postgres` stage run.
+
+## UI-06 workspace revision API (2026-12-07)
+
+Status: candidate implemented, focused PostgreSQL tests passed.
+`GET/POST /api/v1/workspace/revisions/` behind
+`WORKSPACE_EDITOR_API_ENABLED`, with optimistic `base_version` conflicts.

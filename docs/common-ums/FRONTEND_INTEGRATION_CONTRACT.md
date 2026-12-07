@@ -316,3 +316,29 @@ additive to 1.15.0-rc.1. It adds one path and the `AccessibleTenant` and
 - The route sits behind the default-off `TENANT_DISCOVERY_API_ENABLED` switch.
   While the switch is off it returns 404, and clients fall back to entering a
   provisioned tenant UUID.
+
+## Workspace revision editing (v1.17.0-rc.1, UI-06)
+
+[OpenAPI v1.17.0-rc.1](openapi/v1.17.0-rc.1-workspace-editor.yaml) is
+additive to 1.16.0-rc.1. It adds one path and three components.
+
+- `GET workspace/revisions/` returns `latest` and `published`, each either
+  null or `{public_id, version, published_at, created_at, definition}`.
+  Drafts are revisions with a null `published_at`. Published and draft
+  revisions stay distinct and immutable.
+- `POST workspace/revisions/` takes `{definition, base_version, publish}`.
+  `base_version` is the `latest.version` the editor loaded, or null when none
+  existed. The server compares it after locking the organization. A stale
+  value returns **409** with `latest_version` and persists nothing. A valid
+  request returns **201** and appends a new revision. `publish: true` makes
+  it the published revision.
+- The definition is validated by the same `save_workspace` service as the
+  `configure_workspace` command: declared routes, kinds, layout overlap and
+  organization-owned device and measurement bindings. A failure returns 400.
+- Access is limited to platform superusers with a current membership in the
+  tenant, in organization context only. Site or location context returns 403.
+  Writes are audited as `DRAFT` and `PUBLISH`. The switch
+  `WORKSPACE_EDITOR_API_ENABLED` is default off.
+- Discarding unsaved changes is client-side: reload `latest`. No delete or
+  rollback operation exists. To restore an earlier layout, publish its
+  definition as a new revision.

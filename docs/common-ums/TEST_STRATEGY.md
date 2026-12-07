@@ -998,3 +998,16 @@ independence, bounded truncation and the release switch.
 confirms that every v1.15.0-rc.1 path, operation and component is
 unchanged. The full ordinary `postgres` stage has not been rerun on this
 change.
+
+### Workspace editor candidate (UI-06)
+
+On 2026-12-07, after `5b363cd` with local changes, the focused run passed
+27 tests in 42.06 seconds on the disposable qualification PostgreSQL. The
+run covered `test_workspace_editor.py`, `test_workspace.py`,
+`test_workspace_templates.py` and `test_tenant_discovery.py`. The editor
+tests cover distinct draft and publish revisions and their audit, 409 on a
+stale base without persistence, the service-level check under lock,
+backend binding validation, denial of non-superusers, non-members and
+foreign organizations, organization-only context and the release switch.
+OpenAPI v1.17.0-rc.1 validated without warnings and is additive to
+v1.16.0-rc.1.

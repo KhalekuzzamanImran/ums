@@ -152,3 +152,5 @@ identity at request, generation and download time.
 | Route | Method | Switch | Scope | Evidence |
 | --- | --- | --- | --- | --- |
 | `/api/v1/auth/me/tenants/` | GET | `TENANT_DISCOVERY_API_ENABLED` (default off) | Authenticated identity; current memberships only; no tenant header | `backend/tests/test_tenant_discovery.py` (10 PostgreSQL cases) |
+
+| `/api/v1/workspace/revisions/` | GET, POST | `WORKSPACE_EDITOR_API_ENABLED` (default off) | Platform superuser + tenant membership, organization context; optimistic `base_version` (409) | `backend/tests/test_workspace_editor.py` (7 PostgreSQL cases) |

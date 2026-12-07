@@ -14,4 +14,5 @@ urlpatterns = [
     path("v1/", include("api.v1.equipment_analytics_dashboards")),
     path("v1/", include("api.v1.workspace_templates")),
     path("v1/", include("api.v1.onboarding")),
+    path("v1/", include("api.v1.workspace_editor")),
 ]
