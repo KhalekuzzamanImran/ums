@@ -799,3 +799,52 @@ coverage, exit 0). This run exercised the mounted v1 and multi-controller
 v2 assertions. The vendor authority, platform frontend and independent
 collector now have separate sibling repositories. Their respective README
 files describe the local foundation and remaining integration work.
+
+Ordinary PostgreSQL at `3d3deb1` passed 148 tests and three subtests in
+356.28 seconds with 87% statement coverage and exit 0. Two TimescaleDB cases
+were deselected. The Redis integration test was skipped in that database run.
+A separate disposable Redis run passed three cases, including forced lease
+expiry and verification that a delayed release leaves the successor lease
+intact. That test does not measure overlapping Gunicorn requests. The
+transaction-level collector lock is still the database serialization guard.
+
+The historical TimescaleDB stage at the same application source passed two
+tests in 80.54 seconds with 52% focused coverage, exit 0. The full distributed
+run started with 4.8 GB free host memory and verified the isolated Redis and
+PostgreSQL services. Final production and distributed acceptance remain open.
+
+## Resume point: parallel product delivery (2026-12-07)
+
+### Backend (`feature/refactoring`)
+
+**Concurrency lease.** Fixed in `c0f48f8`. Before the fix, a v2 batch
+request that ran past its 120 s reservation lost its slot and could overlap
+a successor. Now:
+- each statement is bounded to 60 s;
+- the transaction commits only after an atomic Redis check that this request
+  still owns its reservation with at least 10 s left; otherwise it rolls back
+  with a retryable 503.
+
+Releases were already owner-scoped: a unique member removed with `ZREM`.
+
+**Regressions on the source of `c0f48f8`:**
+- `-Stage postgres`: 151 passed, 3 skipped (the Redis-backed admission
+  tests, which need `EDGE_TEST_DISPOSABLE_REDIS_URL`), 86.7% coverage.
+- `-Stage bms-timescale`: 1 passed.
+- The Redis-backed admission tests passed separately against a disposable
+  loopback Redis.
+
+**The multi-controller v2 candidate is still not release-qualified.**
+Pending:
+- distributed, production and HTTPS five-collector performance runs;
+- recovery qualification on the current source;
+- multi-process Gunicorn quota enforcement;
+- Redis outage and recovery under load.
+
+### Sibling applications (Desktop root)
+
+| Application | Revision | Locally verified | Next task |
+| --- | --- | --- | --- |
+| `ums-license-server` | `4fc6c26` | 9 tests pass, including the cross-repository import: a vendor-issued license verified and imported by this backend, with only licensed features effective; activation API (LIC-A03) | Run the PostgreSQL concurrent-issuance test (`VENDOR_TEST_DATABASE=postgres`) |
+| `ums-platform-frontend` | `72b3e3e` | 12 Vitest tests and strict typecheck; hierarchical scope and widget renderer registry (UI-03) | `next build`, browser qualification (UI-04) and a tenant-discovery contract (UI-05) |
+| `ums-edge-collector` | `98fb6d2` | 19 unittest tests; read-only Modbus TCP, RTU over TCP, serial RTU (injected) and BACnet/IP on simulators (EDGE-C03) | SNMP and MQTT adapters (vetted dependencies), then a multi-assignment supervisor |

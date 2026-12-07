@@ -13,12 +13,14 @@ django.setup()
 from apps.capabilities.services import publish_catalog  # noqa: E402
 from apps.configuration.services.onboarding import apply_onboarding  # noqa: E402
 from apps.configuration.services.onboarding_activation import activate_onboarding  # noqa: E402
+from apps.edge.services import publish_controller  # noqa: E402
 from apps.licensing.models import Installation  # noqa: E402
 from apps.users.models import User  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
 
-def seed(count):
+def seed(count, *, multicontroller=False):
+    collector_count = min(5, count) if multicontroller else count
     actor = User.objects.get(email="qualification-admin@example.test", is_superuser=True)
     vendor = Ed25519PrivateKey.from_private_bytes(
         base64.b64decode(os.environ["UMS_HTTPS_BENCHMARK_PRIVATE_KEY"], validate=True)
@@ -54,7 +56,7 @@ def seed(count):
             "modules": ["bms"],
             "features": features,
             "device_capacity": count,
-            "collector_capacity": count,
+            "collector_capacity": collector_count,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -170,18 +172,31 @@ def seed(count):
                     "ref": f"collector_{i}",
                     "name": f"Synthetic collector {i}",
                     "site": "@site",
-                    "controllers": [f"@controller_{i}"],
+                    "controllers": [] if multicontroller else [f"@controller_{i}"],
                 }
-                for i in range(count)
+                for i in range(collector_count)
             ],
         },
         actor=actor,
     )
     collectors = [
         {"id": activated["references"][ref], "token": activated["collector_credentials"][ref]}
-        for ref in (f"collector_{i}" for i in range(count))
+        for ref in (f"collector_{i}" for i in range(collector_count))
     ]
     refs = provisioned["references"]
+    if multicontroller:
+        for collector in collectors:
+            collector["assignments"] = []
+        for index in range(count):
+            collector = collectors[index % collector_count]
+            revision = publish_controller(
+                actor=actor,
+                tenant_id=provisioned["tenant"],
+                collector_id=collector["id"],
+                controller_id=refs[f"controller_{index}"],
+                additive=True,
+            )
+            collector["assignments"].append(revision.payload["assignment_id"])
     return {
         "collectors": collectors,
         "tenant": provisioned["tenant"],
@@ -196,4 +211,4 @@ if __name__ == "__main__":
     device_count = int(os.environ["UMS_HTTPS_BENCHMARK_DEVICES"])
     if device_count not in (1, 50, 500):
         raise SystemExit("Unsupported synthetic device count.")
-    print(json.dumps(seed(device_count)))
+    print(json.dumps(seed(device_count, multicontroller=os.environ.get("UMS_HTTPS_MULTI_CONTROLLER") == "1")))

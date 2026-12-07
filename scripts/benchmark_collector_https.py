@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import socket
 import ssl
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -13,13 +14,25 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 
-def request(context, port, collector, route, payload=None, *, include_date=False):
+class LoopbackHTTPSConnection(HTTPSConnection):
+    """Dial the published IPv4 port and validate TLS for localhost."""
+
+    def connect(self):
+        raw = socket.create_connection(("127.0.0.1", self.port), timeout=self.timeout)
+        try:
+            self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+        except BaseException:
+            raw.close()
+            raise
+
+
+def request(context, port, collector, route, payload=None, *, include_date=False, version=1):
     collector_id, token = collector
-    conn = HTTPSConnection("localhost", port, context=context, timeout=30)
+    conn = LoopbackHTTPSConnection("localhost", port, context=context, timeout=30)
     try:
         conn.request(
             "GET" if payload is None else "POST",
-            f"/api/v1/edge/v1/{collector_id}/{route}/",
+            f"/api/v1/edge/v{version}/{collector_id}/{route}/",
             body=None if payload is None else json.dumps(payload),
             headers={"Authorization": f"Edge {token}", "Content-Type": "application/json"},
         )

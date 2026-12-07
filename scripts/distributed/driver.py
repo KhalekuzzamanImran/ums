@@ -27,6 +27,7 @@ from django.utils import timezone  # noqa: E402
 EXCHANGE = Path("/qualification")
 STATE = EXCHANGE / "state.json"
 EVIDENCE = EXCHANGE / "evidence"
+CALCULATION_PERIOD = EXCHANGE / "calculation_period.json"
 QUEUES = ("scheduler", "operations", "notifications", "business", "reports", "telemetry")
 
 
@@ -758,6 +759,7 @@ def calculations():
     analyst = User.objects.get(email="analyst@scenario-utility.test")
     common = (current["tenant"], current["organization"])
     period = (start.isoformat(), end.isoformat())
+    CALCULATION_PERIOD.write_text(json.dumps(period), encoding="utf-8")
     indicator_tasks = [
         calculate_indicator.delay(
             *common, refs["genset_intensity"], str(analyst.public_id), *period
@@ -999,8 +1001,12 @@ def throughput():
         "operations",
         lambda: [evaluate_numeric_rule.delay(common[0], str(rule.public_id)) for _ in range(200)],
     )
-    end = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=6)
-    period = ((end - timedelta(hours=1)).isoformat(), end.isoformat())
+    if CALCULATION_PERIOD.exists():
+        # Reuse the seeded period even when earlier qualification phases cross an hour.
+        period = tuple(json.loads(CALCULATION_PERIOD.read_text(encoding="utf-8")))
+    else:
+        end = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=6)
+        period = ((end - timedelta(hours=1)).isoformat(), end.isoformat())
     burst(
         "calculations",
         "business",

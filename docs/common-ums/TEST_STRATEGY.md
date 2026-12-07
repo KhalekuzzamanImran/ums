@@ -947,3 +947,37 @@ production worker. The download returned the same SHA-256 before and
 after restarting the API and operations worker. The anonymous download
 returned 401. The [combined smoke run](evidence/https-smoke-78354d2.json)
 finished in 318.9 seconds with exit and teardown codes both 0.
+
+## Collector rate isolation at `1f03b1e`
+
+DRF's initial throttling classified requests as anonymous because the
+collector service validates the Edge credential inside the endpoint.
+Collectors behind a shared source consequently shared one 30/minute
+bucket. The collector throttle now distinguishes verified machine
+identities while preserving the existing anonymous source budget for
+invalid credentials. The operation still verifies the credential under
+its transaction lock.
+
+PostgreSQL passed 147 tests and three subtests, with two deselected,
+in 293.87 seconds. Ordinary statement coverage displayed 87%
+(12,547 measured and 1,667 missed). The new mounted regression checks
+independent verified budgets and the shared invalid-source limit.
+Strict validation matched frozen OpenAPI 1.14.0-rc.1, and migration
+autodetection found no changes.
+
+The [50-device HTTPS run](evidence/https-50-1f03b1e.json) passed on the
+same application source. All three 4,000-observation sweeps completed
+within the 30-second cadence, in 15.27–15.83 seconds each, at
+252.74–261.90 observations/s while active. Each sweep recorded 50
+successful requests and zero failures. All 50 stored receipts matched
+and all 50 fresh-ID replay batches deduplicated their events. Authorized
+private report bytes persisted through the application and worker restart.
+
+### Multi-controller edge admission candidate
+
+At parent `1f03b1e`, with local candidate changes, two focused admission tests passed
+in 0.34 seconds using one loopback-only disposable Redis 7 container limited to 64 MiB.
+The tests cover Redis reservation across threads, collector and tenant budgets,
+cross-tenant isolation, concurrency slot release and an injected store outage.
+The mounted BACnet v2 scenarios and cross-process production backpressure remain
+unqualified. The workstation preflight was below the 3 GiB minimum.

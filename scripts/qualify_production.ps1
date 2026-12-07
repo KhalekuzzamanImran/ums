@@ -5,20 +5,29 @@ param(
     [ValidateSet(0, 1, 50, 500)]
     [int]$BenchmarkDevices = 0,
     [ValidateRange(1, 20)]
-    [int]$BenchmarkSweeps = 3
+    [int]$BenchmarkSweeps = 3,
+    [ValidatePattern('^[a-z0-9]{1,16}$')]
+    [string]$Instance,
+    [ValidateRange(49152, 65535)]
+    [int]$HttpsPort = 58443,
+    [ValidateRange(49152, 65535)]
+    [int]$HttpPort = 58080,
+    [switch]$MultiController
 )
 
 # Disposable qualification of the production image and Compose stack
 # (infrastructure/production). Synthetic secrets, a self-signed certificate and
-# loopback-only ports; only the `common-ums-production-qual` project is created
+# loopback-only ports; only the qualification project for this instance is created
 # and removed. Never point this at customer infrastructure.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$project = 'common-ums-production-qual'
+$project = if ($Instance) { "common-ums-production-qual-$Instance" } else { 'common-ums-production-qual' }
 $composeFile = 'infrastructure/production/compose.production.yml'
 $results = [ordered]@{}
-$https = 'https://localhost:58443'
-$connect = @('--resolve', 'localhost:58443:127.0.0.1', '--noproxy', '*')
+$https = "https://localhost:$HttpsPort"
+$connect = @('--resolve', "localhost:${HttpsPort}:127.0.0.1", '--noproxy', '*')
+if ($HttpPort -eq $HttpsPort) { throw 'HTTP and HTTPS qualification ports must be distinct.' }
+if ($MultiController -and -not $BenchmarkDevices) { throw 'Specify a device count for v2 load.' }
 
 function Invoke-Compose {
     param([string[]]$Arguments, [switch]$AllowFailure)
@@ -80,7 +89,7 @@ try {
     $results['working_tree_modified'] = $dirty
 
     # 1. Locked, non-root production image.
-    $image = "common-ums:qual-$commit"
+    $image = if ($Instance) { "common-ums:qual-$commit-$Instance" } else { "common-ums:qual-$commit" }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     & docker build -f infrastructure/docker/Dockerfile.production -t $image .
     if ($LASTEXITCODE -ne 0) { throw 'Production image build failed.' }
@@ -120,8 +129,8 @@ print(json.dumps({
         "UMS_ENV_FILE=$($script:envFile)"
         "UMS_TLS_DIRECTORY=$(Join-Path $work 'tls')"
         "UMS_BACKUP_DIRECTORY=$(Join-Path $work 'backups')"
-        'UMS_HTTPS_BIND=127.0.0.1:58443'
-        'UMS_HTTP_BIND=127.0.0.1:58080'
+        "UMS_HTTPS_BIND=127.0.0.1:$HttpsPort"
+        "UMS_HTTP_BIND=127.0.0.1:$HttpPort"
         "POSTGRES_PASSWORD=$($secrets.POSTGRES_PASSWORD)"
         "REDIS_PASSWORD=$($secrets.REDIS_PASSWORD)"
         "DJANGO_SECRET_KEY=$($secrets.DJANGO_SECRET_KEY)"
@@ -133,6 +142,11 @@ print(json.dumps({
         'GUNICORN_THREADS=2'
         "LICENSE_VERIFICATION_KEYS=$licenseKeys"
         "EDGE_API_ENABLED=$([bool]$BenchmarkDevices)"
+        "EDGE_MULTI_CONTROLLER_ENABLED=$([bool]$MultiController)"
+        'EDGE_INGESTION_REQUESTS_PER_MINUTE=60'
+        'EDGE_INGESTION_COLLECTOR_OBSERVATIONS_PER_MINUTE=24000'
+        'EDGE_INGESTION_TENANT_OBSERVATIONS_PER_MINUTE=120000'
+        'EDGE_INGESTION_CONCURRENCY=2'
         "REPORT_API_ENABLED=$([bool]$BenchmarkDevices)"
         'RELEASE_VERSION=qualification'
         "RELEASE_COMMIT=$commit"
@@ -203,7 +217,7 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
         throw "Readiness failed: $($ready.Status) $($ready.Body)"
     }
     $results['version'] = (Invoke-Https '/health/version/').Body
-    $results['http_redirect'] = (& curl.exe -s -o NUL -w '%{http_code} %{redirect_url}' 'http://127.0.0.1:58080/health/live/')
+    $results['http_redirect'] = (& curl.exe -s -o NUL -w '%{http_code} %{redirect_url}' "http://127.0.0.1:$HttpPort/health/live/")
     & curl.exe -s --cacert $certificate @connect --tlsv1.1 --tls-max 1.1 -o NUL "$https/health/live/"
     $results['tls_1_1_refused'] = ($LASTEXITCODE -ne 0)
     $results['tls_1_3'] = (& curl.exe -s --cacert $certificate @connect --tlsv1.3 -o NUL -w '%{http_code}' "$https/health/live/")
@@ -229,7 +243,6 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
     $loginBody = Join-Path $work 'login.json'
     Set-Content -LiteralPath $loginBody -Encoding ascii -Value (@{ email = 'qualification-admin@example.test'; password = $adminPassword } | ConvertTo-Json -Compress)
     $login = Invoke-Https '/api/v1/auth/login/' @('-H', 'Content-Type: application/json', '--data-binary', "@$loginBody")
-    Remove-Item -LiteralPath $loginBody
     if ($login.Status -ne 200) { throw "Login failed with $($login.Status)." }
     $token = ($login.Body | ConvertFrom-Json).access
     $auth = @('-H', "Authorization: Bearer $token")
@@ -278,23 +291,27 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
         if ($mem -lt 3MB) { throw 'Available memory is below 3 GiB before HTTPS load.' }
         $env:UMS_HTTPS_BENCHMARK_PRIVATE_KEY = $benchKey.private
         $env:UMS_HTTPS_BENCHMARK_DEVICES = [string]$BenchmarkDevices
+        $env:UMS_HTTPS_MULTI_CONTROLLER = if ($MultiController) { '1' } else { '0' }
         try {
             $seedSource = Get-Content -LiteralPath 'scripts/seed_https_benchmark.py' -Raw -Encoding utf8
-            $credentialsJson = $seedSource | & docker compose -p $project -f $composeFile --env-file $script:envFile exec -T -e UMS_HTTPS_BENCHMARK_PRIVATE_KEY -e UMS_HTTPS_BENCHMARK_DEVICES api python -
+            $credentialsJson = $seedSource | & docker compose -p $project -f $composeFile --env-file $script:envFile exec -T -e UMS_HTTPS_BENCHMARK_PRIVATE_KEY -e UMS_HTTPS_BENCHMARK_DEVICES -e UMS_HTTPS_MULTI_CONTROLLER api python -
             if ($LASTEXITCODE -ne 0) { throw 'Synthetic collector provisioning failed.' }
         } finally {
-            Remove-Item Env:UMS_HTTPS_BENCHMARK_PRIVATE_KEY, Env:UMS_HTTPS_BENCHMARK_DEVICES -ErrorAction SilentlyContinue
+            Remove-Item Env:UMS_HTTPS_BENCHMARK_PRIVATE_KEY, Env:UMS_HTTPS_BENCHMARK_DEVICES, Env:UMS_HTTPS_MULTI_CONTROLLER -ErrorAction SilentlyContinue
         }
         $fixture = ($credentialsJson -join "`n") | ConvertFrom-Json
         $credentials = @($fixture.collectors)
-        if ($credentials.Count -ne $BenchmarkDevices) {
-            throw "Synthetic collector count mismatch: expected $BenchmarkDevices, received $($credentials.Count)."
+        $collectorCount = if ($MultiController) { [math]::Min(5, $BenchmarkDevices) } else { $BenchmarkDevices }
+        if ($credentials.Count -ne $collectorCount) {
+            throw "Synthetic collector count mismatch: expected $collectorCount, received $($credentials.Count)."
         }
         $credentialPath = Join-Path $work 'collectors.json'
         $results['https_benchmark'] = [ordered]@{}
         $counts = @(1)
         if ($BenchmarkDevices -ge 50) { $counts += 50 }
         if ($BenchmarkDevices -eq 500) { $counts += 500 }
+        if ($MultiController) { $counts = @($BenchmarkDevices) }
+        $benchmarkScript = if ($MultiController) { 'scripts/benchmark_multicontroller_https.py' } else { 'scripts/benchmark_collector_https.py' }
         foreach ($count in $counts) {
             $mem = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
             if ($mem -lt 3MB) { throw "Available memory is below 3 GiB before $count-device load." }
@@ -309,6 +326,7 @@ select json_build_object(
     'database_bytes', pg_database_size(current_database()),
     'numeric_total_bytes', total_bytes,
     'numeric_index_bytes', index_bytes,
+    'persisted_numeric_observations', (select count(*) from telemetry_numeric),
     'connections', (select count(*) from pg_stat_activity where datname=current_database())
 ) from hypertable_detailed_size('telemetry_numeric')
 '@
@@ -329,7 +347,7 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
                 $sample | ConvertFrom-Json
             }
             $beforeLoad = @{ resources = (& $stats); database = (& $dbSample); queues = (& $queueSample) }
-            $samples = @(uv run --locked python scripts/benchmark_collector_https.py --collectors $credentialPath --certificate $certificate --devices $count --sweeps $sweeps)
+            $samples = @(uv run --locked python $benchmarkScript --collectors $credentialPath --certificate $certificate --port $HttpsPort --devices $count --sweeps $sweeps)
             $loadExit = $LASTEXITCODE
             $results['https_benchmark']["devices_$count"] = @{
                 before = $beforeLoad
@@ -344,9 +362,15 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
         }
         Remove-Item -LiteralPath $credentialPath
 
+        # The benchmark can outlive a normal access token. Sign in again
+        # with the same scoped fixture before checking private artifacts.
+        $reportLogin = Invoke-Https '/api/v1/auth/login/' @('-H', 'Content-Type: application/json', '--data-binary', "@$loginBody")
+        if ($reportLogin.Status -ne 200) { throw "Private report sign-in failed: $($reportLogin.Status)." }
+        $auth = @('-H', "Authorization: Bearer $(($reportLogin.Body | ConvertFrom-Json).access)")
         $reportHeaders = $auth + @('-H', "X-Tenant-ID: $($fixture.tenant)",
             '-H', "X-Organization-ID: $($fixture.organization)")
-        $sampleTime = [DateTimeOffset]::Parse($results['https_benchmark']['devices_1'].samples[0].observed_at)
+        $reportSampleCount = if ($MultiController) { $BenchmarkDevices } else { 1 }
+        $sampleTime = [DateTimeOffset]::Parse($results['https_benchmark']["devices_$reportSampleCount"].samples[0].observed_at)
         $requestPath = Join-Path $work 'report.json'
         @{
             definition_id = $fixture.definition
@@ -389,6 +413,7 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
             persisted_after_restart = $true
         }
     }
+    Remove-Item -LiteralPath $loginBody
 
     # 8. Runtime identity, workers, Beat, isolation, limits and logging.
     $results['api_uid'] = (Invoke-Compose @('exec', '-T', 'api', 'id', '-u')) -join ''

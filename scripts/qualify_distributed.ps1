@@ -67,10 +67,25 @@ function Get-ServiceForWorker {
     throw "Unexpected worker identity $Worker."
 }
 
+function Save-Evidence {
+    $files = @(& docker compose -p $project -f $composeFile @profiles exec -T beat sh -c 'ls /qualification/evidence')
+    if ($LASTEXITCODE -ne 0) { throw 'Could not list distributed evidence.' }
+    New-Item -ItemType Directory -Force -Path $EvidenceDirectory | Out-Null
+    foreach ($file in $files) {
+        if ($file -cnotmatch '^[a-z0-9_]+\.json$') { throw 'Unexpected evidence filename.' }
+        $content = & docker compose -p $project -f $composeFile @profiles exec -T beat cat "/qualification/evidence/$file"
+        if ($LASTEXITCODE -ne 0) { throw "Could not read distributed evidence $file." }
+        Set-Content -LiteralPath (Join-Path $EvidenceDirectory $file) -Value $content -Encoding utf8
+    }
+    Write-Host "Evidence directory: $EvidenceDirectory"
+}
+
 Push-Location -LiteralPath (Join-Path $PSScriptRoot '..')
 $overall = [Diagnostics.Stopwatch]::StartNew()
+$ownsProject = $false
 try {
     $existing = @(& docker ps -aq --filter "label=com.docker.compose.project=$project")
+    if ($LASTEXITCODE -ne 0) { throw 'Could not verify distributed project ownership.' }
     if ($existing.Count -ne 0) { throw "Inspect and remove the existing $project project before rerunning." }
     $memory = Get-CimInstance Win32_OperatingSystem
     Write-Host ("Host free memory {0:N1} GB of {1:N1} GB" -f ($memory.FreePhysicalMemory / 1MB), ($memory.TotalVisibleMemorySize / 1MB))
@@ -79,6 +94,7 @@ try {
     $env:UMS_DISTRIBUTED_DB_PASSWORD = [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
     $env:UMS_LICENSE_KEYS = '{}'
 
+    $ownsProject = $true
     Invoke-Compose @('up', '-d', '--wait', 'postgres', 'redis')
     Invoke-Compose @('run', '--rm', 'deps')
     Invoke-Driver 'verify'
@@ -137,29 +153,24 @@ try {
     Invoke-Driver 'throughput'
     Invoke-Driver 'observability_after_burst'
 
-    New-Item -ItemType Directory -Force -Path $EvidenceDirectory | Out-Null
-    $files = (& docker compose -p $project -f $composeFile @profiles exec -T beat sh -c 'ls /qualification/evidence') -split "`n"
-    foreach ($file in $files | Where-Object { $_ }) {
-        $content = & docker compose -p $project -f $composeFile @profiles exec -T beat cat "/qualification/evidence/$($file.Trim())"
-        Set-Content -LiteralPath (Join-Path $EvidenceDirectory $file.Trim()) -Value $content -Encoding utf8
-    }
-    Write-Host "Evidence directory: $EvidenceDirectory"
+    Save-Evidence
     $scope = if ($ThroughputOnly) { 'Focused distributed throughput' } else { 'Distributed qualification' }
     Write-Host ("{0} passed in {1:N1}s" -f $scope, $overall.Elapsed.TotalSeconds)
 } catch {
     Write-Host "Distributed qualification failed: $_"
-    foreach ($service in @('worker-a', 'worker-b', 'beat')) {
-        Write-Host "--- $service log tail ---"
-        & docker compose -p $project -f $composeFile @profiles logs --no-color --tail 40 $service
+    if ($ownsProject) {
+        try { Save-Evidence } catch { Write-Warning "Could not export partial evidence: $_" }
+        foreach ($service in @('worker-a', 'worker-b', 'beat')) {
+            Write-Host "--- $service log tail ---"
+            & docker compose -p $project -f $composeFile @profiles logs --no-color --tail 40 $service
+        }
     }
     throw
 } finally {
-    foreach ($name in @('ums-dist-crash', 'ums-dist-revoke')) {
-        $found = & docker ps -aq --filter "name=^$name$"
-        if ($found) { & docker rm -f $name | Out-Null }
+    if ($ownsProject) {
+        & docker compose -p $project -f $composeFile @profiles down -v --remove-orphans
+        Write-Host "Teardown exit code: $LASTEXITCODE"
+        Remove-Item Env:UMS_DISTRIBUTED_DB_PASSWORD, Env:UMS_LICENSE_KEYS -ErrorAction SilentlyContinue
     }
-    & docker compose -p $project -f $composeFile @profiles down -v --remove-orphans
-    Write-Host "Teardown exit code: $LASTEXITCODE"
-    Remove-Item Env:UMS_DISTRIBUTED_DB_PASSWORD, Env:UMS_LICENSE_KEYS -ErrorAction SilentlyContinue
     Pop-Location
 }
