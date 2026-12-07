@@ -248,3 +248,26 @@ off) list authorized rows across the selected scope through the same
 authorization as operational widgets. Report artifact storage keys are now
 POSIX on every host. An isolated UI-04 qualification harness (settings
 module and synthetic seed) supports real-backend browser qualification.
+
+Discovery APIs are a candidate (OpenAPI v1.19.0-rc.1, `DISCOVERY_API_ENABLED`,
+default off):
+
+- `GET /api/v1/auth/me/workspaces/` returns the accessible workspace tree
+  without any resource-view permission (UI-05/UI-08).
+- `GET /api/v1/metric-bindings/` lists readable dashboard measurements.
+- `GET /api/v1/reports/definitions/` and `GET /api/v1/reports/runs/mine/`
+  cover report definition discovery and the caller's own history.
+- `GET /api/v1/search/` is a bounded, grant-scoped search.
+
+Qualification so far:
+
+- On 2026-12-07 the full ordinary `postgres` stage passed at `f7fb1ec`:
+  175 passed and 3 skipped (Redis-only), with 87% coverage.
+- The focused `bms-timescale` stage passed (1 test).
+- `qualify_distributed.ps1` and `qualify_production.ps1` did not run. The
+  default production project name is held by an idle 2026-12-03 stack from
+  the pre-move path (`Desktop\common-ums`) that this session did not
+  create. A second instance would drop free memory below the 3 GiB floor.
+
+Utility-to-dashboard mapping, electrical topology and tenant administration
+APIs remain open.

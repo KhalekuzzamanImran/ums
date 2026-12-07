@@ -1063,3 +1063,21 @@ Browser qualification UI-04 ran against this backend. Setup:
 Result: Playwright passed 21 tests and skipped 6 desktop-only tests across
 desktop, tablet and mobile. See the frontend `PROJECT_STATE.md`. The full
 ordinary `postgres` stage has not been rerun on these changes.
+
+### Ordinary regression and discovery APIs (2026-12-07)
+
+| Run | Snapshot | Result |
+| --- | --- | --- |
+| `qualify_common_ums.ps1 -Stage postgres` | `f7fb1ec` (clean) | 175 passed, 3 skipped (Redis-only edge admission), 2 deselected, 3 subtests; 87% statement coverage (12,906 statements); 286.8 s |
+| `qualify_common_ums.ps1 -Stage bms-timescale` | `f7fb1ec` | 1 passed (BMS collector to scoped telemetry on TimescaleDB 2.32.1) |
+| Focused PostgreSQL: `test_discovery.py` (7 new), `test_operations_feed.py` and `test_tenant_discovery.py` | discovery working tree | 24 passed |
+| `spectacular --validate --fail-on-warn` (VERSION 1.19.0-rc.1) | discovery working tree | No warnings. A structural diff against v1.18.0-rc.1 shows 0 changed paths and 0 changed components, with 5 paths and 12 components added |
+
+Not run: `qualify_distributed.ps1` and `qualify_production.ps1`. Free
+memory was about 3.7 GiB, and the default production project name is held
+by an idle stack that this session did not create; see HANDOFF.
+
+During the discovery work, a defect was found and fixed before commit:
+measurement filters applied in separate `.filter()` calls on the
+multi-valued `device_model__devices` relation created independent joins.
+All device conditions now sit in one `.filter()` call.

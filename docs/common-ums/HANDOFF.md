@@ -876,3 +876,23 @@ script trampolines broke after the directory move. Use
 - Next backend action, when at least 3 GiB is available:
   `.\scripts\qualify_common_ums.ps1 -Stage postgres`, then
   `qualify_distributed.ps1` and `qualify_production.ps1`.
+
+## Discovery APIs and qualification blocker (2026-12-07)
+
+- New: `api/v1/discovery.py` (UI-08..UI-11) behind `DISCOVERY_API_ENABLED`,
+  with OpenAPI `v1.19.0-rc.1-discovery.yaml`.
+- The ordinary `postgres` stage passed at `f7fb1ec`: 175 passed, 87%
+  coverage. `bms-timescale` passed.
+- Blocker for `qualify_production.ps1` (default project name):
+  - Containers `common-ums-production-qual-*` were created 2026-12-03 from
+    `C:\Users\MdKhalekuzzamanImran\Desktop\common-ums\infrastructure\production`
+    with image `common-ums:qual-1f03b1e`. They are idle and use about
+    1.6 GB.
+  - They were not created by this session and were left untouched.
+  - Owner decision needed: approve removing that stack, or run
+    `qualify_production.ps1 -Instance <name> -HttpsPort <p> -HttpPort <p>`
+    once at least 3 GiB is free beside it.
+- `qualify_distributed.ps1` also waits for memory.
+- Next: integrate UI-08..UI-11 in the frontend. Then implement UI-12
+  utility mapping, UI-13 electrical topology and UI-14 tenant
+  administration.

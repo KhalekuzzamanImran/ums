@@ -76,3 +76,24 @@ harness comprises `config/settings/ui_qualification.py` and
 `scripts/seed_ui_qualification.py`.
 Next: run the full ordinary `postgres` stage, which includes UI-05, UI-06
 and UI-07.
+
+## Discovery APIs (2026-12-07)
+
+Status: candidate implemented. Focused PostgreSQL run: 24 passed
+(`test_discovery.py`, `test_operations_feed.py` and `test_tenant_discovery.py`).
+
+New file: `api/v1/discovery.py`, behind `DISCOVERY_API_ENABLED`.
+
+| Route | Requirement |
+| --- | --- |
+| `auth/me/workspaces/` | UI-08 accessible workspace discovery |
+| `metric-bindings/` | UI-09 measurement discovery |
+| `reports/definitions/` and `reports/runs/mine/` | UI-10 report definitions and history |
+| `search/` | UI-11 global search |
+
+Open:
+
+- UI-12 utility-to-dashboard mapping;
+- UI-13 electrical topology model and API;
+- UI-14 tenant administration APIs;
+- the distributed and production qualification stages (resource blocked).

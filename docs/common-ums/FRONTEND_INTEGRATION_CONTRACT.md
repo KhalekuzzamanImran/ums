@@ -375,3 +375,67 @@ scope.
   alerts or `MAINTENANCE_API_ENABLED` for work orders. All are default off,
   and the route returns 404 while any required switch is off.
 - Responses are `no-store`.
+
+## Discovery (v1.19.0-rc.1, UI-08..UI-11)
+
+All discovery routes are behind `DISCOVERY_API_ENABLED`, answer
+`Cache-Control: private, no-store`, and grant nothing. Every later read is
+re-authorized.
+
+### `GET auth/me/workspaces/`
+
+Send the `X-Tenant-ID` header. The response is:
+
+```
+{organizations: [{id, code, name, access, units, sites, locations, truncated}], truncated}
+```
+
+- `access` is `ORGANIZATION` or `RESTRICTED`.
+- Units, sites and locations are `{id, code, name, parent, granted}`.
+  Locations also carry `site`.
+- A site with `granted: false` is a navigation container for a location
+  grant. Select it together with the granted location.
+- `parent` is null when the parent is outside the accessible set.
+- At most 500 nodes per type and 50 organizations are returned.
+
+### `GET metric-bindings/`
+
+Requires organization headers. Optional parameters: `site`, `location`,
+`device`, `value_type` (`NUMERIC` or `STATE`), `q` and `page`. The response
+is:
+
+```
+{results: [{device: {id, code, name, site, location}, metric: {id, code, name, value_type, unit}, widget_kinds: [...]}], page, has_next}
+```
+
+`metric.id` is the device-model metric UUID used in widget bindings.
+`widget_kinds` lists only the kinds whose grants the caller holds.
+
+### Reports
+
+`GET reports/definitions/` returns:
+
+```
+{results: [{id, code, name, description, data_source, allowed_formats, default_format, requires_period, parameters: [{key, label, data_type, required, default, validation}]}]}
+```
+
+`GET reports/runs/mine/` returns:
+
+```
+{results: [{id, definition: {id, name}, run_state, output_format, requested_at, finished_at, row_count, error_code, artifact_id}]}
+```
+
+Both routes need organization context (no site header) and the
+`reports.add_reportrun` grant.
+
+### `GET search/?q=`
+
+`q` is 2–100 characters. The response is:
+
+```
+{results: [{type, id, code, name, site, location}], truncated: [types]}
+```
+
+`type` is `location`, `device`, `equipment` or `controller`. Each type
+returns at most 10 hits, and only within the caller's view grant for that
+type.
