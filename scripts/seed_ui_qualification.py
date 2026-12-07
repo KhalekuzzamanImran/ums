@@ -87,8 +87,13 @@ def seed():
     if not settings.SETTINGS_MODULE.endswith("ui_qualification"):
         raise SystemExit("Refusing to seed outside config.settings.ui_qualification.")
     database = settings.DATABASES["default"]
-    if str(database.get("PORT")) != "55432" or database.get("NAME") != "ums_ui_qualification":
-        raise SystemExit("Refusing to seed anything but the disposable UI database on 55432.")
+    # Only disposable UI databases (ums_ui_*) on the loopback qualification server.
+    if (
+        str(database.get("PORT")) != "55432"
+        or database.get("HOST") not in {"127.0.0.1", "localhost"}
+        or not str(database.get("NAME", "")).startswith("ums_ui_")
+    ):
+        raise SystemExit("Refusing to seed anything but a disposable ums_ui_* database on 55432.")
     password = os.environ["UMS_UI_PASSWORD"]
     vendor = Ed25519PrivateKey.from_private_bytes(
         base64.b64decode(os.environ["UMS_UI_VENDOR_PRIVATE_KEY"], validate=True)
@@ -121,9 +126,8 @@ def seed():
         # A rerun keeps the installed license; re-signing sequence 1 is a rejected replay.
         manifest["license"] = _license(vendor, installation, base["tenant"])
     # The platform administrator edits dashboards as an organization-wide member.
-    # A site operator must be able to discover the site it is granted (UI workspace default).
-    operator_role = next(role for role in manifest["roles"] if role["ref"] == "operator")
-    operator_role["permissions"] += ["organizations.view_site", "organizations.view_location"]
+    # The site operator keeps the scenario role exactly: it has no organizations.view_site or
+    # view_location, and the frontend discovers its granted site through auth/me/workspaces/.
     manifest["users"].append({"ref": "ui_admin", "email": ADMIN})
     manifest["memberships"].append({"user": "@ui_admin", "role": "@analyst"})
     # Evaluators run as a declared, password-less calculation identity with write grants.
