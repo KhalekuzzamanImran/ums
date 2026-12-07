@@ -241,3 +241,10 @@ UI-05 tenant discovery is a candidate. `GET /api/v1/auth/me/tenants/` sits
 behind a default-off switch. The focused PostgreSQL tests passed, and the
 additive OpenAPI v1.16.0-rc.1 candidate was generated. Milestone B remains
 open.
+
+UI-07 operations feeds are a candidate. `GET /api/v1/alerts/feed/` and
+`GET /api/v1/maintenance/work-orders/feed/` (OpenAPI v1.18.0-rc.1, default
+off) list authorized rows across the selected scope through the same
+authorization as operational widgets. Report artifact storage keys are now
+POSIX on every host. An isolated UI-04 qualification harness (settings
+module and synthetic seed) supports real-backend browser qualification.

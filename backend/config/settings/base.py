@@ -153,6 +153,8 @@ WORKSPACE_API_ENABLED = env_bool("WORKSPACE_API_ENABLED", False)
 TENANT_DISCOVERY_API_ENABLED = env_bool("TENANT_DISCOVERY_API_ENABLED", False)
 # Platform-superuser workspace draft/publication API for the dashboard editor.
 WORKSPACE_EDITOR_API_ENABLED = env_bool("WORKSPACE_EDITOR_API_ENABLED", False)
+# Organization-wide alarm and work-order feeds for operations screens (UI-07).
+OPERATIONS_FEED_API_ENABLED = env_bool("OPERATIONS_FEED_API_ENABLED", False)
 REPORT_API_ENABLED = env_bool("REPORT_API_ENABLED", False)
 LICENSE_STATUS_API_ENABLED = env_bool("LICENSE_STATUS_API_ENABLED", False)
 UTILITY_ANALYTICS_API_ENABLED = env_bool("UTILITY_ANALYTICS_API_ENABLED", False)

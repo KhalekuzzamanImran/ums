@@ -859,3 +859,20 @@ Next executable backend action, when at least 3 GiB is available:
 `qualify_distributed.ps1` and `qualify_production.ps1`. Locally, the venv
 script trampolines broke after the directory move. Use
 `uv run python -m pytest` instead of `uv run pytest`.
+
+## Operations feeds and UI-04 harness (2026-12-07)
+
+- New gated routes: `alerts/feed/` and `maintenance/work-orders/feed/`
+  (`OPERATIONS_FEED_API_ENABLED`). See the
+  [frontend contract](FRONTEND_INTEGRATION_CONTRACT.md#operations-feeds-v1180-rc1-ui-07).
+- Report artifact storage keys are POSIX on every host. This fixed missing
+  downloads on Windows hosts.
+- UI-04 harness: `config.settings.ui_qualification` and
+  `scripts/seed_ui_qualification.py`, run against a separate database on
+  55432. Procedure: `ums-platform-frontend/e2e/README.md`. Secrets are
+  generated outside the repository.
+- Frontend checkpoint `d5c59dc`: UI-04 passed 21 and skipped 6 on the dev
+  server. The production-mode HTTPS run is pending.
+- Next backend action, when at least 3 GiB is available:
+  `.\scripts\qualify_common_ums.ps1 -Stage postgres`, then
+  `qualify_distributed.ps1` and `qualify_production.ps1`.

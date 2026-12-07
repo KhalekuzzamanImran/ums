@@ -65,3 +65,14 @@ Next: include it in the next full ordinary `postgres` stage run.
 Status: candidate implemented, focused PostgreSQL tests passed.
 `GET/POST /api/v1/workspace/revisions/` behind
 `WORKSPACE_EDITOR_API_ENABLED`, with optimistic `base_version` conflicts.
+
+## UI-07 operations feeds (2026-12-07)
+
+Status: candidate implemented, focused PostgreSQL tests passed. Routes:
+`GET /api/v1/alerts/feed/` and `GET /api/v1/maintenance/work-orders/feed/`
+behind `OPERATIONS_FEED_API_ENABLED`, plus the alert or maintenance domain
+switch. Report artifact storage keys are POSIX on every host. The UI-04
+harness comprises `config/settings/ui_qualification.py` and
+`scripts/seed_ui_qualification.py`.
+Next: run the full ordinary `postgres` stage, which includes UI-05, UI-06
+and UI-07.

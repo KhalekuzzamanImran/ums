@@ -1011,3 +1011,55 @@ backend binding validation, denial of non-superusers, non-members and
 foreign organizations, organization-only context and the release switch.
 OpenAPI v1.17.0-rc.1 validated without warnings and is additive to
 v1.16.0-rc.1.
+
+### Operations feeds (UI-07), report storage keys and UI-04 harness
+
+On 2026-12-07, after `c80bb02` with local changes, a focused run passed 45
+tests in 91.01 seconds on the disposable qualification PostgreSQL. It
+covered these suites:
+
+- `test_operations_feed.py` (7 new tests);
+- `test_workspace_editor.py`, `test_workspace.py` and
+  `test_workspace_templates.py`;
+- `test_tenant_discovery.py` and `test_numeric_alerts.py`;
+- `test_maintenance_orders.py`, `test_report_schedules.py` and
+  `test_equipment_reports.py`;
+- `test_customer_scenarios.py`.
+
+The feed tests cover:
+
+- newest-first authorized alerts with exact totals and bounded truncation;
+- the status, severity, lookback, site and site-context filters;
+- exclusion of spoofed provenance and out-of-lookback rows;
+- grant narrowing to granted sites, and revocation (403);
+- denial of non-members, foreign tenants, mixed tenant and organization
+  headers, anonymous users and superusers without membership;
+- invalid filters (400);
+- work-order due ordering and the overdue filter;
+- the release switches (404).
+
+`spectacular --validate --fail-on-warn` produced
+`v1.18.0-rc.1-operations-feed.yaml` without warnings. A structural diff
+shows that every v1.17.0-rc.1 path and component is unchanged; the
+candidate adds two paths and two components.
+
+Fix: `ArtifactStorage.save` returned a `str()` relative path. On a Windows
+host that produced `reports\<tenant>\<file>`, while readers expect
+`reports/<tenant>/<file>`. Successful runs therefore had no downloadable
+artifact.
+`test_maintenance_orders.py::test_recurring_and_corrective_orders_enforce_scope_and_checklists`
+failed identically on a clean `c80bb02` worktree on this host, and passes
+after the fix. Linux containers were unaffected.
+
+Browser qualification UI-04 ran against this backend. Setup:
+
+- `config.settings.ui_qualification`: local cache, eager tasks, in-memory
+  email;
+- the separate database `ums_ui_qualification` on 55432;
+- data from `scripts/seed_ui_qualification.py`: synthetic scenario B, a
+  synthetic Ed25519 license, synthetic hourly readings, evaluators run
+  through the real services, and one threshold alert.
+
+Result: Playwright passed 21 tests and skipped 6 desktop-only tests across
+desktop, tablet and mobile. See the frontend `PROJECT_STATE.md`. The full
+ordinary `postgres` stage has not been rerun on these changes.

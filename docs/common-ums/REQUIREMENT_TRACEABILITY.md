@@ -223,3 +223,5 @@ apply to the unchanged recovery harness and its tested dataset.
 | UI-05 Tenant discovery | `api/v1/auth/views.py::MyTenantsView`, OpenAPI v1.16.0-rc.1 | `tests/test_tenant_discovery.py` focused PostgreSQL pass; full stage pending |
 
 | UI-06 Dashboard editor persistence | `api/v1/workspace_editor.py`, `save_workspace(expected_version=...)`, OpenAPI v1.17.0-rc.1 | `tests/test_workspace_editor.py` focused PostgreSQL pass; full stage pending |
+| UI-07 Organization alarm and work-order feeds | `api/v1/operations_feed.py` (reuses `authorized_operation_rows`), OpenAPI v1.18.0-rc.1 | `tests/test_operations_feed.py` focused PostgreSQL; frontend UI-04 alarm test against the isolated backend |
+| UI-04 Browser qualification support | `config/settings/ui_qualification.py`, `scripts/seed_ui_qualification.py` (synthetic, idempotent) | Frontend Playwright: 21 passed / 6 skipped on desktop, tablet and mobile (dev server) |

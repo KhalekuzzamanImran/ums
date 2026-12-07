@@ -154,3 +154,5 @@ identity at request, generation and download time.
 | `/api/v1/auth/me/tenants/` | GET | `TENANT_DISCOVERY_API_ENABLED` (default off) | Authenticated identity; current memberships only; no tenant header | `backend/tests/test_tenant_discovery.py` (10 PostgreSQL cases) |
 
 | `/api/v1/workspace/revisions/` | GET, POST | `WORKSPACE_EDITOR_API_ENABLED` (default off) | Platform superuser + tenant membership, organization context; optimistic `base_version` (409) | `backend/tests/test_workspace_editor.py` (7 PostgreSQL cases) |
+| `/api/v1/alerts/feed/` | GET | `OPERATIONS_FEED_API_ENABLED` + `ALERT_API_ENABLED` (default off) | Tenant membership, capability and grant-narrowed sites/locations via `authorized_operation_rows`; bounded 100 with exact total | `backend/tests/test_operations_feed.py` |
+| `/api/v1/maintenance/work-orders/feed/` | GET | `OPERATIONS_FEED_API_ENABLED` + `MAINTENANCE_API_ENABLED` (default off) | Same authorization; ordered by due date | `backend/tests/test_operations_feed.py` |

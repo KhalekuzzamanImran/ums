@@ -342,3 +342,36 @@ additive to 1.16.0-rc.1. It adds one path and three components.
 - Discarding unsaved changes is client-side: reload `latest`. No delete or
   rollback operation exists. To restore an earlier layout, publish its
   definition as a new revision.
+
+## Operations feeds (v1.18.0-rc.1, UI-07)
+
+[OpenAPI v1.18.0-rc.1](openapi/v1.18.0-rc.1-operations-feed.yaml) is
+additive to 1.17.0-rc.1. It adds two paths and two components. The frozen v1
+lists alerts per device (`alerts/instances/?device=`) and work orders per
+asset. Alarm and maintenance screens need one list for the whole selected
+scope.
+
+- `GET alerts/feed/` returns `{results, total, truncated}`. Rows use the
+  existing `NumericAlertResult` shape and come newest first. `total` is the
+  exact authorized count. `results` holds at most 100 rows.
+- Alert filters: `lookback_hours` (1–744, default 168), `site`, `location`,
+  `status`, `severity`, `acknowledgment` (`acknowledged` or
+  `unacknowledged`) and `active_only`.
+- `GET maintenance/work-orders/feed/` returns `{results, total, truncated}`
+  of `WorkOrderSummary`, ordered by due date.
+- Work-order filters: `lookback_hours` (on creation time), `site`,
+  `location`, `status` and `due` (`overdue` or `upcoming`).
+- Rows come from `authorized_operation_rows`, the service behind
+  operational dashboard widgets. It requires current tenant membership and
+  the effective capability, and narrows action grants to the granted sites
+  and locations. It applies the request's site and location context and
+  matches persisted provenance exactly.
+- Superusers get no implicit access.
+- Status codes:
+  - 400: an unknown filter value, or a site or location outside the
+    organization.
+  - 403: no grant, or a filter outside the grants.
+- Switches: `OPERATIONS_FEED_API_ENABLED`, plus `ALERT_API_ENABLED` for
+  alerts or `MAINTENANCE_API_ENABLED` for work orders. All are default off,
+  and the route returns 404 while any required switch is off.
+- Responses are `no-store`.
