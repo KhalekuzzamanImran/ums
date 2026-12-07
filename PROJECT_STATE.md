@@ -11,16 +11,31 @@ Checkpoint: 2026-12-07. Milestone B is not declared, and nothing here is product
 | UI-05 Tenant discovery | Implemented | Uses `GET auth/me/tenants/` (backend v1.16.0-rc.1). Manual tenant entry appears only while the endpoint returns 404 |
 | UI-06 Dashboard editor | Implemented | Drag and resize, keyboard move and resize, configure, add from validated bindings, remove, save draft, publish, reset and discard. A 409 opens a conflict dialog. UI-04 covers draft, publish and a two-session conflict |
 | UI-07 Organization alarm feed | Implemented | Uses `GET alerts/feed/` (backend v1.18.0-rc.1) |
-| UI-08 Accessible workspaces | Implemented; browser run pending | The selector prefers `GET auth/me/workspaces/` (backend v1.19.0-rc.1, `DISCOVERY_API_ENABLED`). It needs no resource-view permission. The organization, unit, site and location lists are requested only while that route answers 404. Component regression: an operator without site-view opens its granted site, with no list requests |
+| UI-08 Accessible workspaces | Implemented; passed in UI-04 (dev server) | The selector prefers `GET auth/me/workspaces/` (backend v1.19.0-rc.1, `DISCOVERY_API_ENABLED`). It needs no resource-view permission. The organization, unit, site and location lists are requested only while that route answers 404. Component regression: an operator without site-view opens its granted site, with no list requests |
 | UI-09 Measurement discovery | Implemented; browser run pending | Editor "Add widget" searches `GET metric-bindings/` and offers only the widget kinds the service returns. It falls back to existing validated bindings on 404 |
-| UI-10 Report discovery and history | Implemented; browser run pending | Reports page: definition selector, allowed formats, declared parameters, a measurement picker, the period from the top bar, progress, the caller's own history (`reports/runs/mine/`) and private downloads. Falls back to identifier entry on 404 |
+| UI-10 Report discovery and history | Implemented; passed in UI-04 (dev server) | Reports page: definition selector, allowed formats, declared parameters, a measurement picker, the period from the top bar, progress, the caller's own history (`reports/runs/mine/`) and private downloads. Falls back to identifier entry on 404 |
 | UI-11 Global search | Implemented; browser run pending | The command palette adds scoped resource hits from `GET search/` (locations, devices, equipment, controllers), opens them in their site, and shows truncation and failures. It keeps page search only on 404 |
 
 ## Verification (this checkpoint)
 
 - `tsc --noEmit` is clean and `eslint .` reports no problems.
-- Discovery integration (UI-08..UI-11), not yet committed in a browser run:
-  `tsc`, `eslint` and `next build` pass; Vitest has 83 tests in 11 files.
+- Discovery integration (UI-08..UI-11): `tsc`, `eslint` and `next build`
+  pass, and Vitest has 83 tests in 11 files.
+- UI-04 rerun with discovery, 2026-12-07 (dev server; frontend `da8dc10`
+  plus the uncommitted seed change, later committed): 21 passed and 6
+  skipped.
+  - Backend: a fresh disposable database `ums_ui_discovery` on 55432 with
+    `DISCOVERY_API_ENABLED=true`. The seed no longer grants the operator
+    `organizations.view_site` or `view_location`.
+  - The backend log shows `auth/me/workspaces/` 200 and
+    `reports/definitions/`, `reports/runs/mine/` and `reports/runs/` used
+    by the report test.
+  - The `sites/` and `locations/` 403s in that run came from module probes
+    and name lookups. Name lookups now use discovery.
+- `e2e/discovery.spec.ts` (operator tree without site-view, global search
+  hit and open, no out-of-grant hits) is written but **not yet run**.
+  Claude Code stopped the isolated servers for low memory before it could
+  run.
 - Vitest at the UI-04 checkpoint: 73 tests in 10 files pass. They use mocked fixtures only, labelled
   as such in `test/harness.tsx`.
 - `next build` succeeds.
@@ -75,8 +90,8 @@ Mocked tests had passed in every one of these cases.
 
 ## Next
 
-- Rerun UI-04 with `DISCOVERY_API_ENABLED=true` and the operator's
-  site-view workaround removed from the seed.
+- Run `e2e/discovery.spec.ts` against `ums_ui_discovery` (backend env as
+  in `e2e/README.md`, plus `DISCOVERY_API_ENABLED=true`).
 - Run UI-04 with `next start` against an HTTPS backend origin.
 - Add permission-revocation-during-session and session-expiry browser
   cases.

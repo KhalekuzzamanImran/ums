@@ -6,7 +6,8 @@ mocked fixtures. The component tests in `tests/` are mocked; these are not.
 ## Isolated backend (common-ums)
 
 1. Create a disposable database on the qualification PostgreSQL (loopback
-   55432), e.g. `ums_ui_qualification`. Never use a development or
+   55432) whose name starts with `ums_ui_` (the seed refuses any other), e.g.
+   `ums_ui_discovery`. Never use a development or
    operational database.
 2. Generate synthetic values outside the repository: an Ed25519 vendor key,
    the matching `LICENSE_VERIFICATION_KEYS`, a user password and a Django
@@ -16,7 +17,7 @@ mocked fixtures. The component tests in `tests/` are mocked; these are not.
    `REPORT_STORAGE_ROOT`.
 4. Enable the release switches: `WORKSPACE`, `UTILITY_ANALYTICS`,
    `EQUIPMENT`, `ALERT`, `MAINTENANCE`, `NOTIFICATION`, `REPORT`, `ESG`,
-   `TENANT_DISCOVERY`, `WORKSPACE_EDITOR` and `OPERATIONS_FEED`, each as
+   `TENANT_DISCOVERY`, `WORKSPACE_EDITOR`, `OPERATIONS_FEED` and `DISCOVERY`, each as
    `*_API_ENABLED=true`.
 5. Run `manage.py migrate`, then `python scripts/seed_ui_qualification.py`.
    The seed is idempotent: rerunning it tops readings and derived results up
