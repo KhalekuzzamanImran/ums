@@ -9,7 +9,12 @@ migration, reapplying the same manifest must change no configuration.
 from datetime import UTC, datetime
 
 import pytest
-from apps.configuration.models import EquipmentAsset, OnboardingRevision
+from apps.configuration.models import (
+    ElectricalConnection,
+    ElectricalNode,
+    EquipmentAsset,
+    OnboardingRevision,
+)
 from apps.configuration.services.onboarding import apply_onboarding
 from apps.devices.models import Device
 from apps.organizations.models import Location, OrganizationMembership
@@ -89,12 +94,18 @@ def test_upgrade_preserves_operational_state_across_reversal(settings, tmp_path)
     populated = {model.__name__: model.objects.count() for model in required}
     assert all(populated.values()), populated
     evidence = OnboardingRevision._meta.db_table
+    # Tables added by later migrations (configuration.0006 electrical topology) are dropped by
+    # the reversal too; the scenario holds no rows in them, so nothing is lost.
+    later = {ElectricalNode._meta.db_table, ElectricalConnection._meta.db_table}
     before = _table_fingerprints({evidence})
+    assert all(before[table][0] == 0 for table in later)
     executor = MigrationExecutor(connection)
     try:
         executor.migrate(BEFORE)
         assert evidence not in connection.introspection.table_names()
-        assert _table_fingerprints({evidence}) == before
+        assert not later & set(connection.introspection.table_names())
+        reversed_before = {table: value for table, value in before.items() if table not in later}
+        assert _table_fingerprints({evidence, *later}) == reversed_before
     finally:
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
