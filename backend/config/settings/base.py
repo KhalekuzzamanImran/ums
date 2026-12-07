@@ -283,6 +283,12 @@ CACHES = {
 
 LICENSE_VERIFICATION_KEYS = env("LICENSE_VERIFICATION_KEYS", "{}")
 LICENSE_VENDOR_ENDPOINT = env("LICENSE_VENDOR_ENDPOINT", "")
+# Vendor online activation queue (ums-license-server LIC-A07). The installation
+# credential is read from a file mounted by the deployment; an optional CA file adds
+# a private trust anchor while hostname and certificate verification stay on.
+LICENSE_VENDOR_QUEUE_ENDPOINT = env("LICENSE_VENDOR_QUEUE_ENDPOINT", "")
+LICENSE_VENDOR_CREDENTIAL_FILE = env("LICENSE_VENDOR_CREDENTIAL_FILE", "")
+LICENSE_VENDOR_CA_FILE = env("LICENSE_VENDOR_CA_FILE", "")
 OBJECT_STORAGE_BACKEND = os.getenv("OBJECT_STORAGE_BACKEND", "local")
 OBJECT_STORAGE_BUCKET = os.getenv("OBJECT_STORAGE_BUCKET", "debonair-reports")
 OBJECT_STORAGE_ENDPOINT = os.getenv("OBJECT_STORAGE_ENDPOINT", "")

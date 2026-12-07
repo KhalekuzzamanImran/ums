@@ -104,4 +104,10 @@ Open:
 - tenant user-account provisioning (invitation or credential delivery needs
   an approved notification policy; assignees must already be tenant
   members);
-- the distributed and production qualification stages (resource blocked).
+- the distributed and production qualification stages (resource blocked);
+- run Track E (TRK-E01). Start a disposable Redis, then run
+  `UMS_QUALIFY_TRACK_E=1 EDGE_TEST_DISPOSABLE_REDIS_URL=redis://127.0.0.1:<port>/0`
+  with `tests/test_track_e_integration.py`. It needs at least 3.25 GiB free
+  and skips itself below that;
+- decide whether `license_exchange --sync` (bare exchange) is retired in
+  favour of the queue client. No vendor endpoint serves it today.

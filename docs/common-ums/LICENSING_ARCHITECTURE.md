@@ -46,6 +46,23 @@ The client verifies TLS, applies connection and read timeouts, rejects
 redirects, and feeds a bounded response through signed import. Transport
 failures leave the installed license unchanged.
 
+The vendor authority (`ums-license-server`, LIC-A07) actually serves an
+installation-authenticated review queue, not the bare exchange `--sync`
+expects. The backend client for that queue:
+
+- `license_exchange --submit [--request-id <uuid>]` posts the version 1
+  request as `{activation_request, request_id}` with
+  `Authorization: Installation <token>`. Retries reuse the request ID.
+- `license_exchange --poll <request_id>` reads the state (`PENDING`,
+  `ISSUED` or `REJECTED`). Only an `ISSUED` response is imported, through
+  the same verified signed import.
+- Settings: `LICENSE_VENDOR_QUEUE_ENDPOINT` (HTTPS, ending in `/`) and
+  `LICENSE_VENDOR_CREDENTIAL_FILE` (the token file, mounted by the
+  deployment). The optional `LICENSE_VENDOR_CA_FILE` adds a private trust
+  anchor; hostname and certificate verification stay on.
+- The installation never chooses a plan or term. The vendor operator
+  decides in the console.
+
 Vendor decisions still required are the authenticated revocation feed and
 state-transition rules, the permitted verification-key distribution and
 revocation process, and the operation-level rules for expired, grace and

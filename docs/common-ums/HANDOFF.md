@@ -912,3 +912,24 @@ script trampolines broke after the directory move. Use
 - Next: run UI-04 and `e2e/discovery.spec.ts` with `DISCOVERY`,
   `ELECTRICAL_TOPOLOGY` and `TENANT_ADMIN` enabled on `ums_ui_discovery`
   when memory allows, then the production-mode HTTPS browser run.
+
+## Track E harness and license queue client (2026-12-07)
+
+- An integration gap was found. `license_exchange --sync` posts a bare
+  request and expects a signed envelope, but the license server only
+  serves the installation-authenticated review queue.
+  - Added `license_exchange --submit` and `--poll <request_id>` (LIC-C01).
+    See [LICENSING_ARCHITECTURE](LICENSING_ARCHITECTURE.md).
+  - Settings: `LICENSE_VENDOR_QUEUE_ENDPOINT`,
+    `LICENSE_VENDOR_CREDENTIAL_FILE` and `LICENSE_VENDOR_CA_FILE`.
+- Track E (TRK-E01) is prepared but not run. Free memory was 3.17 to
+  3.30 GiB. The harness and its stand-ins are described in
+  [TEST_STRATEGY](TEST_STRATEGY.md).
+- Next, when at least 3.25 GiB is free:
+  1. Start a disposable Redis:
+     `docker run --rm -d --name track-e-redis -p 127.0.0.1:56379:6379 redis:7-alpine`.
+  2. Run the focused test with `UMS_QUALIFY_TRACK_E=1` and
+     `EDGE_TEST_DISPOSABLE_REDIS_URL=redis://127.0.0.1:56379/0`.
+  3. Stop the Redis container.
+  4. Record the result here and in TEST_STRATEGY.
+  5. Then run the UI-04 and discovery browser cases.

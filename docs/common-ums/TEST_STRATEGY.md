@@ -1125,3 +1125,28 @@ During the discovery work, a defect was found and fixed before commit:
 measurement filters applied in separate `.filter()` calls on the
 multi-valued `device_model__devices` relation created independent joins.
 All device conditions now sit in one `.filter()` call.
+
+### Track E harness (2026-12-07, not yet executed)
+
+`tests/test_track_e_integration.py` is opt-in (`UMS_QUALIFY_TRACK_E=1`). It
+also needs `EDGE_TEST_DISPOSABLE_REDIS_URL` and at least 3.25 GiB free.
+
+**Real boundaries**, all over HTTPS with a synthetic CA and verification
+on:
+- the license server's online queue, then signed import;
+- the collector's `Client`, `Supervisor` and `BACnetIP`, sending v2 batches
+  to this backend under shared Redis admission;
+- a tenant JWT login and a scoped `latest` read;
+- revocation that fails closed while the collector keeps its buffer.
+
+**Stand-ins:**
+- a loopback synthetic BACnet device with fixed values `20.5 + instance`;
+- vendor approval by the license server's harness;
+- no browser.
+
+Components verified on their own: the license server's
+`licensing.test_qualification_server` (the TLS queue round trip and
+signature verification) passed, with the suite at 23 tests, 3 skipped. The
+collector's `tests/test_qualification.py` passed, with the suite at 40
+tests. The backend's queue-client unit tests passed (4 tests).
+**The cross-application run itself has not been executed.**

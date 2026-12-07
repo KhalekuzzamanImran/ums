@@ -288,5 +288,13 @@ Qualification so far:
   the pre-move path (`Desktop\common-ums`) that this session did not
   create. A second instance would drop free memory below the 3 GiB floor.
 
-Utility-to-dashboard mapping, electrical topology and tenant administration
-APIs remain open.
+Utility-to-dashboard mapping (UI-12), electrical topology (UI-13) and
+tenant administration (UI-14) are implemented behind default-off switches.
+The `postgres` stage passed at `265badc`. Browser runs are pending.
+
+Track E (TRK-E01), the four-application synthetic scenario, is prepared:
+`tests/test_track_e_integration.py` with hosts in the license server and the
+collector. It has not run yet because of memory. Building it uncovered an
+integration gap: `license_exchange --sync` expects a bare exchange endpoint
+that the license server does not serve. The new `--submit` and `--poll`
+client (LIC-C01) speaks the license server's installation queue instead.

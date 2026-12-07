@@ -1,11 +1,15 @@
 import json
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from apps.licensing.entitlements import evaluate_license
 from apps.licensing.exchange import MAX_RESPONSE_BYTES, accept_response, export_request
 from apps.licensing.models import Installation
-from apps.licensing.transport import synchronize_license
+from apps.licensing.transport import (
+    poll_online_activation,
+    submit_online_activation,
+    synchronize_license,
+)
 from apps.tenancy.models import Tenant
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
@@ -23,6 +27,9 @@ class Command(BaseCommand):
         mode.add_argument("--import-response", type=Path)
         mode.add_argument("--status", action="store_true")
         mode.add_argument("--sync", action="store_true")
+        mode.add_argument("--submit", action="store_true", help="Queue for vendor review.")
+        mode.add_argument("--poll", type=UUID, metavar="REQUEST_ID")
+        parser.add_argument("--request-id", type=UUID, help="Reuse a request ID when retrying.")
 
     def handle(self, *args, **options):
         users = get_user_model().objects
@@ -41,6 +48,14 @@ class Command(BaseCommand):
             elif options["sync"]:
                 saved = synchronize_license(tenant_id=tenant_id, actor=actor)
                 result = {"license_id": str(saved.vendor_license_id), "sequence": saved.sequence}
+            elif options["submit"]:
+                result = submit_online_activation(
+                    tenant_id=tenant_id, actor=actor, request_id=options["request_id"] or uuid4()
+                )
+            elif options["poll"]:
+                result = poll_online_activation(
+                    tenant_id=tenant_id, actor=actor, request_id=options["poll"]
+                )
             else:
                 tenant = Tenant.objects.get(public_id=tenant_id)
                 evaluation = evaluate_license(tenant)
