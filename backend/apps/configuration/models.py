@@ -251,3 +251,76 @@ class OnboardingRevision(BaseModel):
             ),
             models.CheckConstraint(condition=models.Q(version__gt=0), name="ck_onboarding_version"),
         ]
+
+
+class ElectricalNodeKind(models.TextChoices):
+    GRID = "GRID", "Grid supply"
+    GENERATOR = "GENERATOR", "Generator"
+    SOLAR = "SOLAR", "Solar array"
+    STORAGE = "STORAGE", "Energy storage"
+    TRANSFORMER = "TRANSFORMER", "Transformer"
+    MAIN_DISTRIBUTION = "MAIN_DISTRIBUTION", "Main distribution"
+    DISTRIBUTION_BOARD = "DISTRIBUTION_BOARD", "Distribution board"
+    FEEDER = "FEEDER", "Feeder"
+    BUILDING = "BUILDING", "Building"
+    LOAD = "LOAD", "Load"
+
+
+class ElectricalNode(ActiveModel):
+    """One configured element of a site's electrical single-line topology.
+
+    Readings and operating states come only from the configured measurements; a node
+    without them is drawn with an unknown state. Nothing is inferred from other meters.
+    """
+
+    site = models.ForeignKey(
+        "organizations.Site", on_delete=models.PROTECT, related_name="electrical_nodes"
+    )
+    location = models.ForeignKey(
+        "organizations.Location", null=True, blank=True, on_delete=models.PROTECT
+    )
+    code = models.CharField(max_length=80)
+    name = models.CharField(max_length=180)
+    kind = models.CharField(max_length=30, choices=ElectricalNodeKind.choices)
+    device = models.ForeignKey(
+        Device, null=True, blank=True, on_delete=models.PROTECT, related_name="electrical_nodes"
+    )
+    power_metric = models.ForeignKey(
+        DeviceModelMetric, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    state_metric = models.ForeignKey(
+        DeviceModelMetric, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    energized_values = models.JSONField(default=list, blank=True)
+    de_energized_values = models.JSONField(default=list, blank=True)
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("site", "code"), name="uq_electrical_node_site_code")
+        ]
+
+
+class ElectricalConnection(ActiveModel):
+    """A configured, directed connection: power is delivered from upstream to downstream."""
+
+    site = models.ForeignKey(
+        "organizations.Site", on_delete=models.PROTECT, related_name="electrical_connections"
+    )
+    upstream = models.ForeignKey(
+        ElectricalNode, on_delete=models.PROTECT, related_name="downstream_connections"
+    )
+    downstream = models.ForeignKey(
+        ElectricalNode, on_delete=models.PROTECT, related_name="upstream_connections"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("upstream", "downstream"), name="uq_electrical_connection_pair"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(upstream=models.F("downstream")),
+                name="ck_electrical_connection_not_self",
+            ),
+        ]

@@ -455,3 +455,62 @@ response is:
 - Dashboards appear only where workspace navigation shows them to the
   caller in the current context. Revoked grants remove them.
 - Open a dashboard at `/dashboards/<code>`.
+
+## Electrical topology (v1.20.0-rc.1, UI-13)
+
+The route is behind `ELECTRICAL_TOPOLOGY_API_ENABLED`, which is off by
+default.
+
+### `GET electrical/topology/`
+
+Send tenant, organization and site headers. A location header, or no site,
+returns 400. Requires `configuration.view_electricalnode` granted for the
+site, and a current tenant membership. The response is:
+
+```
+{site: {id, code, name}, configured,
+ nodes: [{id, code, name, kind, location, device, state, state_status, state_observed_at,
+          reading: {value, unit, observed_at, status}}],
+ connections: [{id, upstream, downstream}]}
+```
+
+- `kind` is one of `GRID`, `GENERATOR`, `SOLAR`, `STORAGE`, `TRANSFORMER`,
+  `MAIN_DISTRIBUTION`, `DISTRIBUTION_BOARD`, `FEEDER`, `BUILDING` or
+  `LOAD`.
+- Connections are directed: power flows from `upstream` to `downstream`.
+  The graph is acyclic, and sources have no upstream.
+- `state` is `energized`, `de_energized` or `unknown`. It comes only from
+  the node's configured state measurement and its declared energized and
+  de-energized values.
+- `state_status` and `reading.status` explain every missing value:
+  - `NOT_CONFIGURED`;
+  - `NOT_AUTHORIZED` (no latest grant of that value type);
+  - `NO_DATA` (including observations recorded for another scope);
+  - `NOT_GOOD_QUALITY` (the value is withheld);
+  - `UNMAPPED_VALUE` (state only).
+- Readings use the BMS telemetry read path (`read_bms`), the same path as
+  latest widgets, and are currently BACnet/IP observations. Nothing is
+  inferred from other meters.
+
+### `PUT electrical/topology/` (platform administrators only)
+
+Send the `X-Site-ID` header. The body is:
+
+```
+{nodes: [{code, name, kind, location?, device?, power_metric?, state_metric?, energized_values?, de_energized_values?, order?}],
+ connections: [{upstream, downstream}]}
+```
+
+Codes in connections refer to node codes. The response is
+`{nodes, connections}`.
+
+- Validation refuses:
+  - devices, locations or measurements outside the site, the device model
+    or the value type;
+  - cycles, loops, repeated connections and connections into sources;
+  - a value declared both energized and de-energized;
+  - undeclared fields;
+  - more than 200 nodes or 400 connections.
+- Removed elements are deactivated, never deleted.
+- Each change is audited (`CONFIGURATION/ELECTRICAL_TOPOLOGY`).
+- The frontend proxy does not forward `PUT` for this route.

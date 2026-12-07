@@ -900,5 +900,8 @@ script trampolines broke after the directory move. Use
   servers for low memory.
 - UI-12 `workspace/utility-dashboards/` (v1.19.0-rc.2) is implemented and
   integrated in the frontend utilities page.
-- Next: UI-13 electrical topology (model, API, frontend), then UI-14
-  tenant administration.
+- UI-13 electrical topology is implemented and integrated in the frontend
+  electrical page (v1.20.0-rc.1, `ELECTRICAL_TOPOLOGY_API_ENABLED`,
+  migration `configuration/0006`, which is not applied operationally).
+- Known limit: readings use `read_bms` (BACnet/IP), like latest widgets.
+- Next: UI-14 tenant administration APIs.

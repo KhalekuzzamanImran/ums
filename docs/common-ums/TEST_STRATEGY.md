@@ -1085,6 +1085,19 @@ UI-12 and the UI-04 rerun with discovery (2026-12-07):
 | `spectacular --validate --fail-on-warn` (VERSION 1.19.0-rc.2) | UI-12 working tree | No warnings. A structural diff against v1.19.0-rc.1 shows 0 changed and 0 removed operations and components, with 1 operation and 4 components added |
 | Frontend UI-04 Playwright, dev server, `DISCOVERY_API_ENABLED=true`, fresh `ums_ui_discovery` database, operator seeded without site-view | backend `46f689b` seed; frontend `da8dc10` | 21 passed, 6 skipped |
 
+UI-13 electrical topology (2026-12-07):
+
+| Run | Snapshot | Result |
+| --- | --- | --- |
+| Focused PostgreSQL: `test_electrical_topology.py` | UI-13 working tree | 4 passed |
+| `makemigrations --check` | UI-13 working tree | No changes detected |
+| `spectacular --validate --fail-on-warn` (VERSION 1.20.0-rc.1) | UI-13 working tree | No warnings. A structural diff against v1.19.0-rc.2 shows 0 changed and 0 removed operations and components, with 2 operations and 12 components added |
+
+Found during UI-13 and fixed before commit: `read_bms` counts a caller as
+authorized when either latest model is readable. An ungranted state
+measurement therefore read as `NO_DATA`. Topology now checks the
+measurement's own latest grant first and reports `NOT_AUTHORIZED`.
+
 During the discovery work, a defect was found and fixed before commit:
 measurement filters applied in separate `.filter()` calls on the
 multi-valued `device_model__devices` relation created independent joins.

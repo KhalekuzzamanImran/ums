@@ -91,6 +91,7 @@ New file: `api/v1/discovery.py`, behind `DISCOVERY_API_ENABLED`.
 | `reports/definitions/` and `reports/runs/mine/` | UI-10 report definitions and history |
 | `search/` | UI-11 global search |
 | `workspace/utility-dashboards/` | UI-12 utility-to-dashboard mapping (v1.19.0-rc.2) |
+| `electrical/topology/` (GET, PUT) | UI-13 electrical topology (v1.20.0-rc.1, `ELECTRICAL_TOPOLOGY_API_ENABLED`, migration `configuration/0006`) |
 
 Frontend integration of UI-08..UI-12 is committed in ums-platform-frontend.
 UI-04 was rerun with `DISCOVERY_API_ENABLED` on a fresh `ums_ui_discovery`
@@ -99,6 +100,5 @@ the operator site-view.
 
 Open:
 
-- UI-13 electrical topology model and API;
 - UI-14 tenant administration APIs;
 - the distributed and production qualification stages (resource blocked).

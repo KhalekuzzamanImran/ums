@@ -157,6 +157,9 @@ WORKSPACE_EDITOR_API_ENABLED = env_bool("WORKSPACE_EDITOR_API_ENABLED", False)
 OPERATIONS_FEED_API_ENABLED = env_bool("OPERATIONS_FEED_API_ENABLED", False)
 # Workspace, measurement, report-definition and search discovery for the frontend.
 DISCOVERY_API_ENABLED = env_bool("DISCOVERY_API_ENABLED", False)
+
+# Configured per-site electrical topology (read for granted users, configured by platform admins).
+ELECTRICAL_TOPOLOGY_API_ENABLED = env_bool("ELECTRICAL_TOPOLOGY_API_ENABLED", False)
 REPORT_API_ENABLED = env_bool("REPORT_API_ENABLED", False)
 LICENSE_STATUS_API_ENABLED = env_bool("LICENSE_STATUS_API_ENABLED", False)
 UTILITY_ANALYTICS_API_ENABLED = env_bool("UTILITY_ANALYTICS_API_ENABLED", False)

@@ -262,6 +262,16 @@ default off):
   catalog utilities to published utility dashboards by template
   declaration, under navigation authorization.
 
+Electrical topology is a candidate (OpenAPI v1.20.0-rc.1,
+`ELECTRICAL_TOPOLOGY_API_ENABLED`, default off; migration
+`configuration/0006`):
+
+- Each site declares its own acyclic single-line graph, configured by
+  platform administrators. No site layout is built in.
+- States and readings come only from configured measurements, through
+  `read_bms`, with an explicit status whenever a value is missing.
+- Not applied to any operational database.
+
 Qualification so far:
 
 - On 2026-12-07 the full ordinary `postgres` stage passed at `f7fb1ec`:
