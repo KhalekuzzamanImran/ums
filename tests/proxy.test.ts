@@ -23,6 +23,15 @@ describe("browser proxy allowlist", () => {
       expect(allowedPath("POST", path)).toBe(false);
     }
     expect(allowedPath("DELETE", "workspace/revisions/")).toBe(false);
+    // Tenant administration: reads, creation and revocation by POST, edits by PATCH only.
+    const id = "6f1c2a10-0000-4000-8000-000000000001";
+    expect(allowedPath("GET", "admin/audit/")).toBe(true);
+    expect(allowedPath("POST", `admin/memberships/${id}/revoke/`)).toBe(true);
+    expect(allowedPath("PATCH", `admin/roles/${id}/`)).toBe(true);
+    expect(allowedPath("PATCH", "admin/roles/")).toBe(false);
+    expect(allowedPath("PATCH", "workspace/revisions/")).toBe(false);
+    expect(allowedPath("DELETE", `admin/memberships/${id}/`)).toBe(false);
+    expect(allowedPath("PUT", "electrical/topology/")).toBe(false);
   });
   it("forwards only UUID scope headers and requires same-origin marked POSTs", () => {
     expect(scopeHeadersFrom(new Headers({ "X-Tenant-ID": T, Cookie: "x" }))?.get("X-Tenant-ID")).toBe(T);

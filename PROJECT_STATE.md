@@ -14,6 +14,9 @@ Checkpoint: 2026-12-07. Milestone B is not declared, and nothing here is product
 | UI-08 Accessible workspaces | Implemented; passed in UI-04 (dev server) | The selector prefers `GET auth/me/workspaces/` (backend v1.19.0-rc.1, `DISCOVERY_API_ENABLED`). It needs no resource-view permission. The organization, unit, site and location lists are requested only while that route answers 404. Component regression: an operator without site-view opens its granted site, with no list requests |
 | UI-09 Measurement discovery | Implemented; browser run pending | Editor "Add widget" searches `GET metric-bindings/` and offers only the widget kinds the service returns. It falls back to existing validated bindings on 404 |
 | UI-10 Report discovery and history | Implemented; passed in UI-04 (dev server) | Reports page: definition selector, allowed formats, declared parameters, a measurement picker, the period from the top bar, progress, the caller's own history (`reports/runs/mine/`) and private downloads. Falls back to identifier entry on 404 |
+| UI-12 Utility-to-dashboard mapping | Implemented; browser run pending | The utilities page links each utility to the dashboards `GET workspace/utility-dashboards/` maps (backend v1.19.0-rc.2), and shows failures instead of guessing. Label matching runs only on 404 |
+| UI-13 Electrical topology | Implemented; browser run pending | The electrical page draws the site's configured topology from `GET electrical/topology/` (v1.20.0-rc.1). Rows follow connection depth, not a per-site template. Reading and state statuses are explicit. Flow animates only below an energized node. The synthetic fixture is development-only and appears only on 404 |
+| UI-14 Tenant administration | Implemented; browser run pending | Admin page tabs: members (search, add, edit role and end, revoke), roles (create and edit from assignable permissions), audit trail (filters, pages) and organization settings (v1.21.0-rc.1). The proxy forwards `PATCH` for three admin routes only, with the same-origin rule |
 | UI-11 Global search | Implemented; browser run pending | The command palette adds scoped resource hits from `GET search/` (locations, devices, equipment, controllers), opens them in their site, and shows truncation and failures. It keeps page search only on 404 |
 
 ## Verification (this checkpoint)
@@ -21,6 +24,9 @@ Checkpoint: 2026-12-07. Milestone B is not declared, and nothing here is product
 - `tsc --noEmit` is clean and `eslint .` reports no problems.
 - Discovery integration (UI-08..UI-11): `tsc`, `eslint` and `next build`
   pass, and Vitest has 83 tests in 11 files.
+- UI-12..UI-14: `tsc` and `eslint` pass, and Vitest has 100 tests in 14
+  files, all mocked. A browser run against the isolated backend with the
+  new switches is pending.
 - UI-04 rerun with discovery, 2026-12-07 (dev server; frontend `da8dc10`
   plus the uncommitted seed change, later committed): 21 passed and 6
   skipped.
@@ -78,14 +84,11 @@ Mocked tests had passed in every one of these cases.
 
 ## API gaps (need backend contracts; not invented client-side)
 
-- Electrical topology: there is no API. The page shows an unavailable
-  state, plus a labelled synthetic preview in development only.
 - Rollup revision discovery: the energy report's `revision` parameter is
   still entered as an identifier.
-- Utility-to-dashboard mapping: the utilities page matches by navigation
-  and dashboard labels.
-- Tenant users, roles, audit and settings administration APIs: the admin
-  page is descriptive.
+- Tenant user-account provisioning: the admin page assigns roles only to
+  existing tenant members. Invitations would need an approved notification
+  policy.
 - Role metadata: role defaults are derived from readable scope.
 
 ## Next

@@ -15,11 +15,12 @@ async function forward(request: Request, segments: string[]) {
   const method = request.method;
   const path = segments.map(encodeURIComponent).join("/") + "/";
   if (!allowedPath(method, path)) return deny(404, "This API route is not available to the browser.");
-  if (method === "POST" && !sameOrigin(request)) return deny(403, "Cross-origin request rejected.");
+  const mutating = method === "POST" || method === "PATCH";
+  if (mutating && !sameOrigin(request)) return deny(403, "Cross-origin request rejected.");
   const headers = scopeHeadersFrom(request.headers);
   if (!headers) return deny(400, "Workspace context headers must be UUIDs.");
 
-  const body = method === "POST" ? await request.text() : undefined;
+  const body = mutating ? await request.text() : undefined;
   if (body !== undefined) {
     if (body.length > 512_000) return deny(413, "The request body is too large.");
     headers.set("Content-Type", "application/json");
@@ -52,5 +53,9 @@ export async function GET(request: Request, context: Context) {
 }
 
 export async function POST(request: Request, context: Context) {
+  return forward(request, (await context.params).path);
+}
+
+export async function PATCH(request: Request, context: Context) {
   return forward(request, (await context.params).path);
 }

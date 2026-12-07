@@ -1,8 +1,10 @@
 /**
  * Allowlist of backend API paths reachable through the browser proxy. The
  * backend remains the authorization authority; this list only stops the proxy
- * from becoming a general-purpose relay (no admin, onboarding, edge or license
- * mutation routes are reachable from the browser).
+ * from becoming a general-purpose relay. Platform administration, onboarding,
+ * edge and license mutation routes are not reachable from the browser; tenant
+ * organization administration (`admin/...`, UI-14) is, and the service enforces
+ * its organization-wide grants and no-escalation rules.
  */
 const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 const CODE = "[A-Za-z0-9][A-Za-z0-9._-]{0,99}";
@@ -23,6 +25,7 @@ const READ = [
   "alerts/instances/", "alerts/feed/", `alerts/(?:instances|derived|numeric)/${UUID}/`, `alerts/(?:instances|derived|numeric)/${UUID}/events/`,
   "notifications/inbox/", "maintenance/work-orders/", "maintenance/work-orders/feed/", `maintenance/work-orders/${UUID}/`,
   "reports/definitions/", "reports/runs/mine/", `reports/runs/${UUID}/`, `reports/artifacts/${UUID}/`,
+  "admin/permissions/", "admin/roles/", "admin/memberships/", "admin/audit/", "admin/organization/",
 ];
 const WRITE = [
   "workspace/revisions/",
@@ -30,15 +33,21 @@ const WRITE = [
   `notifications/inbox/${UUID}/read/`,
   "maintenance/work-orders/", `maintenance/work-orders/${UUID}/`,
   "reports/runs/",
+  "admin/roles/", "admin/memberships/", `admin/memberships/${UUID}/revoke/`,
 ];
+const PATCH = [`admin/roles/${UUID}/`, `admin/memberships/${UUID}/`, "admin/organization/"];
 
 const compile = (patterns: string[]) => new RegExp(`^(?:${patterns.join("|")})$`);
 const readPattern = compile(READ);
 const writePattern = compile(WRITE);
+const patchPattern = compile(PATCH);
 
 export function allowedPath(method: string, path: string) {
   if (path.includes("..") || path.includes("//") || path.includes("\\")) return false;
-  return method === "GET" ? readPattern.test(path) : method === "POST" ? writePattern.test(path) : false;
+  if (method === "GET") return readPattern.test(path);
+  if (method === "POST") return writePattern.test(path);
+  if (method === "PATCH") return patchPattern.test(path);
+  return false;
 }
 
 export const SCOPE_HEADERS = ["X-Tenant-ID", "X-Organization-ID", "X-Site-ID", "X-Location-ID"] as const;
@@ -56,7 +65,7 @@ export function scopeHeadersFrom(source: Headers) {
   return headers;
 }
 
-/** POSTs must come from this origin with the frontend's explicit request marker. */
+/** POSTs and PATCHes must come from this origin with the frontend's explicit request marker. */
 export function sameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");

@@ -57,10 +57,18 @@ export async function apiGet<T extends z.ZodType>(path: string, schema: T, optio
 }
 
 export async function apiPost<T extends z.ZodType>(path: string, body: unknown, schema: T, options: Options = {}) {
+  return send("POST", path, body, schema, options);
+}
+
+export async function apiPatch<T extends z.ZodType>(path: string, body: unknown, schema: T, options: Options = {}) {
+  return send("PATCH", path, body, schema, options);
+}
+
+async function send<T extends z.ZodType>(method: "POST" | "PATCH", path: string, body: unknown, schema: T, options: Options) {
   let response: Response;
   try {
     response = await fetch(url(path, options.query), {
-      method: "POST", body: JSON.stringify(body ?? {}), signal: options.signal, credentials: "same-origin",
+      method, body: JSON.stringify(body ?? {}), signal: options.signal, credentials: "same-origin",
       headers: { ...options.headers, "Content-Type": "application/json", "X-UMS-Request": "1" },
     });
   } catch {
