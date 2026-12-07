@@ -219,3 +219,5 @@ disposable-stack and distinct API rollback evidence. QUAL-03 has current
 late-poll and broker-recovery evidence, with a failed overall throughput
 phase awaiting verification. The previous QUAL-05 results continue to
 apply to the unchanged recovery harness and its tested dataset.
+
+| UI-05 Tenant discovery | `api/v1/auth/views.py::MyTenantsView`, OpenAPI v1.16.0-rc.1 | `tests/test_tenant_discovery.py` focused PostgreSQL pass; full stage pending |

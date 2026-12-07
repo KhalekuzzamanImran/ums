@@ -146,3 +146,9 @@ Site comparison and utility distribution are provided by
 `utility.rollup_period.v1` (per-site and per-source rows with share
 percentages). Each source re-authorizes the requester or scheduled execution
 identity at request, generation and download time.
+
+## Tenant discovery (v1.16.0-rc.1)
+
+| Route | Method | Switch | Scope | Evidence |
+| --- | --- | --- | --- | --- |
+| `/api/v1/auth/me/tenants/` | GET | `TENANT_DISCOVERY_API_ENABLED` (default off) | Authenticated identity; current memberships only; no tenant header | `backend/tests/test_tenant_discovery.py` (10 PostgreSQL cases) |

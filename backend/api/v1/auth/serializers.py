@@ -20,3 +20,14 @@ class CurrentUserSerializer(serializers.ModelSerializer):
         model = User
         fields = ("public_id", "email", "first_name", "last_name", "is_active")
         read_only_fields = fields
+
+
+class AccessibleTenantSerializer(serializers.Serializer):
+    public_id = serializers.UUIDField()
+    code = serializers.CharField()
+    name = serializers.CharField()
+
+
+class AccessibleTenantsSerializer(serializers.Serializer):
+    tenants = AccessibleTenantSerializer(many=True)
+    truncated = serializers.BooleanField()

@@ -53,3 +53,9 @@ The 2026-12-03 workstation check deferred DEP-01 and PERF-01 execution
 at 1.75 GiB available memory. The HTTPS benchmark client requires a
 commissioned synthetic collector fixture. QUAL-05 still requires
 production WAL storage selection and a representative recovery drill.
+
+## UI-05 tenant discovery (2026-12-07)
+
+Status: candidate implemented, focused PostgreSQL tests passed. Route
+`GET /api/v1/auth/me/tenants/` behind `TENANT_DISCOVERY_API_ENABLED`.
+Next: include it in the next full ordinary `postgres` stage run.

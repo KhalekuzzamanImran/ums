@@ -294,3 +294,25 @@ Publication rejects:
 
 `test_equipment_comparisons_site_comparison_and_distribution` covers all
 three rejections and the listing shapes of both families.
+
+## Tenant discovery (v1.16.0-rc.1, UI-05)
+
+[OpenAPI v1.16.0-rc.1](openapi/v1.16.0-rc.1-tenant-discovery.yaml) is
+additive to 1.15.0-rc.1. It adds one path and the `AccessibleTenant` and
+`AccessibleTenants` components. Nothing else changed.
+
+- `GET auth/me/tenants/` requires a bearer access token and no tenant
+  header. A supplied `X-Tenant-ID` is ignored. It returns
+  `{"tenants": [{"public_id", "code", "name"}], "truncated": bool}`,
+  ordered by name and capped at 200.
+- A tenant is listed only under the rule `X-Tenant-ID` resolution already
+  enforces: active user, active tenant and an `ACTIVE` membership inside its
+  `valid_from`/`valid_to` window. Expired, not-yet-valid, revoked and
+  suspended-tenant memberships are omitted. Inactive identities get 401.
+- Platform superusers follow the same membership rule, because tenant-scoped
+  APIs give them no implicit tenant access.
+- Listing grants nothing. Every later request is still authorized by
+  tenant, organization and resource grants. The response is `no-store`.
+- The route sits behind the default-off `TENANT_DISCOVERY_API_ENABLED` switch.
+  While the switch is off it returns 404, and clients fall back to entering a
+  provisioned tenant UUID.

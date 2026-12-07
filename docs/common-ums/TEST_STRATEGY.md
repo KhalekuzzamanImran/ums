@@ -981,3 +981,20 @@ The tests cover Redis reservation across threads, collector and tenant budgets,
 cross-tenant isolation, concurrency slot release and an injected store outage.
 The mounted BACnet v2 scenarios and cross-process production backpressure remain
 unqualified. The workstation preflight was below the 3 GiB minimum.
+
+### Tenant discovery candidate (UI-05)
+
+On 2026-12-07, at parent `f2babaf` with local candidate changes,
+`test_tenant_discovery.py`, `test_tenant_scope.py` and
+`test_organization_access.py` passed: 22 tests in 28.28 seconds. They ran
+against the disposable qualification PostgreSQL on loopback 55432, in the
+separate database `common_ums_qual_tenantdisc`. The tests cover single and
+multiple tenants, platform administrators, expired, future and revoked
+memberships, suspended tenants, inactive and unauthenticated identities,
+cross-tenant isolation, denied selection of an undiscovered tenant, header
+independence, bounded truncation and the release switch.
+`spectacular --validate --fail-on-warn` produced
+`v1.16.0-rc.1-tenant-discovery.yaml` without warnings. A structural diff
+confirms that every v1.15.0-rc.1 path, operation and component is
+unchanged. The full ordinary `postgres` stage has not been rerun on this
+change.

@@ -236,3 +236,8 @@ and the disposable production stack with distinct application rollback.
 The distributed collection phase passed but the overall run timed out
 waiting for report burst completion. The earlier full run remains
 historical evidence. See TEST_STRATEGY and GATE_ACCEPTANCE for results.
+
+UI-05 tenant discovery is a candidate. `GET /api/v1/auth/me/tenants/` sits
+behind a default-off switch. The focused PostgreSQL tests passed, and the
+additive OpenAPI v1.16.0-rc.1 candidate was generated. Milestone B remains
+open.

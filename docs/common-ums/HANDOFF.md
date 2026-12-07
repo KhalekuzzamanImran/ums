@@ -848,3 +848,14 @@ Pending:
 | `ums-license-server` | `4fc6c26` | 9 tests pass, including the cross-repository import: a vendor-issued license verified and imported by this backend, with only licensed features effective; activation API (LIC-A03) | Run the PostgreSQL concurrent-issuance test (`VENDOR_TEST_DATABASE=postgres`) |
 | `ums-platform-frontend` | `72b3e3e` | 12 Vitest tests and strict typecheck; hierarchical scope and widget renderer registry (UI-03) | `next build`, browser qualification (UI-04) and a tenant-discovery contract (UI-05) |
 | `ums-edge-collector` | `98fb6d2` | 19 unittest tests; read-only Modbus TCP, RTU over TCP, serial RTU (injected) and BACnet/IP on simulators (EDGE-C03) | SNMP and MQTT adapters (vetted dependencies), then a multi-assignment supervisor |
+
+## Tenant discovery candidate (2026-12-07)
+
+`GET /api/v1/auth/me/tenants/` (`TENANT_DISCOVERY_API_ENABLED`, default
+off) lists the identity's currently selectable tenants. See the
+[frontend contract](FRONTEND_INTEGRATION_CONTRACT.md#tenant-discovery-v1160-rc1-ui-05).
+Next executable backend action, when at least 3 GiB is available:
+`.\scripts\qualify_common_ums.ps1 -Stage postgres`, then
+`qualify_distributed.ps1` and `qualify_production.ps1`. Locally, the venv
+script trampolines broke after the directory move. Use
+`uv run python -m pytest` instead of `uv run pytest`.
