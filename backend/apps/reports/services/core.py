@@ -121,7 +121,8 @@ class ArtifactStorage:
         path = root / key
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
-        return "LOCAL", "", str(path.relative_to(settings.REPORT_STORAGE_ROOT))
+        # Storage keys are POSIX on every host; readers compare them to "reports/<tenant>/<file>".
+        return "LOCAL", "", path.relative_to(settings.REPORT_STORAGE_ROOT).as_posix()
 
 
 class ReportGenerationService:
