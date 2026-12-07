@@ -1085,6 +1085,17 @@ UI-12 and the UI-04 rerun with discovery (2026-12-07):
 | `spectacular --validate --fail-on-warn` (VERSION 1.19.0-rc.2) | UI-12 working tree | No warnings. A structural diff against v1.19.0-rc.1 shows 0 changed and 0 removed operations and components, with 1 operation and 4 components added |
 | Frontend UI-04 Playwright, dev server, `DISCOVERY_API_ENABLED=true`, fresh `ums_ui_discovery` database, operator seeded without site-view | backend `46f689b` seed; frontend `da8dc10` | 21 passed, 6 skipped |
 
+Ordinary regression after UI-12..UI-14 (2026-12-07):
+
+| Run | Snapshot | Result |
+| --- | --- | --- |
+| `qualify_common_ums.ps1 -Stage postgres` | `60b1ec2` | 193 passed, 1 failed. The failure was `test_onboarding_migration`: reversal to `configuration.0004` also dropped the new, empty topology tables, which the byte-for-byte comparison did not expect |
+| `qualify_common_ums.ps1 -Stage postgres` | `265badc` (clean; the test now accounts for later empty tables) | 194 passed, 3 skipped (Redis-only edge admission), 2 deselected, 3 subtests; 87% statement coverage (13,955 statements); 294.1 s |
+| `qualify_common_ums.ps1 -Stage bms-timescale` | `265badc` | 1 passed |
+
+Still not run: `qualify_distributed.ps1` and `qualify_production.ps1`. The
+resource and ownership blocker is described in HANDOFF.
+
 UI-14 tenant administration (2026-12-07):
 
 | Run | Snapshot | Result |

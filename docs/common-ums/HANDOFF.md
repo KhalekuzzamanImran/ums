@@ -907,5 +907,8 @@ script trampolines broke after the directory move. Use
 - UI-14 tenant administration (v1.21.0-rc.1, `TENANT_ADMIN_API_ENABLED`) is
   implemented and integrated in the frontend admin page. The proxy gained
   `PATCH` for three admin routes only.
-- Next: rerun the ordinary `postgres` stage on the new head, then UI-04 with
-  the new switches.
+- The ordinary `postgres` stage passed at `265badc`: 194 passed, 3
+  skipped, 87% coverage. `bms-timescale` also passed.
+- Next: run UI-04 and `e2e/discovery.spec.ts` with `DISCOVERY`,
+  `ELECTRICAL_TOPOLOGY` and `TENANT_ADMIN` enabled on `ums_ui_discovery`
+  when memory allows, then the production-mode HTTPS browser run.
