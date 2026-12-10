@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from ums_edge.bacnet import BACnetIP, read_property_request
 from ums_edge.qualification import SyntheticDevice, main, synthetic_value
+from ums_edge.runtime import collector_credential_file
 
 
 class SyntheticDeviceTest(unittest.IsolatedAsyncioTestCase):
@@ -30,6 +31,24 @@ class SyntheticDeviceTest(unittest.IsolatedAsyncioTestCase):
 
 
 class RunnerArgumentsTest(unittest.TestCase):
+    def test_mount_can_rotate_token_without_changing_collector_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            credential = Path(directory) / "collector.json"
+            replacement = credential.with_suffix(".next")
+            identity = uuid4()
+            first, next_token = uuid4().hex, uuid4().hex
+            credential.write_text(json.dumps({"collector": str(identity), "token": first}))
+            parsed, current = collector_credential_file(credential)
+            self.assertEqual(parsed, identity)
+            self.assertEqual(current(), first)
+            replacement.write_text(json.dumps({"collector": str(identity), "token": next_token}))
+            replacement.replace(credential)
+            self.assertEqual(current(), next_token)
+            replacement.write_text(json.dumps({"collector": str(uuid4()), "token": next_token}))
+            replacement.replace(credential)
+            with self.assertRaisesRegex(ValueError, "different collector"):
+                current()
+
     def test_collection_requires_an_assignment_and_device_port(self):
         with tempfile.TemporaryDirectory() as directory:
             credential = Path(directory) / "collector.json"

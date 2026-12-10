@@ -21,3 +21,31 @@ Pending observations are retained until a complete durable receipt is returned.
 Credential distribution belongs to the approved deployment channel. Use
 `uv run --locked python -m unittest discover -s tests` for the local suite.
 Live industrial communications require explicit authorization.
+
+Track E subsequently passed one test in 37 seconds with this collector at
+`aa3856c`, backend `49a9551` and licensing authority `e07ebb7`. It used
+the real supervisor, a loopback BACnet simulator, Redis-backed HTTPS admission,
+durable receipt validation, and refusal after credential revocation with
+all unacknowledged data retained. This qualification did not run a browser
+or a provisioned 72-hour buffer. The backend test strategy records the
+collector suite at 40 tests at this checkpoint.
+
+## Buffer and credential checkpoint (2026-12-10)
+
+Buffer usage is accounted for transactionally, including existing queues.
+Pending and quarantined data share the configured capacity. Health reports
+include remaining bytes, encoded utilization, filesystem free bytes and
+capacity state. The v1 collector keeps sampling while uploads back off.
+The credential file loader rereads the mounted token and rejects a change to
+the collector UUID. An already refused sender needs an operator restart.
+
+Local suite reported 43 cases with 3 MQTT broker skips because Docker
+was inaccessible. Accelerated capacity qualification used 250 points
+per 60 seconds, 1,080,000 observations in 4,320 batches, and a 192 MiB
+budget. SQLite measured 150,663,168 bytes plus a peak 4,181,832-byte WAL.
+Reopening passed integrity checks, retained every batch, and removed one
+batch after validating its complete replay receipt. The crash test
+separately killed a SQLite writer and verified committed FIFO batches.
+The 8,000-point workload and a 72-hour elapsed-duration run remain open.
+Next execute backend-driven SNMP and MQTT publication and ingestion with
+the committed adapters and isolated equipment simulators.

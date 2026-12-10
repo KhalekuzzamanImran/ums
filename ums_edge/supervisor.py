@@ -199,8 +199,8 @@ class Supervisor:
                 health.state, health.last_success_at = "RUNNING", datetime.now(UTC).isoformat()
             except asyncio.CancelledError:
                 raise
-            except BufferFull:
-                health.state, health.last_error = "FAILING", "Buffer full; collection paused, backlog kept."
+            except BufferFull as exc:
+                health.state, health.last_error = "FAILING", f"{exc} Pending batches retained."
             except Exception as exc:  # isolate this controller; others keep running
                 health.consecutive_failures += 1
                 health.state, health.last_error = "FAILING", f"{type(exc).__name__}: {exc}"[:300]

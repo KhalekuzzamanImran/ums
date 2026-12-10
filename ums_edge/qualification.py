@@ -23,10 +23,9 @@ import json
 import struct
 import sys
 import time
-from pathlib import Path
 
 from .bacnet import BACnetIP
-from .runtime import Buffer, Client
+from .runtime import Buffer, Client, collector_credential_file
 from .supervisor import Supervisor
 
 OBJECT_TYPES = {0: "analog-input", 1: "analog-output", 2: "analog-value"}
@@ -69,16 +68,10 @@ class SyntheticDevice(asyncio.DatagramProtocol):
         self.transport.sendto(_ack(data[8], object_id, synthetic_value(instance)), address)
 
 
-def _credential(path):
-    document = json.loads(Path(path).read_text(encoding="utf-8"))
-    token = document["token"]
-    return document["collector"], (lambda: token)
-
-
 async def _run(options):
-    collector_id, credential = _credential(options.credential_file)
+    collector_id, credential = collector_credential_file(options.credential_file)
     client = Client(options.base_url, collector_id, credential, ca_file=options.ca_file, experimental_v2=True)
-    buffer = Buffer(options.buffer)
+    buffer = Buffer(options.buffer, max_bytes=options.buffer_max_bytes)
     loop = asyncio.get_running_loop()
     transport, device = None, SyntheticDevice()
     if options.mode != "send-only":
@@ -117,6 +110,7 @@ def main(argv=None):
     parser.add_argument("--credential-file", required=True)
     parser.add_argument("--ca-file", required=True)
     parser.add_argument("--buffer", required=True)
+    parser.add_argument("--buffer-max-bytes", type=int, default=128 * 1024**2)
     parser.add_argument("--assignment", action="append", default=[])
     parser.add_argument("--simulate-port", type=int, default=0)
     parser.add_argument("--seconds", type=float, default=30)

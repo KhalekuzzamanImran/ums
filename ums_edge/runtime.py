@@ -3,10 +3,13 @@
 import asyncio
 import hashlib
 import json
+import re
+import shutil
 import sqlite3
 import ssl
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
@@ -29,8 +32,43 @@ class Adapter(Protocol):
     async def read(self, configuration: dict) -> list[dict]: ...
 
 
+def collector_credential_file(path):
+    """Load a mounted credential and bind subsequent reads to that collector."""
+    path = Path(path)
+
+    def read():
+        with path.open(encoding="utf-8") as stream:
+            raw = stream.read(4097)
+        try:
+            document = json.loads(raw) if len(raw) <= 4096 else None
+            if not isinstance(document, dict) or document.keys() != {"collector", "token"}:
+                raise ValueError
+            token = document["token"]
+            if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
+                raise ValueError
+            return UUID(document["collector"]), token
+        except (ValueError, TypeError, AttributeError, RecursionError) as exc:
+            raise ValueError("Invalid collector credential document.") from exc
+
+    collector, _ = read()
+
+    def current_token():
+        identity, token = read()
+        if identity != collector:
+            raise ValueError("The credential belongs to a different collector.")
+        return token
+
+    return collector, current_token
+
+
 class Buffer:
-    def __init__(self, path, *, max_bytes=128 * 1024 * 1024):
+    def __init__(self, path, *, max_bytes=128 * 1024 * 1024, disk_reserve_bytes=64 * 1024**2):
+        if type(max_bytes) is not int or max_bytes < 1:
+            raise ValueError("The buffer capacity must be a positive byte count.")
+        if type(disk_reserve_bytes) is not int or disk_reserve_bytes < 0:
+            raise ValueError("The filesystem reserve must be a nonnegative byte count.")
+        self.path = None if str(path) in {":memory:", ""} else Path(path).resolve()
+        self.disk_reserve_bytes = disk_reserve_bytes
         self.connection = sqlite3.connect(path)
         self.connection.execute("PRAGMA journal_mode=WAL")
         self.connection.execute("PRAGMA synchronous=FULL")
@@ -43,6 +81,33 @@ class Buffer:
             " status INTEGER NOT NULL, reason TEXT NOT NULL, quarantined_at TEXT NOT NULL)"
         )
         self.max_bytes = max_bytes
+        self._initialize_accounting()
+
+    def _initialize_accounting(self):
+        # Upgrade existing databases in one write transaction. The trigger and
+        # its row change are journaled together, including during abrupt exits.
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self.connection.execute(
+                "CREATE TABLE IF NOT EXISTS buffer_usage "
+                "(name TEXT PRIMARY KEY, batches INTEGER NOT NULL, bytes INTEGER NOT NULL)"
+            )
+            for name in ("pending", "quarantine"):
+                if not self.connection.execute(
+                    "SELECT 1 FROM buffer_usage WHERE name = ?", (name,)
+                ).fetchone():
+                    self.connection.execute(
+                        f"INSERT INTO buffer_usage "
+                        f"SELECT ?, COUNT(*), COALESCE(SUM(length(body)), 0) FROM {name}",
+                        (name,),
+                    )
+                for event, change, row in (("INSERT", "+", "NEW"), ("DELETE", "-", "OLD")):
+                    self.connection.execute(
+                        f"CREATE TRIGGER IF NOT EXISTS {name}_usage_{event.lower()} "
+                        f"AFTER {event} ON {name} BEGIN "
+                        f"UPDATE buffer_usage SET batches = batches {change} 1, "
+                        f"bytes = bytes {change} length({row}.body) WHERE name = '{name}'; END"
+                    )
 
     def add(self, revision, observations):
         if not 1 <= len(observations) <= 500:
@@ -63,12 +128,19 @@ class Buffer:
                           allow_nan=False, separators=(",", ":")).encode()
         if len(body) > 512000:
             raise ValueError("Batch exceeds the bounded request size.")
-        with self.connection:
-            self.connection.execute("BEGIN IMMEDIATE")
-            used = self.connection.execute("SELECT COALESCE(SUM(length(body)), 0) FROM pending").fetchone()[0]
-            if used + len(body) > self.max_bytes:
-                raise BufferFull("Pending batches retained. Collection must pause.")
-            self.connection.execute("INSERT INTO pending VALUES (?, ?)", (batch_id, body))
+        try:
+            with self.connection:
+                self.connection.execute("BEGIN IMMEDIATE")
+                used = self.connection.execute("SELECT SUM(bytes) FROM buffer_usage").fetchone()[0]
+                if used + len(body) > self.max_bytes:
+                    raise BufferFull("The configured buffer capacity is exhausted.")
+                if self.path and shutil.disk_usage(self.path.parent).free < self.disk_reserve_bytes + len(body):
+                    raise BufferFull("The buffer filesystem has reached its free-space reserve.")
+                self.connection.execute("INSERT INTO pending VALUES (?, ?)", (batch_id, body))
+        except sqlite3.OperationalError as exc:
+            if exc.sqlite_errorcode != sqlite3.SQLITE_FULL:
+                raise
+            raise BufferFull("The buffer filesystem is full.") from exc
         return batch_id
 
     def quarantine(self, batch_id, body, status, reason):
@@ -76,19 +148,34 @@ class Buffer:
 
         with self.connection:
             self.connection.execute("BEGIN IMMEDIATE")
+            deleted = self.connection.execute(
+                "DELETE FROM pending WHERE id = ? AND body = ?", (batch_id, body)
+            )
+            if deleted.rowcount == 0:
+                return
             self.connection.execute(
-                "INSERT OR REPLACE INTO quarantine VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO quarantine VALUES (?, ?, ?, ?, ?)",
                 (batch_id, body, int(status), str(reason)[:500], datetime.now(UTC).isoformat()),
             )
-            self.connection.execute("DELETE FROM pending WHERE id = ? AND body = ?", (batch_id, body))
 
     def stats(self):
-        pending, used = self.connection.execute(
-            "SELECT COUNT(*), COALESCE(SUM(length(body)), 0) FROM pending"
-        ).fetchone()
-        quarantined = self.connection.execute("SELECT COUNT(*) FROM quarantine").fetchone()[0]
-        return {"pending_batches": pending, "pending_bytes": used, "max_bytes": self.max_bytes,
-                "quarantined_batches": quarantined}
+        usage = {name: (count, size) for name, count, size in self.connection.execute(
+            "SELECT name, batches, bytes FROM buffer_usage"
+        )}
+        pending, pending_bytes = usage["pending"]
+        quarantined, quarantined_bytes = usage["quarantine"]
+        used = pending_bytes + quarantined_bytes
+        available = shutil.disk_usage(self.path.parent).free if self.path else None
+        remaining = max(0, self.max_bytes - used)
+        if available is not None:
+            remaining = min(remaining, max(0, available - self.disk_reserve_bytes))
+        return {
+            "pending_batches": pending, "pending_bytes": pending_bytes,
+            "quarantined_batches": quarantined, "quarantined_bytes": quarantined_bytes,
+            "max_bytes": self.max_bytes, "remaining_bytes": remaining,
+            "utilization": used / self.max_bytes, "filesystem_free_bytes": available,
+            "capacity_state": "FULL" if not remaining else ("LOW" if remaining <= self.max_bytes / 10 else "OK"),
+        }
 
     def first(self):
         return self.connection.execute("SELECT id, body FROM pending ORDER BY rowid LIMIT 1").fetchone()
