@@ -69,7 +69,9 @@ pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
 WORKSPACE = Path(__file__).resolve().parents[3]
 LICENSE_SERVER = WORKSPACE / "ums-license-server"
 COLLECTOR = WORKSPACE / "ums-edge-collector"
-MINIMUM_FREE_BYTES = int(3.25 * 1024**3)
+RUNTIME_MEMORY_FLOOR_BYTES = 3 * 1024**3
+# Reserve 400 MiB for the sibling applications and a small rounding margin.
+MINIMUM_FREE_BYTES = RUNTIME_MEMORY_FLOOR_BYTES + 410 * 1024**2
 
 
 def _free_memory():
@@ -335,7 +337,7 @@ def test_four_application_synthetic_scenario(resources, settings, tmp_path):
     if not redis_url:
         pytest.skip("Needs a disposable loopback Redis (EDGE_TEST_DISPOSABLE_REDIS_URL).")
     if _free_memory() < MINIMUM_FREE_BYTES:
-        pytest.skip("Less than 3.25 GiB of memory is free; not starting sibling applications.")
+        pytest.skip("Track E needs at least 3.40 GiB free after PostgreSQL and Redis start.")
     assert LICENSE_SERVER.is_dir() and COLLECTOR.is_dir()
 
     settings.EDGE_API_ENABLED = True

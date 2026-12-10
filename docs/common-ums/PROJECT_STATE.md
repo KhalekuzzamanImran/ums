@@ -292,9 +292,18 @@ Utility-to-dashboard mapping (UI-12), electrical topology (UI-13) and
 tenant administration (UI-14) are implemented behind default-off switches.
 The `postgres` stage passed at `265badc`. Browser runs are pending.
 
-Track E (TRK-E01), the four-application synthetic scenario, is prepared:
-`tests/test_track_e_integration.py` with hosts in the license server and the
-collector. It has not run yet because of memory. Building it uncovered an
-integration gap: `license_exchange --sync` expects a bare exchange endpoint
-that the license server does not serve. The new `--submit` and `--poll`
-client (LIC-C01) speaks the license server's installation queue instead.
+Track E (TRK-E01) passed one test in 37 seconds at backend `49a9551`,
+licensing authority `e07ebb7`, and collector `aa3856c`. Evidence covers
+the vendor queue, signed import, real BACnet simulator reads, backend
+ingestion over HTTPS with Redis enforcement, tenant reads and collector
+revocation. Browser acceptance is open. Backend `9b3a5c2` subsequently
+deprecated the old `--sync` path behind a default-off gate. See TEST_STRATEGY
+for the tested snapshot and runtime memory requirement.
+
+Tenant invitations extend the existing tenant administration with a
+default-off API, migration `organizations/0005`, assignable role discovery,
+audited invitations and token-based activation. The focused native
+PostgreSQL 17.11 run passed 15 tests across invitations and tenant
+administration, including an additive migration reversal and reapply.
+The frozen v1.21 contract is preserved by the strict, additive
+v1.22.0-rc.1 candidate. Milestone B remains open.

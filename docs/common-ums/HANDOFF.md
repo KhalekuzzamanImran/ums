@@ -923,14 +923,25 @@ script trampolines broke after the directory move. Use
     See [LICENSING_ARCHITECTURE](LICENSING_ARCHITECTURE.md).
   - Settings: `LICENSE_VENDOR_QUEUE_ENDPOINT`,
     `LICENSE_VENDOR_CREDENTIAL_FILE` and `LICENSE_VENDOR_CA_FILE`.
-- Track E (TRK-E01) is prepared but not run. Free memory was 3.17 to
-  3.30 GiB. The harness and its stand-ins are described in
-  [TEST_STRATEGY](TEST_STRATEGY.md).
-- Next, when at least 3.25 GiB is free:
-  1. Start a disposable Redis:
-     `docker run --rm -d --name track-e-redis -p 127.0.0.1:56379:6379 redis:7-alpine`.
-  2. Run the focused test with `UMS_QUALIFY_TRACK_E=1` and
-     `EDGE_TEST_DISPOSABLE_REDIS_URL=redis://127.0.0.1:56379/0`.
-  3. Stop the Redis container.
-  4. Record the result here and in TEST_STRATEGY.
-  5. Then run the UI-04 and discovery browser cases.
+- Track E (TRK-E01) passed at `49a9551` with vendor `e07ebb7` and
+  collector `aa3856c`, one test in 37 seconds. Browser acceptance is
+  outstanding. See [TEST_STRATEGY](TEST_STRATEGY.md) for the individual
+  service, protocol and HTTPS assertions.
+- For the rerun, use the documented disposable PostgreSQL environment and
+  a dedicated loopback Redis on 56379 with the documented `redis:7-alpine`
+  image, no persistence, and a 64 MiB limit. Verify its identity. After
+  prerequisites start, require 3.40 GiB free and monitor the 3 GiB runtime
+  floor. From the backend repository set `UMS_QUALIFY_TRACK_E=1` and
+  `EDGE_TEST_DISPOSABLE_REDIS_URL=redis://127.0.0.1:56379/0` and run
+  `uv run --locked python -m pytest backend/tests/test_track_e_integration.py`
+  using the isolated database connection. Record the actual source snapshots.
+
+## Tenant invitation candidate (2026-12-10)
+
+- `TENANT_INVITATIONS_API_ENABLED` remains default off. The mounted API
+  supports organization-scoped invitations, role choice and token activation.
+  Manual delivery requires an explicitly configured HTTPS activation URL.
+  Backend PostgreSQL focused result is 15 passed, including concurrency and
+  migration reversal. Production delivery provider is still an owner decision.
+- Read the [frontend contract](FRONTEND_INTEGRATION_CONTRACT.md#tenant-user-invitations-ui-15)
+  and the frontend `e2e/README.md` for the browser workflow.

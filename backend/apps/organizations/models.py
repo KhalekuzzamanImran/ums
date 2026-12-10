@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from apps.common.models import ActiveModel
+from apps.common.models import ActiveModel, BaseModel
 from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -288,3 +288,69 @@ class OrganizationMembership(ActiveModel):
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+
+class InvitationStatus(models.TextChoices):
+    PENDING = "PENDING", "Pending"
+    ACCEPTED = "ACCEPTED", "Accepted"
+    REVOKED = "REVOKED", "Revoked"
+    SUPERSEDED = "SUPERSEDED", "Superseded by a resend"
+
+
+class UserInvitation(BaseModel):
+    """A single-use, expiring invitation to join an organization with one role grant.
+
+    Only the SHA-256 digest of the 256-bit invitation secret is stored. The grant is
+    created when the invitee activates; a new account stays inactive (pending, without a
+    usable password) until then, and the invitee sets their own password.
+    """
+
+    tenant = models.ForeignKey("tenancy.Tenant", on_delete=models.PROTECT, related_name="+")
+    organization = models.ForeignKey(
+        Organization, on_delete=models.CASCADE, related_name="invitations"
+    )
+    email = models.EmailField()
+    user = models.ForeignKey("users.User", on_delete=models.PROTECT, related_name="invitations")
+    created_account = models.BooleanField(default=False)
+    role = models.ForeignKey(Role, on_delete=models.PROTECT, related_name="invitations")
+    organization_unit = models.ForeignKey(
+        OrganizationUnit, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    site = models.ForeignKey(
+        Site, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    location = models.ForeignKey(
+        Location, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    token_digest = models.CharField(max_length=64, unique=True)
+    status = models.CharField(
+        max_length=12, choices=InvitationStatus.choices, default=InvitationStatus.PENDING
+    )
+    expires_at = models.DateTimeField()
+    invited_by = models.ForeignKey("users.User", on_delete=models.PROTECT, related_name="+")
+    delivery = models.CharField(max_length=20)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "user"],
+                condition=Q(status="PENDING"),
+                name="uq_invitation_pending_per_user",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=["PENDING", "ACCEPTED", "REVOKED", "SUPERSEDED"]),
+                name="ck_invitation_status",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    organization_unit__isnull=True, site__isnull=True, location__isnull=True
+                )
+                | Q(organization_unit__isnull=False, site__isnull=True, location__isnull=True)
+                | Q(organization_unit__isnull=True, site__isnull=False, location__isnull=True)
+                | Q(organization_unit__isnull=True, site__isnull=True, location__isnull=False),
+                name="ck_invitation_scope_shape",
+            ),
+        ]
+        indexes = [models.Index(fields=["organization", "status"], name="ix_invitation_org_status")]

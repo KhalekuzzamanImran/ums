@@ -14,3 +14,4 @@ CELERY_TASK_EAGER_PROPAGATES = True
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 OBJECT_STORAGE_BACKEND = "local"
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+TENANT_INVITATION_SYNTHETIC_ALLOWED = True  # isolated qualification only

@@ -89,11 +89,11 @@ def seed():
     database = settings.DATABASES["default"]
     # Only disposable UI databases (ums_ui_*) on the loopback qualification server.
     if (
-        str(database.get("PORT")) != "55432"
+        str(database.get("PORT")) not in {"55432", "55438"}
         or database.get("HOST") not in {"127.0.0.1", "localhost"}
         or not str(database.get("NAME", "")).startswith("ums_ui_")
     ):
-        raise SystemExit("Refusing to seed anything but a disposable ums_ui_* database on 55432.")
+        raise SystemExit("Use a disposable ums_ui_* database on qualification port 55432 or 55438.")
     password = os.environ["UMS_UI_PASSWORD"]
     vendor = Ed25519PrivateKey.from_private_bytes(
         base64.b64decode(os.environ["UMS_UI_VENDOR_PRIVATE_KEY"], validate=True)
@@ -130,6 +130,22 @@ def seed():
     # view_location, and the frontend discovers its granted site through auth/me/workspaces/.
     manifest["users"].append({"ref": "ui_admin", "email": ADMIN})
     manifest["memberships"].append({"user": "@ui_admin", "role": "@analyst"})
+    if settings.TENANT_INVITATIONS_API_ENABLED:
+        manifest["roles"].append(
+            {
+                "ref": "inviter",
+                "code": "UI_INVITER",
+                "name": "Qualification inviter",
+                "permissions": [
+                    "organizations.view_organization",
+                    "organizations.add_organizationmembership",
+                    "organizations.view_userinvitation",
+                    "organizations.add_userinvitation",
+                    "organizations.change_userinvitation",
+                ],
+            }
+        )
+        manifest["memberships"].append({"user": "@ui_admin", "role": "@inviter"})
     # Evaluators run as a declared, password-less calculation identity with write grants.
     manifest["roles"].append(
         {
@@ -260,6 +276,7 @@ def seed():
         "factory_a": refs["factory_a"],
         "factory_b": refs["factory_b"],
         "genset": refs["genset"],
+        "genset_asset": refs["genset_asset"],
         "energy_report": refs["energy_report"],
         "org_energy": refs["org_energy"],
         "users": {"admin": ADMIN, "analyst": analyst.email, "operator": OPERATOR},

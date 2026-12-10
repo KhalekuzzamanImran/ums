@@ -1126,10 +1126,13 @@ measurement filters applied in separate `.filter()` calls on the
 multi-valued `device_model__devices` relation created independent joins.
 All device conditions now sit in one `.filter()` call.
 
-### Track E harness (2026-12-07, not yet executed)
+### Track E service and protocol integration (2026-12-07)
 
 `tests/test_track_e_integration.py` is opt-in (`UMS_QUALIFY_TRACK_E=1`). It
-also needs `EDGE_TEST_DISPOSABLE_REDIS_URL` and at least 3.25 GiB free.
+also needs `EDGE_TEST_DISPOSABLE_REDIS_URL`. The current startup guard
+requires 3.40 GiB after PostgreSQL and Redis start, allowing about 400 MiB
+for the test above the 3 GiB runtime floor. Monitor available memory on
+the host during the run.
 
 **Real boundaries**, all over HTTPS with a synthetic CA and verification
 on:
@@ -1149,7 +1152,7 @@ Components verified on their own: the license server's
 signature verification) passed, with the suite at 23 tests, 3 skipped. The
 collector's `tests/test_qualification.py` passed, with the suite at 40
 tests. The backend's queue-client unit tests passed (4 tests).
-**Executed 2026-12-07 on the source of `6ac8781` plus the fix below: 1
+**Executed 2026-12-07 on the source captured by `49a9551`: 1
 passed in 37 s.** Environment: qualification PostgreSQL on 127.0.0.1:55432
 (test database), a disposable `redis:7-alpine` on 127.0.0.1:56379 (64 MiB,
 no persistence), and committed license-server `e07ebb7` and collector

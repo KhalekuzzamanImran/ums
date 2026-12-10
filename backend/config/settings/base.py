@@ -163,6 +163,13 @@ ELECTRICAL_TOPOLOGY_API_ENABLED = env_bool("ELECTRICAL_TOPOLOGY_API_ENABLED", Fa
 
 # Organization administration (roles, memberships, audit, settings) for tenant administrators.
 TENANT_ADMIN_API_ENABLED = env_bool("TENANT_ADMIN_API_ENABLED", False)
+# Tenant user provisioning by invitation (owner-approved policy, 2026-12-07).
+TENANT_INVITATIONS_API_ENABLED = env_bool("TENANT_INVITATIONS_API_ENABLED", False)
+TENANT_INVITATION_TTL_HOURS = int(env("TENANT_INVITATION_TTL_HOURS", "24"))
+# none (refuse), manual (explicitly authorized offline hand-over) or synthetic (tests).
+TENANT_INVITATION_DELIVERY = env("TENANT_INVITATION_DELIVERY", "none")
+TENANT_INVITATION_SYNTHETIC_ALLOWED = False
+TENANT_INVITATION_ACCEPT_URL = env("TENANT_INVITATION_ACCEPT_URL", "https://localhost/activate")
 REPORT_API_ENABLED = env_bool("REPORT_API_ENABLED", False)
 LICENSE_STATUS_API_ENABLED = env_bool("LICENSE_STATUS_API_ENABLED", False)
 UTILITY_ANALYTICS_API_ENABLED = env_bool("UTILITY_ANALYTICS_API_ENABLED", False)
@@ -211,6 +218,7 @@ SPECTACULAR_SETTINGS = {
             "apps.workspace.equipment_analytics_dashboards.WIDGET_KINDS"
         ),
         "StatusEnum": "apps.devices.models.DeviceStatus",
+        "InvitationStatusEnum": "api.v1.tenant_invitations.STATES",
     },
 }
 

@@ -552,3 +552,35 @@ Rules:
   payloads and metadata.
 - The frontend proxy forwards `PATCH` only for `admin/roles/<id>/`,
   `admin/memberships/<id>/` and `admin/organization/`.
+
+## Tenant user invitations (UI-15)
+
+OpenAPI `v1.22.0-rc.1` adds invitation routes behind the default-off
+`TENANT_INVITATIONS_API_ENABLED` setting. Administration uses
+`X-Tenant-ID` and `X-Organization-ID` and requires organization-wide grants.
+
+- `GET /api/v1/admin/invitations/` lists invitations with page and status
+  filters. `GET .../<id>/` returns a record within the current organization.
+- `GET /api/v1/admin/invitations/roles/` lists the active organization
+  roles the caller can grant. `POST .../invitations/` takes `email`, a
+  role UUID and an optional hierarchy scope (organization, unit, site or
+  location). The server verifies scope and the caller's actual grants.
+- `POST .../<id>/resend/` replaces the current token.
+  `POST .../<id>/revoke/` invalidates it.
+- `POST /api/v1/auth/invitations/preview/` takes a token in the JSON body
+  and returns the email, organization, account mode and expiration.
+  `POST /api/v1/auth/invitations/accept/` takes the token, password and
+  optional names. It revalidates the inviter's permissions and atomically
+  applies the grant. Use normal login after acceptance. Password creation
+  requires at least 12 characters and rejects common passwords.
+- A pending new identity stays inactive and has no usable password until
+  acceptance. Existing identities authenticate with their current password
+  and retain their credentials, profile and other tenant memberships.
+- Activation tokens are single use and stored only as SHA-256 digests.
+  Expired, revoked, superseded and consumed tokens receive the same 404.
+  The browser removes the URL fragment and posts the token in the body.
+  Invitation lists and detail responses never return activation links.
+- Delivery defaults to `none`. In explicitly authorized `manual` mode
+  the create or resend response contains a one-time HTTPS activation link
+  with a fragment token. `synthetic` delivery is restricted to isolated
+  test settings. Production provider selection is outstanding.
