@@ -40,4 +40,10 @@ describe("session actions with isolated API fixtures", () => {
     }));
     expect(mocks.cookies.delete.mock.calls).toEqual([["ums_access"], ["ums_refresh"]]);
   });
+
+  it("clears the local session and redirects when the logout service is unavailable", async () => {
+    mocks.backend.mockRejectedValue(new Error("Service unavailable"));
+    await expect(signOut()).rejects.toThrow("/login");
+    expect(mocks.cookies.delete.mock.calls).toEqual([["ums_access"], ["ums_refresh"]]);
+  });
 });

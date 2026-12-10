@@ -24,8 +24,9 @@ const READ = [
   `equipment/assets/${UUID}/analytics/(?:period|intensity|runtime|energy-efficiency)/`,
   "alerts/instances/", "alerts/feed/", `alerts/(?:instances|derived|numeric)/${UUID}/`, `alerts/(?:instances|derived|numeric)/${UUID}/events/`,
   "notifications/inbox/", "maintenance/work-orders/", "maintenance/work-orders/feed/", `maintenance/work-orders/${UUID}/`,
-  "reports/definitions/", "reports/runs/mine/", `reports/runs/${UUID}/`, `reports/artifacts/${UUID}/`,
+  "reports/definitions/", "reports/rollup-revisions/", "reports/runs/mine/", `reports/runs/${UUID}/`, `reports/artifacts/${UUID}/`,
   "admin/permissions/", "admin/roles/", "admin/memberships/", "admin/audit/", "admin/organization/",
+  "admin/invitations/", "admin/invitations/roles/", `admin/invitations/${UUID}/`,
 ];
 const WRITE = [
   "workspace/revisions/",
@@ -34,6 +35,7 @@ const WRITE = [
   "maintenance/work-orders/", `maintenance/work-orders/${UUID}/`,
   "reports/runs/",
   "admin/roles/", "admin/memberships/", `admin/memberships/${UUID}/revoke/`,
+  "admin/invitations/", `admin/invitations/${UUID}/(?:resend|revoke)/`,
 ];
 const PATCH = [`admin/roles/${UUID}/`, `admin/memberships/${UUID}/`, "admin/organization/"];
 
@@ -42,10 +44,14 @@ const readPattern = compile(READ);
 const writePattern = compile(WRITE);
 const patchPattern = compile(PATCH);
 
+export function isInvitationTokenRoute(method: string, path: string) {
+  return method === "POST" && (path === "auth/invitations/preview/" || path === "auth/invitations/accept/");
+}
+
 export function allowedPath(method: string, path: string) {
   if (path.includes("..") || path.includes("//") || path.includes("\\")) return false;
   if (method === "GET") return readPattern.test(path);
-  if (method === "POST") return writePattern.test(path);
+  if (method === "POST") return writePattern.test(path) || isInvitationTokenRoute(method, path);
   if (method === "PATCH") return patchPattern.test(path);
   return false;
 }

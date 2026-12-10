@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { shot, signIn, users } from "./fixtures";
+import { seed, shot, signIn, users } from "./fixtures";
 
 // UI-08 and UI-11 against the isolated backend with DISCOVERY_API_ENABLED=true. The seeded
 // operator role has no organizations.view_site or view_location: its workspace must come
@@ -27,8 +27,8 @@ test("global search finds authorized equipment and opens it in its site", async 
   await expect(hit).toContainText("Equipment");
   await shot(page, info.project.name, "search-results");
   await hit.click();
-  await page.waitForURL(/\/equipment\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Gas genset").first()).toBeVisible();
+  await page.waitForURL((url) => url.pathname === `/equipment/${seed.genset_asset}`);
+  await expect(page.getByRole("heading", { name: "Power generation" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Factory A");
 });
 

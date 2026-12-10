@@ -3,6 +3,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download, History, Loader2, Play } from "lucide-react";
 import { useMemo, useState } from "react";
+import { z } from "zod";
+import { useDebounced } from "@/components/data/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,6 +41,36 @@ function MeasurementPicker({ value, onChange }: { value: string; onChange: (devi
     {readable.map((row) => <option key={`${row.device.id}:${row.metric.id}`} value={`${row.device.id}:${row.metric.id}`}>
       {row.device.name} · {row.metric.name}{row.metric.unit ? ` (${row.metric.unit})` : ""}</option>)}
   </NativeSelect>;
+}
+
+const rollupRevisions = z.object({
+  results: z.array(z.object({ id: z.uuid(), code: z.string(), revision: z.number().int(), utility: z.string() })),
+});
+
+function RollupRevisionPicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [search, setSearch] = useState("");
+  const q = useDebounced(search.trim());
+  const revisions = useScopedQuery("reports/rollup-revisions/", rollupRevisions, {
+    level: "organization", retry: false, query: q ? { q } : undefined,
+  });
+  if (revisions.error?.notFound) {
+    return <Input id="r-revision" value={value} placeholder="Revision UUID" onChange={(event) => onChange(event.target.value)} />;
+  }
+  return <>
+    <div><Label htmlFor="r-revision-search">Filter revisions by code</Label>
+      <Input id="r-revision-search" value={search} maxLength={64} onChange={(event) => {
+        onChange("");
+        setSearch(event.target.value);
+      }} /></div>
+    {revisions.isPending ? <Skeleton className="h-9" /> : revisions.error ?
+      <ErrorState compact error={revisions.error} subject="rollup revisions" /> :
+      <NativeSelect id="r-revision" value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{revisions.data.results.length ? "Choose a revision" : "No authorized revisions found"}</option>
+        {revisions.data.results.map((item) => <option key={item.id} value={item.id}>
+          {item.code} · Revision {item.revision} · {humanize(item.utility)}
+        </option>)}
+      </NativeSelect>}
+  </>;
 }
 
 /** Report generation from discovered definitions (UI-10): parameters, progress and download. */
@@ -88,8 +120,11 @@ export function ReportRunner({ definitions }: { definitions: ReportDefinition[] 
         <FieldError>{problems.device ?? problems.metric}</FieldError></div>}
       {fields.filter((field) => !(measured && (field.key === "device" || field.key === "metric"))).map((field) =>
         <div key={field.key} className="space-y-1"><Label htmlFor={`r-${field.key}`}>{parameterLabel(field)}{field.required ? "" : " (optional)"}</Label>
-          <Input id={`r-${field.key}`} className="text-xs" value={values[field.key] ?? ""} placeholder={field.data_type}
-            onChange={(e) => setValues((current) => ({ ...current, [field.key]: e.target.value }))} />
+          {field.key === "revision" && definition?.data_source.toLowerCase() === "utility" ?
+            <RollupRevisionPicker key={chosen} value={values.revision ?? ""}
+              onChange={(revision) => setValues((current) => ({ ...current, revision }))} /> :
+            <Input id={`r-${field.key}`} className="text-xs" value={values[field.key] ?? ""} placeholder={field.data_type}
+              onChange={(e) => setValues((current) => ({ ...current, [field.key]: e.target.value }))} />}
           <FieldError>{problems[field.key]}</FieldError></div>)}
       <div className="sm:col-span-2"><Button type="submit" disabled={start.isPending || !definition}>
         {start.isPending ? <Loader2 className="animate-spin" /> : <Play />}Run report</Button></div>

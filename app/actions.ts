@@ -47,14 +47,13 @@ export async function authenticate(_previous: AuthState, form: FormData): Promis
 export async function signOut() {
   const storage = await cookies();
   const refresh = storage.get("ums_refresh")?.value;
-  try {
-    if (refresh) await backend("auth/logout/", {
+  if (refresh) {
+    await backend("auth/logout/", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh }),
-    });
-  } finally {
-    storage.delete("ums_access");
-    storage.delete("ums_refresh");
+    }).catch(() => null);
   }
+  storage.delete("ums_access");
+  storage.delete("ums_refresh");
   redirect("/login");
 }
 

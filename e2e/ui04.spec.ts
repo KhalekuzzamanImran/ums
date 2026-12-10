@@ -13,6 +13,18 @@ test("rejects invalid credentials without revealing which field was wrong", asyn
   await expect(page).toHaveURL(/\/login/);
 });
 
+test("an expired access cookie and refused refresh end the session", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "Cookie lifecycle is browser-independent.");
+  await signIn(page, users.analyst);
+  const original = (await context.cookies()).find((cookie) => cookie.name === "ums_refresh");
+  expect(original).toBeDefined();
+  await context.clearCookies({ name: "ums_access" });
+  await context.addCookies([{ ...original!, value: "invalid-qualification-refresh" }]);
+  await page.goto("/dashboards/electricity");
+  await expect(page).toHaveURL(/\/login\?login=expired/);
+  expect((await context.cookies()).filter(({ name }) => name === "ums_access" || name === "ums_refresh")).toHaveLength(0);
+});
+
 test("keeps tokens out of browser script and rejects cross-origin writes", async ({ page }) => {
   await signIn(page, users.analyst);
   const cookies = await page.evaluate(() => document.cookie);
@@ -80,7 +92,12 @@ test("analyst: runs an authorized report and downloads the private artifact", as
   await expect(discovered.or(page.getByLabel("Report definition"))).toBeVisible();
   if (await discovered.count()) {
     await discovered.selectOption({ label: "Organization energy" });
-    await page.getByLabel("Revision", { exact: true }).fill(seed.org_energy);
+    const revision = page.getByLabel("Revision", { exact: true });
+    if (await revision.evaluate((element) => element.tagName) === "SELECT") {
+      await revision.selectOption(seed.org_energy);
+    } else {
+      await revision.fill(seed.org_energy);
+    }
   } else {
     await page.getByLabel("Report definition").fill(seed.energy_report);
     await page.getByLabel(/Rollup revision/).fill(seed.org_energy);

@@ -84,12 +84,25 @@ Mocked tests had passed in every one of these cases.
 
 ## API gaps (need backend contracts; not invented client-side)
 
-- Rollup revision discovery: the energy report's `revision` parameter is
-  still entered as an identifier.
-- Tenant user-account provisioning: the admin page assigns roles only to
-  existing tenant members. Invitations would need an approved notification
-  policy.
-- Role metadata: role defaults are derived from readable scope.
+- Utility rollup reports now select authorized revisions from
+  `reports/rollup-revisions/`. An older backend can still accept
+  identifier entry.
+- Tenant administration now uses an assignable-role catalog and the
+  workspace hierarchy for invitations. The activation page exchanges the
+  fragment token with the backend and sends the activated user to sign in.
+  Production provider configuration remains outstanding.
+
+## Invitation, discovery and session checkpoint (2026-12-10)
+
+Lint, strict TypeScript, 103 unit/component tests and the production build
+passed. A production `next start` test run used an isolated, certificate-verified
+HTTPS backend. In the earlier rerun all three discovery tests passed. The
+invitation browser scenario reached activation and sign in, then exposed a
+stale administrator list. It now refreshes on tab mount and on request.
+The run also exposed a logout disruption when the upstream connection
+failed. Local logout now clears the cookies and redirects in that case.
+Complete the current-source browser rerun before classifying UI-04 or
+UI-15 as release-qualified.
 
 ## Next
 

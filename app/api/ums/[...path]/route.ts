@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { backend } from "@/app/backend";
-import { allowedPath, sameOrigin, scopeHeadersFrom } from "@/lib/server/proxy-policy";
+import { allowedPath, isInvitationTokenRoute, sameOrigin, scopeHeadersFrom } from "@/lib/server/proxy-policy";
 import { renewSession } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,8 @@ async function forward(request: Request, segments: string[]) {
   if (!allowedPath(method, path)) return deny(404, "This API route is not available to the browser.");
   const mutating = method === "POST" || method === "PATCH";
   if (mutating && !sameOrigin(request)) return deny(403, "Cross-origin request rejected.");
-  const headers = scopeHeadersFrom(request.headers);
+  const authenticated = !isInvitationTokenRoute(method, path);
+  const headers = authenticated ? scopeHeadersFrom(request.headers) : new Headers();
   if (!headers) return deny(400, "Workspace context headers must be UUIDs.");
 
   const body = mutating ? await request.text() : undefined;
@@ -25,16 +26,16 @@ async function forward(request: Request, segments: string[]) {
     if (body.length > 512_000) return deny(413, "The request body is too large.");
     headers.set("Content-Type", "application/json");
   }
-  const query = new URL(request.url).search;
-  const call = () => backend(path + query, { method, headers, body });
+  const query = authenticated ? new URL(request.url).search : "";
+  const call = () => backend(path + query, { method, headers, body }, authenticated);
 
-  if (!(await cookies()).has("ums_access") && !(await renewSession())) {
+  if (authenticated && !(await cookies()).has("ums_access") && !(await renewSession())) {
     return deny(401, "Your session has expired. Sign in again.");
   }
   let response: Response;
   try {
     response = await call();
-    if (response.status === 401 && (await renewSession())) response = await call();
+    if (authenticated && response.status === 401 && (await renewSession())) response = await call();
   } catch {
     return deny(503, "The Common UMS service could not be reached.");
   }

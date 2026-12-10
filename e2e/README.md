@@ -43,3 +43,13 @@ run needs a trusted HTTPS backend origin. Screenshots are written to
 `e2e-artifacts/<project>/` (git-ignored). The editor and report tests write
 real revisions and runs, so they execute once (desktop project only). The
 editor restores the original label when it finishes.
+
+For invitation acceptance, enable `TENANT_ADMIN_API_ENABLED` and
+`TENANT_INVITATIONS_API_ENABLED` before seeding. Use
+`TENANT_INVITATION_DELIVERY=manual` against the disposable backend so the
+browser can exercise the full one-time link flow without an external
+notification. Set `TENANT_INVITATION_ACCEPT_URL` to the isolated HTTPS
+activation page. The invitation spec disables recording to keep tokens
+and passwords out of its traces. For the production build, set
+`NODE_EXTRA_CA_CERTS` to the isolated backend CA and run
+`npm run build` followed by `npm start` with the HTTPS backend URL.
