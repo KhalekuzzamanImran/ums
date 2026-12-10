@@ -17,6 +17,8 @@
 
 from api.organization_scope import resolve_organization_scope, resolve_tenant
 from api.release import ReleaseControlledView
+from apps.business.models import UtilityRollupRevision
+from apps.business.services.utility_rollups import authorize_utility_rollup
 from apps.capabilities.effective import BMS_TELEMETRY
 from apps.catalog.models import Utility
 from apps.configuration.models import EquipmentAsset
@@ -30,13 +32,14 @@ from apps.tenancy.models import TenantMembership
 from apps.workspace.operation_queries import _authorized_devices
 from apps.workspace.services import _published, navigation
 from apps.workspace.template_catalog import TEMPLATE_PREFIX, TEMPLATES
+from django.conf import settings
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.db.models import F, Q
 from django.urls import path
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -448,6 +451,52 @@ class MyReportRunsView(DiscoveryView):
         )
 
 
+class ReportRollupQuery(serializers.Serializer):
+    q = serializers.CharField(max_length=64, required=False)
+
+
+class ReportRollup(serializers.Serializer):
+    id = serializers.UUIDField()
+    code = serializers.CharField()
+    revision = serializers.IntegerField()
+    utility = serializers.CharField()
+
+
+class ReportRollupPage(serializers.Serializer):
+    results = ReportRollup(many=True)
+
+
+class ReportRollupRevisionsView(DiscoveryView):
+    @extend_schema(parameters=[ReportRollupQuery], responses=ReportRollupPage)
+    def get(self, request):
+        if not settings.UTILITY_ANALYTICS_API_ENABLED:
+            raise NotFound
+        organization = _report_organization(request)
+        query = ReportRollupQuery(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        revisions = UtilityRollupRevision.objects.filter(organization=organization)
+        if search := query.validated_data.get("q"):
+            revisions = revisions.filter(code__icontains=search)
+        candidates = revisions.order_by("-created_at", "-pk")[:100]
+        results = []
+        for revision in candidates:
+            try:
+                utility, _, _, _ = authorize_utility_rollup(
+                    request.user, organization, revision, site=None, location=None
+                )
+            except DjangoPermissionDenied:
+                continue
+            results.append(
+                {
+                    "id": revision.public_id,
+                    "code": revision.code,
+                    "revision": revision.revision,
+                    "utility": utility.code,
+                }
+            )
+        return Response({"results": results}, headers=NO_STORE)
+
+
 # G. Search --------------------------------------------------------------------------
 
 
@@ -679,6 +728,11 @@ urlpatterns = [
     path("auth/me/workspaces/", MyWorkspacesView.as_view(), name="me-workspaces"),
     path("metric-bindings/", MetricBindingsView.as_view(), name="metric-bindings"),
     path("reports/definitions/", ReportDefinitionsView.as_view(), name="report-definitions"),
+    path(
+        "reports/rollup-revisions/",
+        ReportRollupRevisionsView.as_view(),
+        name="report-rollup-revisions",
+    ),
     path("reports/runs/mine/", MyReportRunsView.as_view(), name="my-report-runs"),
     path("search/", SearchView.as_view(), name="search"),
     path(

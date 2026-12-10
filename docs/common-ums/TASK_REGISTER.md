@@ -17,7 +17,7 @@
 | TEN-04 | Tenant scoped ownership, querysets, FK constraints, API/admin enforcement | Partial | Organization/site grants host-qualified. Extended grants and worker checks await the next batch |
 | AUTH-01 | Deny unknown actions/object-level scope | Partial; qualification pending | Action grants constrain both queries and write relationships. Admin is platform-only |
 | CAP-01 | Module/feature registry | Partial | Persistent catalog and tenant configuration implemented. Primary platform configuration owner-qualified |
-| LIC-01 | Signed client license/entitlements | Partial | Verified import and rollback protection implemented. Offline and HTTPS exchange implemented, with mock tests. Platform status and its authorization qualified on PostgreSQL. Revocation and continuity remain |
+| LIC-01 | Signed client license/entitlements | Partial | Verified import, legacy compatibility and authenticated queue implemented. LIC-A04 adds signed trust and revocation, tested on isolated PostgreSQL. Production continuity and signing-root deployment remain open |
 | NAV-01 | Dynamic navigation API | PostgreSQL-qualified | Capability-, license-, permission-, scope- and switch-filtered navigation. Template navigation items, route-less groups shown only with a visible child, and organization/site/location scopes qualified through the mounted router |
 | EDGE-01 | Edge identity/config/health/batch APIs | Partial | Prior candidates owner-qualified. Primary machine routes wired. Primary PostgreSQL and buffered replay passed. Actual hypertables passed at `57803cf`. Expanded onboarding passed on hypertables. Milestone A closed at `4642582`. Operational gates remain |
 | TEL-01 | Accurate idempotency and atomic latest values | Partial | Migration, persisted counts, latest rows and offline replay qualified at `57803cf` |
@@ -104,6 +104,8 @@ Open:
 - qualify invitation creation and activation through the production browser.
   Backend invitation routes are implemented and exercised on isolated
   PostgreSQL. Production delivery provider selection is open;
+- qualify report rollup revision selection against the production-built
+  frontend and the additive v1.23.0-rc.1 backend contract;
 - the distributed and production qualification stages (resource blocked);
 - rerun Track E (TRK-E01) on the release candidate and add the production
   browser. The service, BACnet and HTTPS run passed at backend `49a9551`.

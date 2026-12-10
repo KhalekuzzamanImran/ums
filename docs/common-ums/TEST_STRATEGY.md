@@ -1186,3 +1186,30 @@ client unwrapped. It now reports `VendorUnavailable`.
 
 This is service, protocol and HTTPS integration evidence. **It is not
 browser-level or complete product acceptance.**
+
+### 2026-12-10 current-source native PostgreSQL checkpoint
+
+The backend source includes the invitation candidate, the trust/
+revocation verifier, and utility report revision discovery. Native Windows
+used Python 3.13.17 and the isolated loopback PostgreSQL 17.11 cluster on
+55438. The ordinary selection used the supported test runner's marker,
+warning gates and coverage targets. The regular Docker/TimescaleDB runner
+could not start because the Docker named pipes were inaccessible.
+
+- Ordinary regression produced 217 passed, 1 failed, 4 skipped,
+  2 deselected and 3 passing subtests. Statement coverage was 86.83%.
+  The one failure was the existing BMS credential-file mode assertion
+  (NTFS reports 0666 for the permission bits, the Linux criterion is 0600).
+  The assertion was left intact. The 4 skipped cases need real Redis or
+  the Track E opt-in. Memory remained at or above 4.51 GiB available.
+- The invitation and tenant-administration focus produced 15 passed.
+  That includes duplicate concurrent activation serialization, current grant
+  recheck, old account compatibility and migration reversal/reapply.
+- The licensing focus produced 17 passed with PostgreSQL, including
+  monotonic concurrent trust import and local continuity. The vendor's
+  PostgreSQL suite recorded 26 passed and included the vendor-to-backend
+  signed trust exchange through the isolated verifier subprocess.
+- Strict OpenAPI generation for v1.22.0-rc.1 and v1.23.0-rc.1 confirmed
+  that previous path and component values are preserved.
+- Release PostgreSQL under Linux, mounted and historical TimescaleDB,
+  distributed, production deployment, HTTPS load and recovery are open.

@@ -132,3 +132,18 @@ single-source throttle. The 500-device and sustained HTTP workloads,
 production-sized recovery, approved WAL target and activation, and
 owner gate decisions remain open. The backend is still short of final
 release acceptance.
+
+## Product acceptance checkpoint (2026-12-10)
+
+| Boundary | Evidence | Open acceptance |
+| --- | --- | --- |
+| Tenant provisioning | Mounted invitation API on PostgreSQL, including concurrent acceptance and migration compatibility | Production delivery provider and final browser regression |
+| Licensing | Historical Track E HTTPS exchange on backend `49a9551`, vendor `e07ebb7`, collector `aa3856c`. Current trust/revocation suites used the actual verifier and PostgreSQL for both applications | Real HTTPS trust synchronization in the current integrated harness, vendor console browser and production continuity policy |
+| Edge wire | Historical Track E BACnet, HTTPS and Redis. Local simulator regression and replay after reopening 1,080,000 observations in the accelerated 250-point profile | Current Track E, backend-driven SNMP/MQTT and normalized events, physical serial qualification, full-capacity and elapsed-duration validation |
+| Tenant browser | Real isolated backend and production frontend runs exercise discovery, dashboard editor, reports, auth and invitation work | Current all-width result, active-session permission revocation, complete topology and administration browser coverage |
+| Release and recovery | Native ordinary PostgreSQL coverage 86.83%, 217 passing and one Windows credential mode failure | Linux ordinary gate, current-source TimescaleDB and distributed/deployment/load/backpressure/recovery gates |
+| Full product | Historical verified HTTPS, service and industrial simulation boundaries | One browser-enabled Track E run displaying actual collector-originated data, generating and acknowledging an alert and completing a private report |
+
+Milestone B remains open. Deployment-specific WAL, provider, licensing
+continuity, tenant mapping, RLS and customer cutover decisions remain
+under owner control.

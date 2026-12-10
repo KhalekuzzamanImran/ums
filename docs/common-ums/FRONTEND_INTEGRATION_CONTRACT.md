@@ -584,3 +584,14 @@ OpenAPI `v1.22.0-rc.1` adds invitation routes behind the default-off
   the create or resend response contains a one-time HTTPS activation link
   with a fragment token. `synthetic` delivery is restricted to isolated
   test settings. Production provider selection is outstanding.
+
+## Utility report revision selection (UI-10)
+
+OpenAPI `v1.23.0-rc.1` adds
+`GET /api/v1/reports/rollup-revisions/` when discovery and utility analytics
+are enabled. The endpoint requires organization report authorization and
+uses the same all-source authorization as the utility report executor.
+An optional `q` parameter filters revision codes. The endpoint checks up
+to 100 newest matches and returns only authorized IDs, codes, revision
+numbers and utility codes. The browser sends the chosen ID in the existing
+report `revision` parameter.

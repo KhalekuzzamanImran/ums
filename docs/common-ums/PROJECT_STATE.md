@@ -307,3 +307,14 @@ PostgreSQL 17.11 run passed 15 tests across invitations and tenant
 administration, including an additive migration reversal and reapply.
 The frozen v1.21 contract is preserved by the strict, additive
 v1.22.0-rc.1 candidate. Milestone B remains open.
+
+LIC-A04 trust snapshots add a pinned Ed25519 trust root, per-installation
+and tenant sequence and license-signer inventory, explicit scoped
+revocation and reinstatement, online synchronization and offline import.
+Focused PostgreSQL licensing regression passed 17 tests. Grace is a
+configurable status. Effective capabilities in grace remain subject to
+the owner decision described in LICENSING_ARCHITECTURE.
+
+Report rollup discovery uses the organization report grant and checks
+every published plan's sources using the report executor's authorization.
+OpenAPI v1.23.0-rc.1 is additive.

@@ -21,6 +21,7 @@ from django.contrib.auth.models import Permission
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from .test_customer_scenarios import Platform, utility_manifest
 from .test_worker_tenant_scope import resources as resources
 from .test_workspace_templates import _customer, _instance, _minimal_instances
 
@@ -29,6 +30,7 @@ BINDINGS = "/api/v1/metric-bindings/"
 DEFINITIONS = "/api/v1/reports/definitions/"
 RUNS = "/api/v1/reports/runs/mine/"
 SEARCH = "/api/v1/search/"
+ROLLUP_REVISIONS = "/api/v1/reports/rollup-revisions/"
 UTILITY_DASHBOARDS = "/api/v1/workspace/utility-dashboards/"
 
 
@@ -324,6 +326,32 @@ def test_report_definitions_and_own_history(customer):
     assert len(runs) == 1 and runs[0]["artifact_id"] is None
     site_context = _headers(customer, HTTP_X_SITE_ID=str(customer["site"].public_id))
     assert client.get(DEFINITIONS, **site_context).status_code == 403
+
+
+@pytest.mark.postgres
+@pytest.mark.django_db
+def test_rollup_discovery_requires_authority_over_each_report_source(settings):
+    settings.DISCOVERY_API_ENABLED = True
+    result = Platform(settings).onboard(
+        utility_manifest(), ["alerts", "business", "maintenance", "notifications", "utility"]
+    )
+    headers = {
+        "HTTP_X_TENANT_ID": result["tenant"],
+        "HTTP_X_ORGANIZATION_ID": result["organization"],
+    }
+    analyst = User.objects.get(email="analyst@scenario-utility.test")
+    client = _client(analyst)
+    response = client.get(ROLLUP_REVISIONS, **headers)
+    assert response.status_code == 200
+    assert result["references"]["org_energy"] in {row["id"] for row in response.json()["results"]}
+    assert client.get(ROLLUP_REVISIONS, {"q": "zz-no-such-revision"}, **headers).json() == {
+        "results": []
+    }
+    role = analyst.organization_memberships.get().role
+    role.permissions.remove(Permission.objects.get(codename="view_numerictelemetry"))
+    assert client.get(ROLLUP_REVISIONS, **headers).json() == {"results": []}
+    operator = _client(User.objects.get(email="operator@scenario-utility.test"))
+    assert operator.get(ROLLUP_REVISIONS, **headers).status_code == 403
 
 
 @pytest.mark.django_db

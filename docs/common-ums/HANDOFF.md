@@ -945,3 +945,43 @@ script trampolines broke after the directory move. Use
   migration reversal. Production delivery provider is still an owner decision.
 - Read the [frontend contract](FRONTEND_INTEGRATION_CONTRACT.md#tenant-user-invitations-ui-15)
   and the frontend `e2e/README.md` for the browser workflow.
+
+### Next executable release qualification
+
+On a Linux host with the four repositories side by side, check out the
+selected local commits, verify the documented disposable Compose project
+and run the following commands sequentially from the backend repository.
+
+```bash
+bash scripts/qualify_common_ums.sh postgres
+bash scripts/qualify_common_ums.sh bms-timescale
+bash scripts/qualify_common_ums.sh timescale
+```
+
+The Linux runner verifies the pinned TimescaleDB image, project label,
+loopback binding and database identity. Run only one heavyweight stage at a
+time. Check memory after prerequisites and monitor at least 3 GiB available.
+The existing distributed, production and recovery PowerShell launchers also
+have Windows host dependencies. Execute those on a Docker-enabled Windows
+qualification host using the documented commands. Use an unused
+`-Instance` and explicit unused ports for a new production qualification
+when the default project is owned by someone else. The recovery script now
+refuses to tear down a project unless the current invocation started it.
+
+For Track E on Linux, verify the existing qualification PostgreSQL project,
+then create a fresh loopback Redis fixture on 56379 using the documented
+Redis 7 Alpine image and a 64 MiB Redis data limit, with persistence disabled.
+Use a unique container name, confirm port, image and empty database, and
+record its container ID. With the qualification database URL set and
+at least 3.40 GiB available after prerequisites, run:
+
+```bash
+PYTHONPATH=backend UMS_QUALIFY_TRACK_E=1 \
+  EDGE_TEST_DISPOSABLE_REDIS_URL=redis://127.0.0.1:56379/0 \
+  uv run --locked python -m pytest backend/tests/test_track_e_integration.py
+```
+
+Stop only that newly provisioned Redis instance after the run. The earlier
+passing test does not cover the current four revisions or the production
+frontend. Extend the harness with the production browser using the actual
+collector stream and private report artifact workflow.
