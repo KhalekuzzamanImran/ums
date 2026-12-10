@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -11,7 +12,8 @@ from django.test import TestCase, tag
 from django.utils import timezone
 
 from .issuance import issue, response
-from .models import Customer, EntitlementPlan, Installation
+from .models import Customer, EntitlementPlan, Installation, SigningKey
+from .trust import envelope, publish_trust
 
 
 @tag("cross_repository")
@@ -31,12 +33,32 @@ class ProductExchange(TestCase):
         fixture = dict(installation=str(installation.installation_id), tenant=str(installation.tenant_id),
                        public_key=base64.b64encode(key.public_key().public_bytes_raw()).decode(),
                        response=response(record))
+        root = Ed25519PrivateKey.generate()
+        public = key.public_key().public_bytes_raw()
+        SigningKey.objects.create(
+            key_id="test", public_key=fixture["public_key"],
+            fingerprint=hashlib.sha256(public).hexdigest(), registered_by=operator,
+        )
+        def publish(**changes):
+            return envelope(publish_trust(
+                actor=operator, installation_pk=installation.pk,
+                signer=lambda: ("trust-root", root), **changes,
+            ))
+        fixture["root_key"] = base64.b64encode(root.public_key().public_bytes_raw()).decode()
+        fixture["snapshots"] = [
+            publish(activate_keys=["test"]),
+            publish(license_id=record.document["license_id"], license_state="REVOKED", reason="Synthetic"),
+            publish(license_id=record.document["license_id"], license_state="REINSTATED", reason="Reviewed"),
+        ]
         test_script = Path(__file__).with_name("backend_qualification.py")
         backend = test_script.resolve().parents[2] / "common-ums"
         env = {**os.environ, "PYTHONPATH": str(backend / "backend")}
         env.pop("VIRTUAL_ENV", None)
-        result = subprocess.run(["uv", "run", "--locked", "python", str(test_script.resolve())],
+        interpreter = os.environ.get("UMS_BACKEND_QUALIFICATION_PYTHON")
+        command = [interpreter] if interpreter else ["uv", "run", "--locked", "python"]
+        result = subprocess.run([*command, str(test_script.resolve())],
                                 cwd=backend, env=env, input=json.dumps(fixture), text=True,
                                 capture_output=True, check=False, timeout=90)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("excluded the unlicensed telemetry feature", result.stdout)
+        self.assertIn("applied signed revocation and reinstatement snapshots", result.stdout)

@@ -7,7 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 
-from .models import EntitlementPlan, Installation, Issuance
+from .models import EntitlementPlan, Installation, Issuance, LicenseTrustSnapshot
 
 
 @transaction.atomic
@@ -30,6 +30,13 @@ def issue(*, actor, installation_pk, plan_pk, request_id, expires_at, key_id, si
         return recorded
     if activation is not None and activation["last_sequence"] != (previous.sequence if previous else None):
         raise ValueError("Activation sequence does not match vendor history.")
+    trust = LicenseTrustSnapshot.objects.filter(installation=installation).first()
+    if trust:
+        keys = json.loads(bytes(trust.payload))["keys"]
+        registered = keys.get(key_id)
+        public_key = base64.b64encode(signer.public_key().public_bytes_raw()).decode()
+        if not registered or registered["state"] != "ACTIVE" or registered["public_key"] != public_key:
+            raise ValueError("This signing key is not active for the installation.")
     plan = EntitlementPlan.objects.get(pk=plan_pk)
     now = int(timezone.now().timestamp())
     if type(expires_at) is not int or not now < expires_at < 2**53:

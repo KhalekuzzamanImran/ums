@@ -11,6 +11,7 @@ from django.conf import settings
 settings.DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
 fixture = json.load(sys.stdin)
 settings.LICENSE_VERIFICATION_KEYS = json.dumps({"test": fixture["public_key"]})
+settings.LICENSE_TRUST_ROOT_KEYS = json.dumps({"trust-root": fixture["root_key"]})
 
 import django
 
@@ -18,10 +19,11 @@ django.setup()
 
 from apps.capabilities.effective import effective_capabilities
 from apps.capabilities.services import configure_tenant, publish_catalog
-from apps.licensing.entitlements import configured_verification_keys
+from apps.licensing.entitlements import configured_verification_keys, evaluate_license
 from apps.licensing.exchange import parse_activation_response
 from apps.licensing.models import Installation
 from apps.licensing.services import import_license
+from apps.licensing.trust_store import import_trust
 from apps.tenancy.models import Tenant
 from apps.users.models import User
 from django.core.management import call_command
@@ -46,3 +48,8 @@ assert set(effective.features) == {"bms.edge"}
 assert effective.device_capacity == 10
 assert effective.collector_capacity == 2
 print("Backend imported vendor response and excluded the unlicensed telemetry feature.")
+for snapshot, expected in zip(fixture["snapshots"], ("VALID", "REVOKED", "VALID"), strict=True):
+    import_trust(json.dumps(snapshot).encode(), actor=admin, tenant_id=tenant.public_id)
+    assert evaluate_license(tenant).status == expected
+    assert bool(effective_capabilities(tenant).modules) == (expected == "VALID")
+print("Backend applied signed revocation and reinstatement snapshots.")

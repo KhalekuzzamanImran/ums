@@ -131,7 +131,7 @@ class ActivationApiTest(Fixture, TestCase):
         self.assertEqual(data["tenant_id"], str(self.installation.tenant_id))
         self.assertEqual((data["sequence"], data["features"]), (1, ["bms.edge"]))
         # A transport retry with the same request_id returns the same signed document.
-        again = self.post(self.token, request_id)
+        again = self.post(self.token, request_id, expires_at=data["expires_at"])
         self.assertEqual(again.json(), first.json())
         self.assertEqual(Issuance.objects.count(), 1)
         # Replaying the consumed activation under a new request_id is refused.

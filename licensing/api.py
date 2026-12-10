@@ -6,8 +6,6 @@ bound to a registered installation, and answered with a signed license document
 from the existing idempotent issuance service. Credentials are machine tokens sent
 as ``Authorization: Vendor <token>``; only their SHA-256 digest is stored.
 
-Revocation distribution, key trust transitions, reinstatement and grace periods are
-vendor policy decisions and are intentionally not implemented here.
 """
 
 import hmac
@@ -21,7 +19,8 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from .models import ApiCredential, OnlineActivationRequest
+from .models import ApiCredential, LicenseTrustSnapshot, OnlineActivationRequest
+from .trust import envelope
 from .workflows import installation_for_token, process_activation, submit_online_request, token_digest
 
 MAX_BODY = 16384
@@ -126,6 +125,21 @@ def online_activation_status(request, request_id):
     if queued is None:  # Other installations' requests are indistinguishable from unknown ones.
         return _error(404, "Unknown request.")
     return JsonResponse(_online_body(queued))
+
+
+@require_GET
+def installation_trust(request):
+    if not _secure(request):
+        return _error(403, "HTTPS is required.")
+    installation = _installation(request)
+    if installation is None:
+        return _error(401, "A valid installation credential is required.")
+    snapshot = LicenseTrustSnapshot.objects.filter(installation=installation).first()
+    if snapshot is None:
+        return _error(404, "No trust snapshot has been published for this installation.")
+    response = JsonResponse(envelope(snapshot))
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 def _online_body(queued):

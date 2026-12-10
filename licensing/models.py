@@ -131,8 +131,7 @@ class AuditEvent(models.Model):
 class SigningKey(models.Model):
     """Public metadata for a vendor signing key. The private key never enters the database.
 
-    Registration records which key identifiers the vendor has published to installations.
-    Trust transitions, rotation and retirement policy are LIC-A04 and are not modelled.
+    Registration makes key identifiers eligible for a signed trust publication.
     """
 
     key_id = models.CharField(max_length=80, unique=True)
@@ -144,6 +143,22 @@ class SigningKey(models.Model):
 
     def __str__(self):
         return self.key_id
+
+
+class LicenseTrustSnapshot(models.Model):
+    installation = models.ForeignKey(Installation, on_delete=models.PROTECT)
+    sequence = models.PositiveBigIntegerField()
+    payload = models.BinaryField()
+    signature = models.BinaryField()
+    operator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-sequence"]
+        permissions = [("publish_license_trust", "Can publish signed license trust snapshots")]
+        constraints = [
+            models.UniqueConstraint(fields=["installation", "sequence"], name="uq_vendor_trust_sequence"),
+        ]
 
 
 class InstallationCredential(models.Model):
