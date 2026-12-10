@@ -42,9 +42,11 @@ function Invoke-Sql {
 
 Push-Location -LiteralPath (Join-Path $PSScriptRoot '..')
 $overall = [Diagnostics.Stopwatch]::StartNew()
+$ownsProject = $false
 try {
     $existing = @(& docker ps -aq --filter "label=com.docker.compose.project=$project")
-    if ($existing.Count -ne 0) { throw "Inspect and remove the existing $project project before rerunning." }
+    if ($LASTEXITCODE -ne 0) { throw 'Could not verify recovery project ownership.' }
+    if ($existing.Count -ne 0) { throw "The existing $project project blocks isolated recovery qualification." }
     $memory = Get-CimInstance Win32_OperatingSystem
     Write-Host ("Host free memory {0:N1} GB of {1:N1} GB" -f ($memory.FreePhysicalMemory / 1MB), ($memory.TotalVisibleMemorySize / 1MB))
     $bytes = New-Object byte[] 24
@@ -54,6 +56,7 @@ try {
     $env:UMS_RECOVERY_DB_NAME = 'common_ums_recovery'
     $env:UMS_RECOVERY_TARGET_TIME = ''
 
+    $ownsProject = $true
     Invoke-Compose @('up', '-d', '--wait', 'primary')
     Invoke-Compose @('run', '--rm', 'deps')
     Invoke-Driver 'verify'
@@ -121,12 +124,16 @@ try {
     Write-Host ("Recovery qualification passed in {0:N1}s" -f $overall.Elapsed.TotalSeconds)
 } catch {
     Write-Host "Recovery qualification failed: $_"
-    & docker compose -p $project -f $composeFile @profiles logs --tail 60 primary restored
+    if ($ownsProject) {
+        & docker compose -p $project -f $composeFile @profiles logs --tail 60 primary restored
+    }
     throw
 } finally {
-    & docker compose -p $project -f $composeFile @profiles down -v --remove-orphans
-    foreach ($name in 'UMS_RECOVERY_DB_PASSWORD', 'UMS_RECOVERY_DB_HOST', 'UMS_RECOVERY_DB_NAME', 'UMS_RECOVERY_TARGET_TIME') {
-        Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
+    if ($ownsProject) {
+        & docker compose -p $project -f $composeFile @profiles down -v --remove-orphans
+        foreach ($name in 'UMS_RECOVERY_DB_PASSWORD', 'UMS_RECOVERY_DB_HOST', 'UMS_RECOVERY_DB_NAME', 'UMS_RECOVERY_TARGET_TIME') {
+            Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
+        }
     }
     Pop-Location
 }
