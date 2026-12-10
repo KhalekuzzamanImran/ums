@@ -9,7 +9,9 @@ from apps.licensing.transport import (
     poll_online_activation,
     submit_online_activation,
     synchronize_license,
+    synchronize_trust,
 )
+from apps.licensing.trust_store import import_trust
 from apps.tenancy.models import Tenant
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
@@ -33,6 +35,12 @@ class Command(BaseCommand):
         )
         mode.add_argument("--submit", action="store_true", help="Queue for vendor review.")
         mode.add_argument("--poll", type=UUID, metavar="REQUEST_ID")
+        mode.add_argument(
+            "--import-trust", type=Path, help="Import a signed vendor trust snapshot."
+        )
+        mode.add_argument(
+            "--sync-trust", action="store_true", help="Fetch authenticated vendor trust."
+        )
         parser.add_argument("--request-id", type=UUID, help="Reuse a request ID when retrying.")
 
     def handle(self, *args, **options):
@@ -60,6 +68,15 @@ class Command(BaseCommand):
                 result = poll_online_activation(
                     tenant_id=tenant_id, actor=actor, request_id=options["poll"]
                 )
+            elif options["import_trust"]:
+                with options["import_trust"].open("rb") as stream:
+                    saved = import_trust(
+                        stream.read(MAX_RESPONSE_BYTES + 1), tenant_id=tenant_id, actor=actor
+                    )
+                result = {"tenant_id": str(tenant_id), "trust_sequence": saved.sequence}
+            elif options["sync_trust"]:
+                saved = synchronize_trust(tenant_id=tenant_id, actor=actor)
+                result = {"tenant_id": str(tenant_id), "trust_sequence": saved.sequence}
             else:
                 tenant = Tenant.objects.get(public_id=tenant_id)
                 evaluation = evaluate_license(tenant)

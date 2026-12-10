@@ -20,3 +20,19 @@ class InstalledLicense(BaseModel):
     sequence = models.PositiveBigIntegerField()
     payload = models.BinaryField()
     signature = models.BinaryField()
+
+
+class LicenseTrustSnapshot(BaseModel):
+    tenant = models.ForeignKey("tenancy.Tenant", on_delete=models.PROTECT)
+    installation = models.ForeignKey(Installation, on_delete=models.PROTECT)
+    sequence = models.PositiveBigIntegerField()
+    payload = models.BinaryField()
+    signature = models.BinaryField()
+
+    class Meta:
+        ordering = ["-sequence"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "installation", "sequence"], name="uq_license_trust_sequence"
+            ),
+        ]

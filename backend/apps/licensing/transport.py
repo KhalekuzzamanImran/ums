@@ -4,6 +4,7 @@ from http.client import HTTPException, HTTPSConnection
 from urllib.parse import urlsplit
 
 from apps.licensing.exchange import MAX_RESPONSE_BYTES, accept_response, export_request
+from apps.licensing.trust_store import import_trust
 from django.conf import settings
 
 
@@ -104,7 +105,13 @@ def _installation_token():
     return token
 
 
-def _queue_call(method, path, body=None):
+def synchronize_trust(*, tenant_id, actor):
+    if not (actor.is_active and actor.is_superuser):
+        raise PermissionError("Platform administrator required.")
+    return import_trust(_queue_request("GET", "trust/"), actor=actor, tenant_id=tenant_id)
+
+
+def _queue_request(method, path, body=None):
     endpoint = _queue_endpoint()
     token = _installation_token()
     context = ssl.create_default_context(cafile=settings.LICENSE_VENDOR_CA_FILE or None)
@@ -133,6 +140,11 @@ def _queue_call(method, path, body=None):
         connection.close()
     if len(content) > MAX_QUEUE_BYTES:
         raise ValueError("The vendor activation queue response is too large.")
+    return content
+
+
+def _queue_call(method, path, body=None):
+    content = _queue_request(method, path, body)
     try:
         document = json.loads(content.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:

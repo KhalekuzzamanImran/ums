@@ -1,5 +1,6 @@
 """Vendor signature verification. Trust keys are supplied by the installation."""
 
+import base64
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -39,6 +40,16 @@ class VerifiedLicense:
     features: frozenset[str]
     device_capacity: int
     collector_capacity: int
+
+
+def verification_keys(raw):
+    configured = json.loads(raw)
+    if not isinstance(configured, dict):
+        raise ValueError("License keys must be a mapping of key identifiers to public keys.")
+    return {
+        name: Ed25519PublicKey.from_public_bytes(base64.b64decode(value, validate=True))
+        for name, value in configured.items()
+    }
 
 
 def _no_duplicate_fields(pairs):

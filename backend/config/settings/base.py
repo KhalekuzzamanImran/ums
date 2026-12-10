@@ -290,6 +290,8 @@ CACHES = {
 }
 
 LICENSE_VERIFICATION_KEYS = env("LICENSE_VERIFICATION_KEYS", "{}")
+LICENSE_TRUST_ROOT_KEYS = env("LICENSE_TRUST_ROOT_KEYS", "{}")
+LICENSE_EXPIRY_GRACE_DAYS = max(0, int(env("LICENSE_EXPIRY_GRACE_DAYS", "0")))
 # Deprecated: the unauthenticated bare exchange behind `license_exchange --sync`. No
 # vendor authority serves it; it is refused unless explicitly re-enabled.
 LICENSE_VENDOR_ENDPOINT = env("LICENSE_VENDOR_ENDPOINT", "")

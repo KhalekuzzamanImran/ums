@@ -9,8 +9,8 @@ Client responsibilities: installation identity; online activation or offline
 request export; import and verify a versioned signed license; local storage;
 module, feature, and capacity entitlement resolution; status API; renewal
 synchronization; safe audit; key IDs and public-key rotation; replay/rollback
-resistance. Ed25519 is the preferred algorithm to qualify. Canonical serialization
-and key-update trust remain design work.
+resistance. The version-1 license and trust payloads use canonical JSON and
+Ed25519 with distinct signer and trust-root keys.
 
 Signed data should cover license/customer/product/installation IDs,
 issued/not-before/expiry times, entitlements, capacity, issuer/key ID, and
@@ -103,10 +103,10 @@ Qualification:
 - The automatic approval in `qualification_server.py` runs only on the
   in-memory database and is never part of the vendor console or API.
 
-Vendor decisions still required are the authenticated revocation feed and
-state-transition rules, the permitted verification-key distribution and
-revocation process, and the operation-level rules for expired, grace and
-unavailable states. These decisions determine industrial continuity behavior.
+The initial signed revocation feed and verification-key lifecycle are
+implemented below. Production root distribution and operation-level rules
+for grace, expired, unavailable, invalid and revoked states remain owner
+decisions.
 
 ## Continuity decision record
 
@@ -143,3 +143,93 @@ established collection, buffered replay, latest and historical viewing,
 dashboards, alert evaluation, notification delivery, report generation and
 download, configuration edits, and new device and collector allocations.
 The new ESG and operations features use ordinary verified entitlements.
+
+## LIC-A04 trust snapshot version 1
+
+A deployment pins one or more Ed25519 **trust-root** public keys in
+`LICENSE_TRUST_ROOT_KEYS` as a JSON map from root ID to base64 raw public
+key. The trust root is a separate vendor-controlled key from any license
+signer. Install and change the root set through the authorized installation
+configuration channel. When rotating roots, pin both roots before the vendor
+publishes with the successor. Retain the old root while any installation still
+needs to verify its last persisted snapshot.
+
+The vendor signs the ASCII canonical JSON payload (sorted keys and compact
+separators) and returns the usual version-1 envelope containing base64
+`payload` and detached `signature`. The trust payload contains exactly:
+
+- `version: 1`, `kind: "common-ums-trust"`, `algorithm: "Ed25519"`,
+  `root_key_id`, `installation_id`, `tenant_id`, `sequence` and
+  `issued_at` (integer Unix seconds).
+- `keys`, an inventory keyed by license signer ID. Each entry has a
+  base64-encoded raw Ed25519 `public_key` and `state` of `ACTIVE` or
+  `RETIRED`. A retired ID remains in the inventory. Key material stays
+  bound to its ID.
+- `license_status`, an inventory keyed by issued license UUID. Each entry
+  declares `scope: "LICENSE"`, binds the UUID to a `license_sequence` and supplies `state` of
+  `REVOKED` or `REINSTATED` and a `reason`. The scope is one license
+  issuance within the signed installation and tenant binding. Retirement
+  separately affects all licenses under the retired signing key in that
+  trust scope. A deployment-wide order is outside this version of the protocol.
+
+The vendor appends signed versions under a lock on the installation binding.
+The backend checks the pinned root, signature, canonical payload, binding,
+sequence and continuity, then inserts an audited snapshot under its existing
+installation lock. The highest accepted sequence is the persistent floor.
+Identical latest duplicates are idempotent. Older versions and same-sequence
+changes are refused. Key and license records survive newer snapshots. An
+offline client can jump to a later root-signed full snapshot, including
+reinstatements that occurred while disconnected. Bootstrap and changes to the
+root settings need an independently trusted operator and channel. Preserve
+the trust history and floor on backup and restore. A restored older database
+cannot on its own infer trust versions it has lost.
+
+Before a scoped snapshot is installed, the existing externally configured
+license keys still apply. After installation, the latest verified snapshot
+supplies the entire effective signer set for the bound tenant. A retired
+signer fails verification and therefore receives no grace. Reinstatement
+restores eligibility under the current signer, identity, time, version and
+sequence rules. The vendor also refuses new issuance with a signer outside
+the scope's active trusted key set.
+
+Use the vendor command `publish_license_trust` under a permitted operator
+to register a change. Public license signing keys must already be registered
+in the console. The vendor command reads the distinct root through
+`VENDOR_TRUST_ROOT_KEY_FILE` and `VENDOR_TRUST_ROOT_KEY_ID`, generates
+a signed envelope and writes an audit event. Deliver the signed response
+through the approved offline channel for
+`license_exchange --import-trust <file>`, or use
+`license_exchange --sync-trust`. The online command fetches the snapshot
+over the existing verified HTTPS queue transport with the installation
+credential. The queue URL has a `trust/` subroute. A failed fetch or
+failed verification preserves the active local state.
+
+Offline freshness is bounded by the most recent authenticated snapshot
+delivered to the installation. A disconnected installation can keep using
+a locally valid license until it learns of the relevant trust change or the
+license expires.
+
+### Capability decisions still open
+
+A locally valid signed license uses normal licensed and authorized behavior,
+including during temporary vendor unavailability. Missing local evidence,
+invalid signatures or bindings, retired signers and explicit revocation
+withhold effective license entitlements. Ordinary expiry can report
+`GRACE` with `LICENSE_EXPIRY_GRACE_DAYS=7` in qualification. Production
+defaults to zero days. Reporting grace alone grants no capabilities pending
+operation-specific approval. Licensing and recovery administration retain
+their existing platform authority. These changes do not delete historical
+data or issue equipment control commands.
+
+| Operation | Owner decision for grace, expired, unavailable local evidence, invalid or revoked |
+| --- | --- |
+| Telemetry collection | Decide whether already assigned collectors continue sampling in each state and for how long. |
+| Buffered replay | Decide whether to accept retained samples, including whether collection or replay time controls admission. |
+| Historical data access | Decide which authorized readers retain access to existing data and exports. |
+| Dashboards | Decide whether historical dashboards remain visible without live reads. |
+| Alerts | Decide whether evaluation, viewing or acknowledgment continues independently. |
+| Notifications | Decide whether to deliver new notifications, pending notifications and escalations. |
+| Reports | Decide which states permit new runs and downloads of existing private artifacts. |
+| Configuration changes | Decide which edits for existing assets are allowed separately from allocation. |
+| Device allocation | Keep expansion denied during grace. Decide which replacement actions can stay within existing capacity. |
+| Collector allocation | Keep expansion denied during grace. Decide which replacement or credential-recovery actions can stay within existing capacity. |
