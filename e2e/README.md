@@ -23,6 +23,13 @@ mocked fixtures. The component tests in `tests/` are mocked; these are not.
    The seed is idempotent: rerunning it tops readings and derived results up
    to the current hour. Save its JSON output; that file is `UMS_UI_SEED`.
 6. Run `manage.py runserver 127.0.0.1:18000`.
+7. For runs that may cross a whole hour, keep the synthetic meters reporting:
+   run `python scripts/seed_ui_qualification.py --follow` in the background
+   for the duration of the run. It prints the seed JSON first, then adds the
+   new hourly readings just after each whole hour. Without it, period widgets
+   whose window ends after the seeding hour correctly report incomplete data
+   (`GAP_OR_ORDER`, null quantity). The analyst overview test checks this
+   precondition explicitly.
 
 The seed reuses the synthetic utility customer from the backend acceptance
 suite (scenario B). It contains two factories, an org-wide analyst, a Factory

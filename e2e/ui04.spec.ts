@@ -44,6 +44,19 @@ test("analyst: discovered workspace, backend navigation and live readings", asyn
   if (info.project.name === "mobile") await shot(page, info.project.name, "navigation-drawer");
   await page.keyboard.press("Escape");
   await expect(page.getByText("Genset energy").first()).toBeVisible();
+  // Precondition, asked of the backend for the overview's own window (last 24 whole hours):
+  // a stale synthetic meter yields a null quantity, which the UI correctly refuses to invent.
+  // Keep the seed running with --follow during long runs (e2e/README.md).
+  const period = await page.evaluate(async ({ tenant, organization }) => {
+    const end = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
+    const start = new Date(end.getTime() - 24 * 3_600_000);
+    const query = new URLSearchParams({ start: start.toISOString(), end: end.toISOString() });
+    const response = await fetch(`/api/ums/workspace/dashboards/electricity/widgets/genset_energy/?${query}`, {
+      headers: { "X-UMS-Request": "1", "X-Tenant-ID": tenant, "X-Organization-ID": organization },
+    });
+    return response.json();
+  }, { tenant: seed.tenant, organization: seed.organization });
+  expect(period.completeness, `synthetic genset readings are stale for ${period.start}..${period.end}`).toBe("COMPLETE");
   await expect(page.getByText(/kWh/).first()).toBeVisible();
   await shot(page, info.project.name, "overview-analyst");
 
