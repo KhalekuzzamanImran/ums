@@ -83,3 +83,11 @@ live equipment has been contacted.
 - Suite: 53 tests OK, 3 skipped (MQTT broker needs Docker).
 - The cross-process HTTPS wire run and Track E remain blocked on Docker and
   Redis.
+
+## 2026-12-14: MQTT broker tests executed
+
+Full suite at `4a0dd1d`: 53 tests OK, 0 skipped. The MQTT broker tests ran against a
+disposable `eclipse-mosquitto:2.0` over verified TLS. They cover reconnect and
+resubscribe after a broker restart, rejection of bad credentials and untrusted
+CAs, and duplicate, retained and invalid payloads. The cross-process HTTPS run
+with the backend (Track E) is still blocked by host memory.
