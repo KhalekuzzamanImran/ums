@@ -15,6 +15,7 @@ import json
 import math
 import os
 import sys
+import time
 from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -84,7 +85,54 @@ def _license(vendor, installation, tenant_id):
     }
 
 
-def seed():
+def _top_up(genset, boiler, refs, ownership):
+    """Hourly synthetic readings: 14 days on the first run, then up to the current hour.
+
+    Rerun (or ``--follow``) keeps the synthetic meters current, as continuous collection
+    would, so period widgets ending at the current whole hour stay complete.
+    """
+    now = timezone.now().replace(minute=0, second=0, microsecond=0)
+    seeded = 0
+    energy_metric = genset.device_model.model_metrics.get(public_id=refs["energy_m"])
+    last = (
+        NumericTelemetry.objects.filter(device=genset, device_model_metric=energy_metric)
+        .order_by("-observed_at")
+        .values_list("observed_at", flat=True)
+        .first()
+    )
+    first_run = last is None
+    # Hourly synthetic history: 14 days on the first run, then a top-up to the current hour
+    # so period widgets stay complete when the qualification is repeated later.
+    hours = 24 * 14 if first_run else int((now - last).total_seconds() // 3600) - 1
+    for hour in range(hours, -1, -1):
+        at = now - timedelta(hours=hour)
+        shape = 1 + 0.35 * math.sin((at.hour - 6) / 24 * 2 * math.pi)
+        # The first run's final genset sample exceeds the synthetic 90 kWh alert threshold.
+        energy = 96 if first_run and hour == 0 else round(60 * shape + (hour % 7), 2)
+        _reading(genset, refs["energy_m"], at, energy, ownership(genset), latest=hour == 0)
+        _reading(genset, refs["output_m"], at, round(energy / 8, 2), ownership(genset))
+        _reading(
+            boiler,
+            refs["energy_m"],
+            at,
+            round(30 * shape + (hour % 5), 2),
+            ownership(boiler),
+            latest=hour == 0,
+        )
+        seeded += 3
+    if first_run:
+        _reading(
+            genset,
+            refs["hours_m"],
+            timezone.now() - timedelta(seconds=30),
+            100,
+            ownership(genset),
+            latest=True,
+        )
+    return seeded, first_run
+
+
+def seed(follow=False):
     if not settings.SETTINGS_MODULE.endswith("ui_qualification"):
         raise SystemExit("Refusing to seed outside config.settings.ui_qualification.")
     database = settings.DATABASES["default"]
@@ -195,44 +243,8 @@ def seed():
             "observed_location_id": str(device.location.public_id) if device.location_id else None,
         }
 
+    seeded, first_run = _top_up(genset, boiler, refs, ownership)
     now = timezone.now().replace(minute=0, second=0, microsecond=0)
-    seeded = 0
-    energy_metric = genset.device_model.model_metrics.get(public_id=refs["energy_m"])
-    last = (
-        NumericTelemetry.objects.filter(device=genset, device_model_metric=energy_metric)
-        .order_by("-observed_at")
-        .values_list("observed_at", flat=True)
-        .first()
-    )
-    first_run = last is None
-    # Hourly synthetic history: 14 days on the first run, then a top-up to the current hour
-    # so period widgets stay complete when the qualification is repeated later.
-    hours = 24 * 14 if first_run else int((now - last).total_seconds() // 3600) - 1
-    for hour in range(hours, -1, -1):
-        at = now - timedelta(hours=hour)
-        shape = 1 + 0.35 * math.sin((at.hour - 6) / 24 * 2 * math.pi)
-        # The first run's final genset sample exceeds the synthetic 90 kWh alert threshold.
-        energy = 96 if first_run and hour == 0 else round(60 * shape + (hour % 7), 2)
-        _reading(genset, refs["energy_m"], at, energy, ownership(genset), latest=hour == 0)
-        _reading(genset, refs["output_m"], at, round(energy / 8, 2), ownership(genset))
-        _reading(
-            boiler,
-            refs["energy_m"],
-            at,
-            round(30 * shape + (hour % 5), 2),
-            ownership(boiler),
-            latest=hour == 0,
-        )
-        seeded += 3
-    if first_run:
-        _reading(
-            genset,
-            refs["hours_m"],
-            timezone.now() - timedelta(seconds=30),
-            100,
-            ownership(genset),
-            latest=True,
-        )
 
     analyst = User.objects.get(email=ANALYST)
     activated = activate_onboarding(
@@ -305,7 +317,7 @@ def seed():
         # Evaluated once, on the threshold-crossing sample; reruns keep the alert open.
         evaluate_numeric_alert(result["tenant"], str(rule.public_id))
         route_recent_occurrences()
-    return {
+    summary = {
         "tenant": result["tenant"],
         "organization": result["organization"],
         "factory_a": refs["factory_a"],
@@ -318,7 +330,20 @@ def seed():
         "readings_seeded": seeded,
         "activation_version": activated["version"],
     }
+    if not follow:
+        return summary
+    print(json.dumps(summary), flush=True)
+    while True:  # qualification-only synthetic meter; stopped with the browser run
+        now = timezone.now()
+        time.sleep(3600 - (now.minute * 60 + now.second) + 2)
+        added, _ = _top_up(genset, boiler, refs, ownership)
+        status = {"topped_up_at": timezone.now().isoformat(), "readings": added}
+        print(json.dumps(status), flush=True)
 
 
 if __name__ == "__main__":
-    print(json.dumps(seed()))
+    # --follow keeps the synthetic meters reporting hourly during a long browser run.
+    if "--follow" in sys.argv[1:]:
+        seed(follow=True)
+    else:
+        print(json.dumps(seed()))
