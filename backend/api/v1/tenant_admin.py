@@ -6,6 +6,9 @@ authorization and escalation decision to ``apps.organizations.services.administr
 
 from api.organization_scope import resolve_organization_scope
 from api.release import ReleaseControlledView
+from apps.licensing.continuity import OPERATIONS
+from apps.licensing.entitlements import LICENSE_STATES
+from apps.licensing.visibility import tenant_entitlements
 from apps.organizations.models import OrganizationMembership, Role
 from apps.organizations.services import administration as admin
 from django.core.exceptions import PermissionDenied as ModelPermissionDenied
@@ -271,6 +274,33 @@ class OrganizationSettingsView(AdminView):
         return self.run(admin.update_organization_settings, request.user, organization, values)
 
 
+class ProtocolEntitlement(serializers.Serializer):
+    protocol = serializers.CharField()
+    feature = serializers.CharField()
+    licensed = serializers.BooleanField()
+    selected = serializers.BooleanField()
+    active = serializers.BooleanField()
+
+
+class TenantEntitlements(serializers.Serializer):
+    license_state = serializers.ChoiceField(choices=LICENSE_STATES)
+    expires_at = serializers.DateTimeField(allow_null=True)
+    grace_days = serializers.IntegerField()
+    permitted_operations = serializers.ListField(child=serializers.ChoiceField(choices=OPERATIONS))
+    protocols = ProtocolEntitlement(many=True)
+
+
+class EntitlementsView(AdminView):
+    release_setting = "TENANT_ENTITLEMENTS_API_ENABLED"
+
+    @extend_schema(responses=TenantEntitlements)
+    def get(self, request):
+        organization = self.organization(request)
+        response = self.run(tenant_entitlements, request.user, organization)
+        response.data = TenantEntitlements(response.data).data
+        return response
+
+
 def _validated(serializer_class, request, *, partial=False):
     serializer = serializer_class(data=request.data, partial=partial)
     serializer.is_valid(raise_exception=True)
@@ -300,4 +330,5 @@ urlpatterns = [
     ),
     path("admin/audit/", AuditView.as_view(), name="admin-audit"),
     path("admin/organization/", OrganizationSettingsView.as_view(), name="admin-organization"),
+    path("admin/entitlements/", EntitlementsView.as_view(), name="admin-entitlements"),
 ]

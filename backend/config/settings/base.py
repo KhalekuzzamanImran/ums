@@ -165,6 +165,7 @@ ELECTRICAL_TOPOLOGY_API_ENABLED = env_bool("ELECTRICAL_TOPOLOGY_API_ENABLED", Fa
 
 # Organization administration (roles, memberships, audit, settings) for tenant administrators.
 TENANT_ADMIN_API_ENABLED = env_bool("TENANT_ADMIN_API_ENABLED", False)
+TENANT_ENTITLEMENTS_API_ENABLED = env_bool("TENANT_ENTITLEMENTS_API_ENABLED", False)
 # Tenant user provisioning by invitation (owner-approved policy, 2026-12-07).
 TENANT_INVITATIONS_API_ENABLED = env_bool("TENANT_INVITATIONS_API_ENABLED", False)
 TENANT_INVITATION_TTL_HOURS = int(env("TENANT_INVITATION_TTL_HOURS", "24"))
