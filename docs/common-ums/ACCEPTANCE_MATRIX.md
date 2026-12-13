@@ -41,11 +41,12 @@ Status terms:
 | Legacy `--sync` deprecation | LIC (transport) | `tests/test_license_transport.py` | Qualified (focused) |
 | Four-application service flow (vendor, backend, collector, BACnet simulator, Redis) | TRK-E01 | 1 passed at `49a9551`/`e07ebb7`/`aa3856c`. The trust-sync extension is committed but not rerun | Blocked: Docker and Redis unavailable. Browser extension open |
 | Edge buffer capacity, overflow, crash, replay | EDGE-C07 | Accelerated run: 1,080,000 observations, crash and integrity tests | Qualified (accelerated). The real 72-hour and 8,000-point runs are open |
-| SNMP, MQTT, Modbus RTU adapters | EDGE-C03, EDGE-C05, EDGE-C06 | Collector suite on loopback simulators; MQTT broker tests skipped without Docker | Qualified (local simulators). Physical serial was not qualified |
+| SNMP, MQTT, Modbus RTU adapters | EDGE-C03, EDGE-C05, EDGE-C06 | Collector suite at `4a0dd1d`: 53 tests, 0 skipped (2026-12-14). The MQTT broker tests use a disposable `eclipse-mosquitto:2.0` with verified TLS: restart and resubscribe, bad credentials and untrusted CA rejected, duplicate, retained and invalid payloads | Qualified (local simulators and disposable broker). Physical serial was not qualified |
 | Protocol entitlements `edge.modbus`, `edge.snmp`, `edge.snmp.events`, `edge.mqtt` (BACnet stays `bms.edge`) | EDGE / LIC | Backend `test_edge_protocol_entitlements.py` 11 passed: licensed, unlicensed, mixed, cross-tenant, entitlement removal, capacity. Vendor catalog registration 5 tests, 31 vendor tests passed on memory and PostgreSQL | Qualified (focused). No automatic grant to existing customers |
 | Backend publication of Modbus TCP, RTU and RTU-over-TCP, SNMP polling, SNMP events and MQTT | EDGE / backend | Same backend file, plus collector `test_publication.py` (Modbus loopback simulator end to end; real SNMPv3 inform to the receiver, then the events route) | Qualified (focused, in-process). The cross-process HTTPS wire run is part of Track E (blocked) |
 | License continuity (valid, grace with a 7-day default, expired, invalid, revoked, missing; no never-licensed exception since `d0941b7`) | LIC-A04 | `test_license_continuity.py` 8 passed with real signed licenses through each transition; 166 passed across 40 affected files | Qualified (focused) |
 | Entitlement visibility (read-only) | LIC / UI-14 | Backend 2 tests; frontend unit tests 106 passed; real-backend `e2e/licensing.spec.ts` 6/6 on a production build (one earlier run hit a single mobile sign-in stall) | Qualified (isolated) |
+| Owner-only secret files on Linux (POSIX 0600) | SEC (secret files) | 2026-12-14 at `b98e5fd`: `tests/test_secret_files.py` in the pinned qualification runner image, as uid 1000 on Linux 6.18 (WSL2): 1 passed, Windows-only case skipped | Qualified (isolated, focused). Windows DACL protection is kept |
 | Ordinary backend regression (≥85% coverage) | all backend | 2026-12-10: 217 passed, 1 failed (NTFS 0600), 86.83%. The 0600 check is now owner-only Windows ACLs (`apps/common/secret_files.py`), with the BMS slice passing on Windows | Open at the current source: full run and Linux POSIX 0600 run not repeated |
 | TimescaleDB, distributed, production deployment, HTTPS load, recovery | Gate 3, production | none at the current source | Blocked: Docker unavailable; owner stacks would auto-restart |
 
@@ -60,6 +61,16 @@ untouched. With Docker idle, host free memory is 2.6–2.9 GiB of 15.4 GiB; the
 WSL VM holds about 2.3 GiB and has no `.wslconfig` cap. That is below the 3 GiB
 floor before any stage adds memory. Docker qualification stages, the browser
 suites and Track E are therefore not started.
+
+Second attempt, also 2026-12-14, under owner authorization: the Debonair
+containers were checked as idle (health checks only, no host connections)
+and stopped. Their states and restart policies are recorded in
+`.qualification-postgres/debonair-restore-2026-12-14.json`, and they were
+restored afterwards. Photos and Settings were closed gracefully. Chrome, Edge
+and VS Code were left open because they hold active work. Host free memory
+then reached at most 3.5 GiB and drifted down to 2.8 GiB at idle. The POSIX
+0600 check and the MQTT broker tests ran. Every heavier stage (about 1–2 GiB
+or more) stays blocked by the 3 GiB floor.
 
 ## Owner decisions outstanding
 
