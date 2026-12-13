@@ -23,6 +23,7 @@ Progress is written to stdout as JSON lines: ``ready`` (port and public key), th
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import secrets
@@ -59,6 +60,7 @@ def main(argv=None):
     parser.add_argument("--collector-capacity", type=int, default=2)
     parser.add_argument("--license-seconds", type=int, default=3600)
     parser.add_argument("--seconds", type=int, default=300)
+    parser.add_argument("--publish-test-trust", action="store_true")
     options = parser.parse_args(argv)
 
     if os.environ.get("VENDOR_TEST_DATABASE") != "memory":
@@ -75,7 +77,8 @@ def main(argv=None):
     from django.core.management import call_command
     from django.utils import timezone
 
-    from .models import Customer, EntitlementPlan, Installation, OnlineActivationRequest
+    from .models import Customer, EntitlementPlan, Installation, OnlineActivationRequest, SigningKey
+    from .trust import publish_trust
     from .workflows import create_installation_credential, review_online_request
 
     call_command("migrate", verbosity=0, interactive=False)
@@ -101,6 +104,22 @@ def main(argv=None):
         collector_capacity=options.collector_capacity,
     )
     token = create_installation_credential(actor=operator, installation=installation)
+    public_key = key.public_key().public_bytes_raw()
+    trust_root = {}
+    if options.publish_test_trust:
+        root = Ed25519PrivateKey.generate()
+        root_id = "track-e-disposable-root"
+        SigningKey.objects.create(
+            key_id=key_id,
+            public_key=base64.b64encode(public_key).decode(),
+            fingerprint=hashlib.sha256(public_key).hexdigest(),
+            registered_by=operator,
+        )
+        publish_trust(
+            actor=operator, installation_pk=installation.pk, activate_keys=[key_id],
+            signer=lambda: (root_id, root),
+        )
+        trust_root[root_id] = base64.b64encode(root.public_key().public_bytes_raw()).decode()
     descriptor = os.open(options.credential_out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
         stream.write(token)
@@ -117,7 +136,8 @@ def main(argv=None):
         "ready",
         port=server.server_address[1],
         key_id=key_id,
-        public_key=base64.b64encode(key.public_key().public_bytes_raw()).decode(),
+        public_key=base64.b64encode(public_key).decode(),
+        **({"trust_roots": trust_root} if trust_root else {}),
     )
 
     deadline = time.monotonic() + options.seconds

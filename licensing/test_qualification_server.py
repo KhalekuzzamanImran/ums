@@ -60,7 +60,8 @@ class QualificationHostTest(SimpleTestCase):
             process = subprocess.Popen(
                 [sys.executable, "-m", "licensing.qualification_server", "--installation", installation,
                  "--tenant", tenant, "--cert", str(pki["leaf"]), "--key", str(pki["key"]),
-                 "--credential-out", str(token_file), "--seconds", "60"],
+                 "--credential-out", str(token_file), "--seconds", "120", "--publish-test-trust",
+                 "--features", "bms.edge", "--device-capacity", "10"],
                 cwd=Path(__file__).resolve().parents[1], env=environment,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             )
@@ -100,11 +101,42 @@ class QualificationHostTest(SimpleTestCase):
                 document = json.loads(payload)
                 self.assertEqual((document["installation_id"], document["tenant_id"]), (installation, tenant))
                 self.assertEqual(document["key_id"], ready["key_id"])
+                self.assertEqual(call(f"{base}trust/", credential="x" * 43)[0], 401)
+                status, trust = call(f"{base}trust/")
+                self.assertEqual(status, 200)
+                trust_payload = base64.b64decode(trust["payload"])
+                trust_doc = json.loads(trust_payload)
+                trust_public = ready["trust_roots"][trust_doc["root_key_id"]]
+                Ed25519PublicKey.from_public_bytes(base64.b64decode(trust_public)).verify(
+                    base64.b64decode(trust["signature"]), trust_payload)
+                self.assertEqual((trust_doc["installation_id"], trust_doc["tenant_id"]), (installation, tenant))
+                self.assertEqual(trust_doc["keys"][ready["key_id"]]["public_key"], ready["public_key"])
                 # Without the synthetic CA the client refuses the server certificate.
                 with self.assertRaises(urllib.error.URLError):
                     urllib.request.urlopen(f"{base}{request_id}/", context=ssl.create_default_context(),
                                            timeout=10)
+                if os.environ.get("UMS_QUALIFY_CROSS_REPOSITORY") == "1":
+                    self._verify_backend_sync({
+                        "installation": installation, "tenant": tenant, "response": envelope,
+                        "public_key": ready["public_key"], "key_id": ready["key_id"],
+                        "trust_roots": ready["trust_roots"], "trust_endpoint": base,
+                        "ca_file": str(pki["ca"]), "credential_file": str(token_file),
+                    })
             finally:
                 process.terminate()
                 process.communicate(timeout=15)
             self.assertNotIn("PRIVATE KEY", ready.get("public_key", ""))
+
+    def _verify_backend_sync(self, fixture):
+        test_script = Path(__file__).with_name("backend_qualification.py").resolve()
+        backend = test_script.parents[2] / "common-ums"
+        environment = {**os.environ, "PYTHONPATH": str(backend / "backend")}
+        environment.pop("VIRTUAL_ENV", None)
+        interpreter = os.environ.get("UMS_BACKEND_QUALIFICATION_PYTHON")
+        command = [interpreter] if interpreter else ["uv", "run", "--locked", "python"]
+        result = subprocess.run(
+            [*command, str(test_script)], cwd=backend, env=environment, input=json.dumps(fixture),
+            capture_output=True, text=True, timeout=90, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("synchronized authenticated signed trust over verified HTTPS", result.stdout)
