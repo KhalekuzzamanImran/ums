@@ -3,12 +3,13 @@
 import { Building2, KeyRound, Network, ScrollText, Settings, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { AuditPanel, MembersPanel, OrganizationPanel, RolesPanel } from "@/components/admin/admin-panels";
+import { EntitlementsPanel } from "@/components/admin/entitlements-panel";
 import { InvitationsPanel } from "@/components/admin/invitations-panel";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { organizationSettings } from "@/lib/admin";
+import { organizationSettings, tenantEntitlements } from "@/lib/admin";
 import { invitationPage } from "@/lib/invitations";
 import { useScopedQuery } from "@/lib/workspace";
 
@@ -32,6 +33,9 @@ export default function AdminPage() {
   const probe = useScopedQuery("admin/organization/", organizationSettings, { level: "organization", retry: false });
   const invitations = useScopedQuery(probe.data ? "admin/invitations/" : null, invitationPage,
     { level: "organization", retry: false, query: { page: 1 } });
+  // Licensing visibility (v1.24.0-rc.3) has its own release switch; hidden while it answers 404 or 403.
+  const entitlements = useScopedQuery(probe.data ? "admin/entitlements/" : null, tenantEntitlements,
+    { level: "organization", retry: false });
   const unavailable = probe.error?.status === 404;
   return <div className="space-y-6">
     <PageHeader title="Administration" description="Organization members, roles, audit trail and settings. Every change is authorized and audited by the service." />
@@ -39,16 +43,18 @@ export default function AdminPage() {
       : unavailable ? <AreaGrid areas={LEGACY_AREAS} />
       : <>
         <Tabs defaultValue="members">
-          <TabsList aria-label="Administration areas">
+          <TabsList aria-label="Administration areas" className="max-w-full justify-start overflow-x-auto">
             <TabsTrigger value="members">Members</TabsTrigger><TabsTrigger value="roles">Roles</TabsTrigger>
             {invitations.data && <TabsTrigger value="invitations">Invitations</TabsTrigger>}
             <TabsTrigger value="audit">Audit</TabsTrigger><TabsTrigger value="organization">Organization</TabsTrigger>
+            {entitlements.data && <TabsTrigger value="licensing">Licensing</TabsTrigger>}
           </TabsList>
           <TabsContent value="members" className="mt-3"><MembersPanel /></TabsContent>
           {invitations.data && <TabsContent value="invitations" className="mt-3"><InvitationsPanel /></TabsContent>}
           <TabsContent value="roles" className="mt-3"><RolesPanel /></TabsContent>
           <TabsContent value="audit" className="mt-3"><AuditPanel /></TabsContent>
           <TabsContent value="organization" className="mt-3"><OrganizationPanel /></TabsContent>
+          {entitlements.data && <TabsContent value="licensing" className="mt-3"><EntitlementsPanel /></TabsContent>}
         </Tabs>
         <section><h2 className="mb-2 text-sm font-semibold">Managed by the platform</h2><AreaGrid areas={PLATFORM_AREAS} /></section>
       </>}

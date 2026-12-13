@@ -25,7 +25,7 @@ const READ = [
   "alerts/instances/", "alerts/feed/", `alerts/(?:instances|derived|numeric)/${UUID}/`, `alerts/(?:instances|derived|numeric)/${UUID}/events/`,
   "notifications/inbox/", "maintenance/work-orders/", "maintenance/work-orders/feed/", `maintenance/work-orders/${UUID}/`,
   "reports/definitions/", "reports/rollup-revisions/", "reports/runs/mine/", `reports/runs/${UUID}/`, `reports/artifacts/${UUID}/`,
-  "admin/permissions/", "admin/roles/", "admin/memberships/", "admin/audit/", "admin/organization/",
+  "admin/permissions/", "admin/roles/", "admin/memberships/", "admin/audit/", "admin/organization/", "admin/entitlements/",
   "admin/invitations/", "admin/invitations/roles/", `admin/invitations/${UUID}/`,
 ];
 const WRITE = [

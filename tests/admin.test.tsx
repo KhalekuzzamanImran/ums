@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AdminPage from "@/app/(platform)/admin/page";
-import { groupPermissions, membershipProblems, toInstant } from "@/lib/admin";
+import { groupPermissions, membershipProblems, protocolReason, toInstant } from "@/lib/admin";
 import { IDS, mockApi, renderWithProviders, route, selectWorkspace } from "@/test/harness";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/admin", useRouter: () => ({ push: vi.fn() }) }));
@@ -93,6 +93,42 @@ describe("administration page (UI-14)", () => {
     await waitFor(() => expect(api.calls.some((call) => call.method === "POST" && call.path === "admin/roles/")).toBe(true));
     expect(api.calls.find((call) => call.path === "admin/roles/" && call.method === "POST")!.body)
       .toEqual({ code: "viewer", name: "Viewer", description: "", permissions: ["devices.view_device"] });
+  });
+});
+
+describe("licensing visibility (v1.24.0-rc.3)", () => {
+  const row = (protocol: string, licensed: boolean, selected: boolean, active: boolean) =>
+    ({ protocol, feature: "f", licensed, selected, active });
+  const entitlements = route("GET", "admin/entitlements/", () => ({ body: {
+    license_state: "GRACE", expires_at: "2026-12-01T00:00:00Z", grace_days: 7,
+    permitted_operations: ["collection", "ingestion", "license_recovery"],
+    protocols: [row("BACNET_IP", true, true, true), row("MODBUS_TCP", true, false, false), row("MQTT", false, true, false)],
+  } }));
+
+  it("shows license state and why each protocol is or is not active, read-only", async () => {
+    const api = mockApi(settings, roles, memberships, workspaces, entitlements);
+    const user = userEvent.setup();
+    renderWithProviders(<AdminPage />);
+    await user.click(await screen.findByRole("tab", { name: "Licensing" }));
+    expect(await screen.findByTestId("license-state")).toHaveTextContent("Grace");
+    const table = screen.getByRole("table", { name: "Protocol entitlements" });
+    expect(within(table).getByRole("row", { name: /BACnet\/IP/ })).toHaveTextContent("Active");
+    expect(within(table).getByRole("row", { name: /Modbus TCP/ })).toHaveTextContent("Not enabled for this tenant");
+    expect(within(table).getByRole("row", { name: /MQTT/ })).toHaveTextContent("Not in the signed license");
+    expect(screen.queryByRole("button", { name: /renew|install|enable/i })).toBeNull();
+    expect(api.calls.filter((call) => call.method !== "GET")).toEqual([]);
+  });
+
+  it("hides the licensing tab while its release switch answers 404", async () => {
+    mockApi(settings, roles, memberships, workspaces);
+    renderWithProviders(<AdminPage />);
+    expect(await screen.findByRole("tab", { name: "Members" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Licensing" })).toBeNull();
+  });
+
+  it("explains an expired license as read-only history", () => {
+    expect(protocolReason(row("SNMP", true, true, false), "EXPIRED")).toBe("License expired: read-only history only");
+    expect(protocolReason(row("SNMP", true, true, false), "REVOKED")).toBe("License revoked");
   });
 });
 

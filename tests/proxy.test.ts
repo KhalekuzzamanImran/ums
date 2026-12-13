@@ -26,6 +26,9 @@ describe("browser proxy allowlist", () => {
     // Tenant administration: reads, creation and revocation by POST, edits by PATCH only.
     const id = "6f1c2a10-0000-4000-8000-000000000001";
     expect(allowedPath("GET", "admin/audit/")).toBe(true);
+    expect(allowedPath("GET", "admin/entitlements/")).toBe(true);
+    expect(allowedPath("POST", "admin/entitlements/")).toBe(false);
+    expect(allowedPath("PATCH", "admin/entitlements/")).toBe(false);
     expect(allowedPath("POST", `admin/memberships/${id}/revoke/`)).toBe(true);
     expect(allowedPath("PATCH", `admin/roles/${id}/`)).toBe(true);
     expect(allowedPath("PATCH", "admin/roles/")).toBe(false);

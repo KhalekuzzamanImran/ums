@@ -40,6 +40,33 @@ export const organizationSettings = z.object({
   id: z.uuid(), code: z.string(), name: z.string(), description: z.string(), timezone: z.string(),
 });
 
+/* License state and protocol entitlements (backend v1.24.0-rc.3, read-only). The backend
+ * enforces every entitlement; this view only reports what the enforcing services compute. */
+export const LICENSE_STATES = ["VALID", "GRACE", "EXPIRED", "UNAVAILABLE", "INVALID", "REVOKED"] as const;
+export const tenantEntitlements = z.object({
+  license_state: z.enum(LICENSE_STATES),
+  expires_at: z.string().nullable(),
+  grace_days: z.number().int(),
+  permitted_operations: z.array(z.string()),
+  protocols: z.array(z.object({
+    protocol: z.string(), feature: z.string(), licensed: z.boolean(), selected: z.boolean(), active: z.boolean(),
+  })),
+});
+export type TenantEntitlements = z.infer<typeof tenantEntitlements>;
+
+export const PROTOCOL_LABELS: Record<string, string> = {
+  BACNET_IP: "BACnet/IP", MODBUS_TCP: "Modbus TCP", MODBUS_RTU: "Modbus RTU", MODBUS_RTU_TCP: "Modbus RTU over TCP",
+  SNMP: "SNMP polling", SNMP_TRAP: "SNMP events", MQTT: "MQTT",
+};
+
+/** Why a protocol is not active, in the order the backend applies its checks. */
+export function protocolReason(row: TenantEntitlements["protocols"][number], state: TenantEntitlements["license_state"]) {
+  if (row.active) return "Active";
+  if (!row.licensed) return "Not in the signed license";
+  if (!row.selected) return "Not enabled for this tenant";
+  return state === "EXPIRED" ? "License expired: read-only history only" : `License ${state.toLowerCase()}`;
+}
+
 /** Group permission codes by application for the role editor. */
 export function groupPermissions(rows: AssignablePermission[]) {
   const groups = new Map<string, AssignablePermission[]>();
