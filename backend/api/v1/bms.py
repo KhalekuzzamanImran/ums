@@ -253,6 +253,74 @@ class AssignmentConfigurationView(MultiControllerView):
         )
 
 
+EDGE_ASSIGNMENT_PROTOCOLS = ("MODBUS_TCP", "MODBUS_RTU", "MODBUS_RTU_TCP", "SNMP", "MQTT")
+
+
+class ProtocolPointContract(serializers.Serializer):
+    id = serializers.UUIDField()
+    metric_id = serializers.IntegerField()
+    measurement = serializers.UUIDField()
+    kind = serializers.ChoiceField(choices=("NUMERIC", "STATE"))
+    unit = serializers.CharField(allow_null=True)
+    scale = serializers.CharField()
+    offset = serializers.CharField()
+    function_code = serializers.IntegerField(required=False)
+    address = serializers.IntegerField(required=False)
+    register_count = serializers.IntegerField(required=False)
+    data_type = serializers.CharField(required=False)
+    byte_order = serializers.CharField(required=False)
+    word_order = serializers.CharField(required=False)
+    oid = serializers.CharField(required=False)
+    state_map = serializers.DictField(required=False)
+    topic_filter = serializers.CharField(required=False)
+    payload_type = serializers.CharField(required=False)
+    value_path = serializers.CharField(required=False, allow_blank=True)
+    timestamp_path = serializers.CharField(required=False, allow_blank=True)
+    quality_path = serializers.CharField(required=False, allow_blank=True)
+
+
+class ProtocolAssignmentContract(serializers.Serializer):
+    revision = serializers.IntegerField()
+    version = serializers.IntegerField()
+    protocol = serializers.ChoiceField(choices=EDGE_ASSIGNMENT_PROTOCOLS)
+    endpoint_id = serializers.UUIDField()
+    device_location_id = serializers.IntegerField(allow_null=True)
+    ownership = EdgeOwnershipContract()
+    assignment_id = serializers.UUIDField()
+    commissioning_revision = serializers.IntegerField()
+    commissioning_checksum = serializers.CharField()
+    address = serializers.CharField()
+    port = serializers.IntegerField(allow_null=True)
+    options = serializers.DictField()
+    collection = serializers.DictField(allow_null=True)
+    gateway = serializers.UUIDField(required=False)
+    max_concurrency = serializers.IntegerField(required=False)
+    framing = serializers.CharField(required=False)
+    credential_ref = serializers.UUIDField(allow_null=True)
+    read_only = serializers.BooleanField()
+    points = ProtocolPointContract(many=True)
+    checksum = serializers.CharField()
+
+
+class ProtocolAssignmentView(MultiControllerView):
+    def initial(self, request, *args, **kwargs):
+        if not settings.EDGE_PROTOCOL_ASSIGNMENTS_ENABLED:
+            raise NotFound
+        super().initial(request, *args, **kwargs)
+
+    @extend_schema(parameters=[EDGE_HEADER], responses=ProtocolAssignmentContract)
+    def get(self, request, collector_id, assignment_id):
+        return Response(
+            self.invoke(
+                services.assignment_configuration,
+                request,
+                collector_id,
+                assignment_id,
+                protocol_route=True,
+            )
+        )
+
+
 class AssignmentAcknowledgmentView(MultiControllerView):
     @extend_schema(
         parameters=[EDGE_HEADER], request=AssignmentAcknowledgment, responses={204: None}
@@ -399,6 +467,10 @@ urlpatterns = [
     path(
         "edge/v2/<uuid:collector_id>/assignments/<uuid:assignment_id>/acknowledgment/",
         AssignmentAcknowledgmentView.as_view(),
+    ),
+    path(
+        "edge/v2/<uuid:collector_id>/assignments/<uuid:assignment_id>/protocol-configuration/",
+        ProtocolAssignmentView.as_view(),
     ),
     path("edge/v2/<uuid:collector_id>/batches/", AssignmentBatchView.as_view()),
     path("edge/v1/<uuid:collector_id>/configuration/", EdgeConfigurationView.as_view()),

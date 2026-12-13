@@ -9,6 +9,22 @@ from django.utils import timezone
 
 BMS_EDGE = "bms.edge"
 BMS_TELEMETRY = "bms.telemetry"
+# Independent collection entitlements per industrial protocol. Each one licenses collection
+# only: device and collector capacity, resource grants and user permissions still apply.
+EDGE_MODBUS = "edge.modbus"
+EDGE_SNMP = "edge.snmp"
+EDGE_SNMP_EVENTS = "edge.snmp.events"
+EDGE_MQTT = "edge.mqtt"
+PROTOCOL_FEATURES = {
+    "BACNET_IP": BMS_EDGE,
+    "MODBUS_TCP": EDGE_MODBUS,
+    "MODBUS_RTU": EDGE_MODBUS,
+    "MODBUS_RTU_TCP": EDGE_MODBUS,
+    "SNMP": EDGE_SNMP,
+    "SNMP_TRAP": EDGE_SNMP_EVENTS,
+    "MQTT": EDGE_MQTT,
+}
+EDGE_FEATURES = frozenset(PROTOCOL_FEATURES.values())
 
 
 @dataclass(frozen=True)

@@ -13,7 +13,17 @@ class EdgeAssignment(ActiveModel):
     collector = models.ForeignKey(
         EdgeCollector, on_delete=models.PROTECT, related_name="assignments"
     )
-    controller = models.ForeignKey("devices.BacnetController", on_delete=models.PROTECT)
+    controller = models.ForeignKey(
+        "devices.BacnetController", null=True, blank=True, on_delete=models.PROTECT
+    )
+    # Non-BACnet protocols are owned through their commissioned endpoint.
+    endpoint = models.ForeignKey(
+        "devices.DeviceEndpoint",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="edge_assignments",
+    )
 
     class Meta:
         constraints = [
@@ -21,7 +31,17 @@ class EdgeAssignment(ActiveModel):
                 fields=["controller"],
                 condition=models.Q(is_active=True),
                 name="uq_active_bacnet_edge_owner",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["endpoint"],
+                condition=models.Q(is_active=True),
+                name="uq_active_endpoint_edge_owner",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(controller__isnull=False, endpoint__isnull=True)
+                | models.Q(controller__isnull=True, endpoint__isnull=False),
+                name="ck_edge_assignment_one_target",
+            ),
         ]
 
 

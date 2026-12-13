@@ -4,7 +4,6 @@ import json
 from contextlib import nullcontext
 from datetime import timedelta
 from io import StringIO
-from stat import S_IMODE
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -29,6 +28,7 @@ from django.db import connection
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from .test_secret_files import assert_owner_only
 from .test_worker_tenant_scope import resources as resources
 
 pytestmark = [pytest.mark.postgres, pytest.mark.django_db]
@@ -235,7 +235,7 @@ def test_bms_collector_to_scoped_telemetry(resources, settings, hypertables, tmp
     )
     collector = EdgeCollector.objects.get(public_id=json.loads(registered.getvalue())["collector"])
     secret = json.loads(credentials.read_text(encoding="utf-8"))["token"]
-    assert S_IMODE(credentials.stat().st_mode) == 0o600
+    assert_owner_only(credentials)
     assert secret not in registered.getvalue()
     with pytest.raises(CommandError):
         call_command(

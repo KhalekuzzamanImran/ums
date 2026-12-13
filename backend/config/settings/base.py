@@ -147,6 +147,8 @@ NOTIFICATION_DELIVERY_ENABLED = env_bool("NOTIFICATION_DELIVERY_ENABLED", False)
 NOTIFICATION_ROUTING_ENABLED = env_bool("NOTIFICATION_ROUTING_ENABLED", False)
 EDGE_API_ENABLED = env_bool("EDGE_API_ENABLED", False)
 EDGE_MULTI_CONTROLLER_ENABLED = env_bool("EDGE_MULTI_CONTROLLER_ENABLED", False)
+# Modbus, SNMP and MQTT endpoint assignments for multi-controller collectors (candidate).
+EDGE_PROTOCOL_ASSIGNMENTS_ENABLED = env_bool("EDGE_PROTOCOL_ASSIGNMENTS_ENABLED", False)
 BMS_TELEMETRY_API_ENABLED = env_bool("BMS_TELEMETRY_API_ENABLED", False)
 WORKSPACE_API_ENABLED = env_bool("WORKSPACE_API_ENABLED", False)
 # Additive identity-scoped tenant discovery for the platform frontend.
@@ -209,6 +211,8 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
     "ENUM_NAME_OVERRIDES": {
+        "EdgeAssignmentProtocolEnum": "api.v1.bms.EDGE_ASSIGNMENT_PROTOCOLS",
+        "ProtocolEnum": "api.v1.catalog.serializers.V1_PROTOCOL_CHOICES",
         "ActionEnum": ("acknowledge", "resolve"),
         "MeasurementFreshnessStatus": "apps.telemetry.services.freshness.FRESHNESS_STATUSES",
         "KindEnum": ("NUMERIC", "STATE"),

@@ -3,9 +3,11 @@ import os
 from pathlib import Path
 from uuid import UUID
 
+from apps.common.secret_files import open_owner_only
 from apps.edge.services import (
     change_credential,
     publish_controller,
+    publish_endpoint,
     register_collector,
     remove_assignment,
 )
@@ -16,14 +18,15 @@ from django.db import transaction
 
 
 def _write_credentials(path, collector_id, token):
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    # Owner-only on POSIX (0600) and on Windows (explicit DACL) before the token is written.
+    descriptor = open_owner_only(path)
     with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
         json.dump({"collector": str(collector_id), "token": token}, stream)
         stream.write("\n")
 
 
 class Command(BaseCommand):
-    help = "Register, publish to, rotate, or revoke a site BACnet collector."
+    help = "Register, publish to, rotate, or revoke a site edge collector."
 
     def add_arguments(self, parser):
         parser.add_argument("--actor", type=UUID, required=True)
@@ -39,6 +42,9 @@ class Command(BaseCommand):
         add = actions.add_parser("publish-assignment")
         add.add_argument("--collector", type=UUID, required=True)
         add.add_argument("--controller", type=UUID, required=True)
+        endpoint = actions.add_parser("publish-endpoint")
+        endpoint.add_argument("--collector", type=UUID, required=True)
+        endpoint.add_argument("--endpoint", type=UUID, required=True)
         remove = actions.add_parser("remove-assignment")
         remove.add_argument("--collector", type=UUID, required=True)
         remove.add_argument("--assignment", type=UUID, required=True)
@@ -76,6 +82,19 @@ class Command(BaseCommand):
                     assignment_id=options["assignment"],
                 )
                 return {"collector": str(collector_id), "action": action}
+            if action == "publish-endpoint":
+                revision = publish_endpoint(
+                    actor=actor,
+                    tenant_id=tenant_id,
+                    collector_id=collector_id,
+                    endpoint_id=options["endpoint"],
+                )
+                return {
+                    "collector": str(collector_id),
+                    "revision": revision.number,
+                    "assignment": revision.payload["assignment_id"],
+                    "protocol": revision.payload["protocol"],
+                }
             if action in ("publish", "publish-assignment"):
                 revision = publish_controller(
                     actor=actor,
