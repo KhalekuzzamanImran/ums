@@ -49,3 +49,26 @@ separately killed a SQLite writer and verified committed FIFO batches.
 The 8,000-point workload and a 72-hour elapsed-duration run remain open.
 Next execute backend-driven SNMP and MQTT publication and ingestion with
 the committed adapters and isolated equipment simulators.
+
+## Backend publication for SNMP, MQTT and Modbus RTU: blocked on a licensing decision (2026-12-13)
+
+The backend has endpoint configuration models for SNMP, SNMP traps, Modbus
+TCP and RTU, and MQTT (`apps/devices/models.py`). It has no edge
+publication for them, for two reasons:
+
+- **Owner decision (blocking):** collector admission and publication check
+  only the `bms.edge` feature, which licenses BACnet BMS collection. No
+  feature code licenses SNMP, MQTT or Modbus edge collection, and reusing
+  `bms.edge` would invent capability policy.
+- **Engineering, after that decision:**
+  - an `EdgeAssignment` that references a `DeviceEndpoint`, not only a
+    `BacnetController`;
+  - per-protocol point mappings (SNMP OID, MQTT topic and JSON field, Modbus
+    register) to measurements, validated like `BacnetPoint`;
+  - additive v2 assignment payloads per protocol, matching the collector's
+    declared local configuration shapes;
+  - an OpenAPI candidate behind a default-off switch;
+  - qualification against loopback simulators only.
+
+Until then the collector keeps the declared local configuration shape. No
+live equipment has been contacted.
