@@ -8,9 +8,11 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from apps.alerts.models import TrapEvent
 from apps.capabilities.effective import EDGE_FEATURES, PROTOCOL_FEATURES
 from apps.capabilities.services import configure_tenant, publish_catalog
 from apps.configuration.models import CollectionProfile, CollectionProfileMetric
+from apps.credentials.models import CredentialProfile
 from apps.devices.models import DeviceEndpoint
 from apps.edge.models import EdgeAssignment
 from apps.edge.services import (
@@ -22,7 +24,7 @@ from apps.edge.services import (
 )
 from apps.licensing.models import Installation
 from apps.licensing.services import import_license
-from apps.metrics.models import ModbusMetricMapping, MqttMetricMapping
+from apps.metrics.models import ModbusMetricMapping, MqttMetricMapping, SnmpMetricMapping
 from apps.protocols.models import ProtocolCapability
 from apps.telemetry.models import NumericTelemetry
 from apps.users.models import User
@@ -162,7 +164,50 @@ def station(commissioning_station, settings, monkeypatch):
         execute(device, manifest, "publish")
         return device.endpoints.get()
 
+    def trap(code):
+        device = new_device(code)
+        ProtocolCapability.objects.get_or_create(
+            device_model=device.device_model,
+            protocol="SNMP_TRAP",
+            defaults={"can_poll": False, "can_receive_events": True},
+        )
+        credential = CredentialProfile.objects.create(
+            organization=device.organization,
+            name=f"Receiver {code}",
+            credential_type="SNMP_V3",
+            key_id="fixture",
+            encrypted_secret=b"opaque-test-fixture",
+        )
+        mapping = SnmpMetricMapping.objects.get_or_create(
+            device_model_metric=measurement,
+            oid="1.3.6.1.4.1.20.4",
+            defaults={"scale": Decimal("0.1")},
+        )[0]
+        manifest = {
+            "protocol": "SNMP_TRAP",
+            "address": "192.0.2.9",
+            "port": 162,
+            "credential": str(credential.public_id),
+            "profile": None,
+            "mappings": [str(mapping.public_id)],
+            "options": {
+                "version": "3",
+                "receiver": "edge_receiver",
+                "notifications": [
+                    {
+                        "enterprise_oid": "1.3.6.1.4.1.20",
+                        "notification_oid": "1.3.6.1.4.1.20.1",
+                        "mappings": [str(mapping.public_id)],
+                    }
+                ],
+            },
+        }
+        execute(device, manifest, "stage")
+        execute(device, manifest, "publish")
+        return device.endpoints.get()
+
     return SimpleNamespace(
+        trap=trap,
         tenant=tenant,
         foreign=foreign,
         admin=admin,
@@ -397,3 +442,63 @@ def test_publication_requires_reviewed_commissioning_and_no_other_owner(station)
     endpoint.device.configuration_revisions.all().delete()
     with pytest.raises(ValueError, match="commissioning manifest"):
         _publish(s, collector, endpoint)
+
+
+def _events(s, collector, token, revision, *, event_id=None, number=None):
+    url = (
+        f"/api/v1/edge/v2/{collector.public_id}/assignments/"
+        f"{revision.payload['assignment_id']}/events/"
+    )
+    body = {
+        "revision": number or revision.number,
+        "events": [
+            {
+                "event_id": str(event_id or uuid4()),
+                "source_ip": "192.0.2.9",
+                "source_port": 60162,
+                "enterprise_oid": "1.3.6.1.4.1.20",
+                "notification_oid": "1.3.6.1.4.1.20.1",
+                "varbinds": {"1.3.6.1.4.1.20.4": 250},
+            }
+        ],
+    }
+    return s.client.post(url, body, format="json", **_machine(token))
+
+
+def test_snmp_events_need_their_own_entitlement_and_route_once(station):
+    s = station
+    s.vendor.issue({"edge.snmp"})
+    collector, token = _register(s)
+    endpoint = s.trap("TRAP-1")
+    with pytest.raises(PermissionDenied, match="Protocol entitlement"):
+        _publish(s, collector, endpoint)
+    s.vendor.issue({"edge.snmp.events"})
+    revision = _publish(s, collector, endpoint)
+    assert revision.payload["credential_ref"] is not None
+    assert revision.payload["options"]["receiver"] == "edge_receiver"
+    # Events are refused until the collector acknowledges the published revision.
+    assert _events(s, collector, token, revision).status_code == 409
+    _accept(s, collector, token, revision)
+    event_id = uuid4()
+    first = _events(s, collector, token, revision, event_id=event_id)
+    assert first.status_code == 200, first.content
+    assert _events(s, collector, token, revision, event_id=event_id).json() == first.json()
+    stored = TrapEvent.objects.get()
+    assert Decimal(stored.varbinds[0]["value"]) == 25
+    assert stored.source_endpoint_id == endpoint.public_id
+    assert _events(s, collector, token, revision, number=revision.number + 5).status_code == 409
+    url = f"/api/v1/edge/v2/{collector.public_id}/assignments/{revision.payload['assignment_id']}"
+    assert s.client.get(f"{url}/events/", **_machine(token)).status_code == 405
+
+    s.vendor.issue({"edge.snmp"})
+    assert _events(s, collector, token, revision).status_code == 403
+    assert TrapEvent.objects.count() == 1
+
+
+def test_events_are_refused_for_polling_assignments(station):
+    s = station
+    s.vendor.issue({"edge.modbus"})
+    collector, token = _register(s)
+    revision = _publish(s, collector, s.modbus("MB-1"))
+    _accept(s, collector, token, revision)
+    assert _events(s, collector, token, revision).status_code == 409

@@ -253,7 +253,14 @@ class AssignmentConfigurationView(MultiControllerView):
         )
 
 
-EDGE_ASSIGNMENT_PROTOCOLS = ("MODBUS_TCP", "MODBUS_RTU", "MODBUS_RTU_TCP", "SNMP", "MQTT")
+EDGE_ASSIGNMENT_PROTOCOLS = (
+    "MODBUS_TCP",
+    "MODBUS_RTU",
+    "MODBUS_RTU_TCP",
+    "SNMP",
+    "SNMP_TRAP",
+    "MQTT",
+)
 
 
 class ProtocolPointContract(serializers.Serializer):
@@ -317,6 +324,45 @@ class ProtocolAssignmentView(MultiControllerView):
                 collector_id,
                 assignment_id,
                 protocol_route=True,
+            )
+        )
+
+
+class EdgeTrapEvent(serializers.Serializer):
+    event_id = serializers.UUIDField()
+    source_ip = serializers.IPAddressField()
+    source_port = serializers.IntegerField(min_value=1, max_value=65535)
+    enterprise_oid = serializers.CharField(max_length=255)
+    notification_oid = serializers.CharField(max_length=255)
+    varbinds = serializers.DictField(child=serializers.JSONField())
+    observed_at = serializers.DateTimeField(required=False)
+
+
+class EdgeEventBatch(RevisionInput):
+    events = EdgeTrapEvent(many=True, allow_empty=False, max_length=100)
+
+
+class EdgeEventReceipt(serializers.Serializer):
+    accepted = serializers.IntegerField()
+    events = serializers.ListField(child=serializers.UUIDField())
+
+
+class AssignmentEventsView(ProtocolAssignmentView):
+    http_method_names = ["post"]
+
+    @extend_schema(parameters=[EDGE_HEADER], request=EdgeEventBatch, responses=EdgeEventReceipt)
+    def post(self, request, collector_id, assignment_id):
+        data = EdgeEventBatch(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = data.validated_data
+        return Response(
+            self.invoke(
+                services.ingest_assignment_events,
+                request,
+                collector_id,
+                assignment_id,
+                number=values["revision"],
+                events=values["events"],
             )
         )
 
@@ -471,6 +517,10 @@ urlpatterns = [
     path(
         "edge/v2/<uuid:collector_id>/assignments/<uuid:assignment_id>/protocol-configuration/",
         ProtocolAssignmentView.as_view(),
+    ),
+    path(
+        "edge/v2/<uuid:collector_id>/assignments/<uuid:assignment_id>/events/",
+        AssignmentEventsView.as_view(),
     ),
     path("edge/v2/<uuid:collector_id>/batches/", AssignmentBatchView.as_view()),
     path("edge/v1/<uuid:collector_id>/configuration/", EdgeConfigurationView.as_view()),

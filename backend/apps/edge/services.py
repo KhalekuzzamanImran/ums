@@ -26,7 +26,11 @@ from apps.telemetry.envelopes import TelemetryEnvelope
 from apps.telemetry.models import QualityCode
 from apps.telemetry.services.ingestion import TelemetryIngestionService
 from apps.tenancy.models import Tenant
-from apps.tenancy.worker_scope import device_relationships, scoped_organizations
+from apps.tenancy.worker_scope import (
+    WorkerScopeError,
+    device_relationships,
+    scoped_organizations,
+)
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
@@ -246,8 +250,10 @@ MAPPING_MODELS = {
     "MODBUS_RTU": ModbusMetricMapping,
     "MODBUS_RTU_TCP": ModbusMetricMapping,
     "SNMP": SnmpMetricMapping,
+    "SNMP_TRAP": SnmpMetricMapping,
     "MQTT": MqttMetricMapping,
 }
+EVENT_LIMIT = 100
 SNAPSHOT_KEYS = (
     "address",
     "port",
@@ -656,6 +662,49 @@ def _ingest_revision(collector, number, rows, assignment_id):
         endpoint_id=endpoint.pk,
         expected_scope=revision.payload["ownership"],
     )
+
+
+@transaction.atomic
+def ingest_assignment_events(collector_id, token, assignment_id, *, number, events):
+    """Route SNMP notifications the collector authenticated for an SNMP event assignment.
+
+    Each event goes through the same commissioned-trap normalization as the in-process
+    receiver (scope, stale publication, mapping and replay checks); the edge adds only the
+    collector credential, assignment ownership, the edge.snmp.events entitlement and the
+    current acknowledged revision. Receiver event IDs make resubmission idempotent.
+    """
+    from collectors.trap_receiver.commissioned import process_authenticated_trap
+
+    collector = _authenticate(collector_id, token)
+    current, endpoint = _current_configuration(collector, assignment_id)
+    payload = current.payload
+    if payload.get("protocol") != "SNMP_TRAP":
+        raise ValueError("Events are accepted only for SNMP event assignments.")
+    if current.number != number or current.acknowledged_at is None:
+        raise ValueError("Submit events under the current acknowledged revision.")
+    if not isinstance(events, list) or not 1 <= len(events) <= EVENT_LIMIT:
+        raise ValueError(f"Submit 1 to {EVENT_LIMIT} events.")
+    accepted = []
+    for item in events:
+        try:
+            event = process_authenticated_trap(
+                tenant_id=collector.site.organization.tenant.public_id,
+                endpoint_id=endpoint.pk,
+                receiver=payload["options"]["receiver"],
+                authenticated_credential_id=UUID(payload["credential_ref"]),
+                revision=payload["commissioning_checksum"],
+                event_id=item["event_id"],
+                source_ip=item["source_ip"],
+                source_port=item["source_port"],
+                enterprise_oid=item["enterprise_oid"],
+                notification_oid=item["notification_oid"],
+                varbinds=item["varbinds"],
+                observed_at=item.get("observed_at"),
+            )
+        except WorkerScopeError as exc:
+            raise PermissionDenied(str(exc)) from exc
+        accepted.append(str(event.public_id))
+    return {"accepted": len(accepted), "events": accepted}
 
 
 @transaction.atomic
