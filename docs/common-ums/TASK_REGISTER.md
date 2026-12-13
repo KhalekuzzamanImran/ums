@@ -120,3 +120,16 @@ Open:
 - remove the deprecated `license_exchange --sync` once no installation
   enables `LICENSE_LEGACY_EXCHANGE_ENABLED` (decided 2026-12-07: queue
   workflow only).
+
+## Protocol integration and continuity (2026-12-13)
+
+| Task | Status | Evidence |
+| --- | --- | --- |
+| Protocol entitlements (`edge.modbus`, `edge.snmp`, `edge.snmp.events`, `edge.mqtt`) | Done (focused) | `f266072`, vendor `21f84c1` |
+| Endpoint publication for Modbus, SNMP and MQTT; collector activation | Done (focused, in-process) | `f266072`, collector `a378911` |
+| SNMP event submission | Done (focused) | `92af307`, collector `5870448` |
+| License continuity enforcement | Done (focused) | `0555274` |
+| Entitlement visibility, backend and frontend | Done (isolated browser) | `d34f240`, frontend `f6e0d85` |
+| Vendor console browser: protocol selection, signing, review, revocation | Open | — |
+| Full browser suite rerun (`ui04` tablet and mobile failures) | Open | — |
+| Track E, cross-process protocol wire run, heavyweight backend stages | Blocked: Docker needs owner approval | — |

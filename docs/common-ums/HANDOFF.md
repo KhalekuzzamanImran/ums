@@ -10,6 +10,36 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
+## Checkpoint 2026-12-13: protocol integration and continuity
+
+Commits: `f266072` (protocol entitlements and endpoint publication), `92af307`
+(SNMP events), `0555274` (continuity policy), `d34f240` (entitlement
+visibility). Contracts are `openapi/v1.24.0-rc.1`, `rc.2` and `rc.3`, all
+additive over `v1.23.0-rc.1`. The new default-off switches are
+`EDGE_PROTOCOL_ASSIGNMENTS_ENABLED` and `TENANT_ENTITLEMENTS_API_ENABLED`.
+`LICENSE_EXPIRY_GRACE_DAYS` now defaults to the approved 7 days.
+
+- Publish a commissioned non-BACnet endpoint with
+  `manage.py configure_edge publish-endpoint --collector C --endpoint E`. The
+  tenant must select the protocol feature and the signed license must grant
+  it.
+- The continuity policy is defined in `apps/licensing/continuity.py` and
+  documented in `LICENSING_ARCHITECTURE.md`.
+- Focused evidence on native PostgreSQL 17.11 (port 55438): 166 passed,
+  4 skipped across the 40 affected test files.
+
+Next executable actions, in order:
+
+1. Rerun the full browser suite. The UI servers were stopped for low memory.
+   Investigate the `ui04` analyst overview with no `kWh` value on tablet and
+   mobile.
+2. Vendor console browser coverage for protocol entitlement selection,
+   signing, review, revocation and reinstatement (directive item 6).
+3. Once the owner approves starting Docker: Track E with
+   `UMS_QUALIFY_TRACK_E=1`, the cross-process protocol wire run, the full
+   ordinary regression (≥85%), TimescaleDB, distributed, deployment, load,
+   and the Linux POSIX 0600 check.
+
 ## Organization mapping workflow
 
 On a qualified disposable database, inventory with

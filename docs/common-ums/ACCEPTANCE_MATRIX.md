@@ -16,10 +16,10 @@ Status terms:
 
 | Application | Path | Revision |
 | --- | --- | --- |
-| Backend | `Desktop\ums\common-ums` (`feature/refactoring`) | code `4110fab`, UI seed `701d7ab`, docs through this file |
-| Frontend | `Desktop\ums\ums-platform-frontend` | application `31ab85a`, specs `11422b1` |
-| License server | `Desktop\ums\ums-license-server` | application `1071546`, console harness `e50637c` |
-| Edge collector | `Desktop\ums\ums-edge-collector` | `8eaf698` (documentation `1af1b9f`) |
+| Backend | `Desktop\ums\common-ums` (`feature/refactoring`) | protocols `f266072`, SNMP events `92af307`, continuity `0555274`, entitlement visibility `d34f240`; docs through this file |
+| Frontend | `Desktop\ums\ums-platform-frontend` | entitlement panel and licensing spec `f6e0d85` |
+| License server | `Desktop\ums\ums-license-server` | edge protocol catalog `21f84c1`, console harness `e50637c` |
+| Edge collector | `Desktop\ums\ums-edge-collector` | protocol publication `a378911`, SNMP events `5870448` |
 
 ## Functional areas
 
@@ -34,6 +34,7 @@ Status terms:
 | Utility-to-dashboard mapping | UI-12 | Same run | Qualified (isolated) |
 | Electrical topology, with analyst allowed and operator denied | UI-13 | Same run | Qualified (isolated) |
 | Tenant administration: membership revocation mid-session | UI-14 | Same run | Qualified (isolated). Role editing, audit and settings were not browser-run |
+| Full browser suite on the current frontend build | UI | 2026-12-13: 34 passed, 24 skipped, 2 failed (`ui04` analyst overview shows no `kWh` value on tablet and mobile; desktop passed) | Open: rerun needed after the servers were stopped for low memory |
 | Invitations: create, resend, activate, revoke, expiry, cross-tenant | Invitations v1.22.0-rc.1 | 32 focused backend tests on PostgreSQL 17.11 plus the browser run (manual delivery) | Qualified (isolated). The production notification provider is an owner decision |
 | Vendor console (LIC-A05) | LIC-A05 | `qualification/console`: 9 passed, production settings over TLS | Qualified (isolated). Signing, export and review flows are not browser-run |
 | Trust root, signed revocation, reinstatement, online sync, offline import | LIC-A04 | Vendor suite 26 passed, plus the cross-repository trust sync. Backend license focus | Qualified (focused). The production continuity matrix is an owner decision (`LICENSING_ARCHITECTURE.md`) |
@@ -41,17 +42,20 @@ Status terms:
 | Four-application service flow (vendor, backend, collector, BACnet simulator, Redis) | TRK-E01 | 1 passed at `49a9551`/`e07ebb7`/`aa3856c`. The trust-sync extension is committed but not rerun | Blocked: Docker and Redis unavailable. Browser extension open |
 | Edge buffer capacity, overflow, crash, replay | EDGE-C07 | Accelerated run: 1,080,000 observations, crash and integrity tests | Qualified (accelerated). The real 72-hour and 8,000-point runs are open |
 | SNMP, MQTT, Modbus RTU adapters | EDGE-C03, EDGE-C05, EDGE-C06 | Collector suite on loopback simulators; MQTT broker tests skipped without Docker | Qualified (local simulators). Physical serial was not qualified |
-| Backend publication of SNMP, MQTT and RTU | EDGE / backend | none | Blocked: license feature code for non-BACnet edge (owner) |
-| Ordinary backend regression (≥85% coverage) | all backend | 2026-12-10: 217 passed, 1 failed (NTFS 0600), 86.83% | Qualified (native, with a known platform failure). Linux rerun open |
+| Protocol entitlements `edge.modbus`, `edge.snmp`, `edge.snmp.events`, `edge.mqtt` (BACnet stays `bms.edge`) | EDGE / LIC | Backend `test_edge_protocol_entitlements.py` 11 passed: licensed, unlicensed, mixed, cross-tenant, entitlement removal, capacity. Vendor catalog registration 5 tests, 31 vendor tests passed on memory and PostgreSQL | Qualified (focused). No automatic grant to existing customers |
+| Backend publication of Modbus TCP, RTU and RTU-over-TCP, SNMP polling, SNMP events and MQTT | EDGE / backend | Same backend file, plus collector `test_publication.py` (Modbus loopback simulator end to end; real SNMPv3 inform to the receiver, then the events route) | Qualified (focused, in-process). The cross-process HTTPS wire run is part of Track E (blocked) |
+| License continuity (valid, grace with a 7-day default, expired, invalid, revoked, missing) | LIC-A04 | `test_license_continuity.py` 8 passed with real signed licenses through each transition; 166 passed across 40 affected files | Qualified (focused) |
+| Entitlement visibility (read-only) | LIC / UI-14 | Backend 2 tests; frontend unit tests 106 passed; real-backend `e2e/licensing.spec.ts` 6/6 on a production build (one earlier run hit a single mobile sign-in stall) | Qualified (isolated) |
+| Ordinary backend regression (≥85% coverage) | all backend | 2026-12-10: 217 passed, 1 failed (NTFS 0600), 86.83%. The 0600 check is now owner-only Windows ACLs (`apps/common/secret_files.py`), with the BMS slice passing on Windows | Open at the current source: full run and Linux POSIX 0600 run not repeated |
 | TimescaleDB, distributed, production deployment, HTTPS load, recovery | Gate 3, production | none at the current source | Blocked: Docker unavailable; owner stacks would auto-restart |
 
 ## Owner decisions outstanding
 
 - Invitation notification provider.
-- Production licensing continuity matrix, per operation: collection, buffered
-  replay, historical data, dashboards, alerts, notifications, reports,
-  configuration, device and collector allocation.
-- License feature code(s) for non-BACnet edge collection.
+- Production commercial grace value (the engineering default is 7 days, approved
+  2026-12-13; see `LICENSING_ARCHITECTURE.md`).
+- Whether never-licensed tenants keep reports and notifications.
+- Commercial plans and customer license changes for the new protocol features.
 - Production signing infrastructure and trust-root deployment.
 - WAL archive storage and activation.
 - Operational tenant mappings, and any future RLS adoption.

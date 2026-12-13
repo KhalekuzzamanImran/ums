@@ -5,6 +5,14 @@ owner's commit includes the qualified Timescale history, utility period APIs,
 private report progress and the integration documentation. The Git index in
 this execution environment is read-only.
 
+## Current checkpoint (2026-12-13)
+
+Protocol entitlements, non-BACnet endpoint publication, SNMP events, the
+approved license continuity policy and read-only entitlement visibility are
+implemented and qualified on focused PostgreSQL tests. See HANDOFF
+"Checkpoint 2026-12-13" and ACCEPTANCE_MATRIX. Heavyweight qualification
+stages have not been rerun at this source.
+
 ## Latest owner-host evidence
 
 PostgreSQL 17.12 passed 92 tests and three subtests in 93.66 seconds
