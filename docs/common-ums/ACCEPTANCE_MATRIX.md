@@ -34,7 +34,7 @@ Status terms:
 | Utility-to-dashboard mapping | UI-12 | Same run | Qualified (isolated) |
 | Electrical topology, with analyst allowed and operator denied | UI-13 | Same run | Qualified (isolated) |
 | Tenant administration: membership revocation mid-session | UI-14 | Same run | Qualified (isolated). Role editing, audit and settings were not browser-run |
-| Full browser suite on the current frontend build | UI | 2026-12-13: 34 passed, 24 skipped, 2 failed (`ui04` analyst overview shows no `kWh` value on tablet and mobile; desktop passed) | Open: rerun needed after the servers were stopped for low memory |
+| Full browser suite on the current frontend build | UI | 2026-12-13: 34 passed, 24 skipped, 2 failed (`ui04` analyst overview, tablet and mobile). Root cause verified on the live widget route and stored rows: the seed's readings ended at 06:00 UTC and the run crossed 07:00 UTC, so the backend correctly returned a null quantity (`GAP_OR_ORDER`). Fixed by the seed's `--follow` mode (backend `f5df230`) and a backend-completeness precondition in the spec (frontend `4f39f92`) | Open: browser rerun blocked by host memory |
 | Invitations: create, resend, activate, revoke, expiry, cross-tenant | Invitations v1.22.0-rc.1 | 32 focused backend tests on PostgreSQL 17.11 plus the browser run (manual delivery) | Qualified (isolated). The production notification provider is an owner decision |
 | Vendor console (LIC-A05) | LIC-A05 | `qualification/console`: 9 passed, production settings over TLS | Qualified (isolated). Signing, export and review flows are not browser-run |
 | Trust root, signed revocation, reinstatement, online sync, offline import | LIC-A04 | Vendor suite 26 passed, plus the cross-repository trust sync. Backend license focus | Qualified (focused). The production continuity matrix is an owner decision (`LICENSING_ARCHITECTURE.md`) |
@@ -44,17 +44,28 @@ Status terms:
 | SNMP, MQTT, Modbus RTU adapters | EDGE-C03, EDGE-C05, EDGE-C06 | Collector suite on loopback simulators; MQTT broker tests skipped without Docker | Qualified (local simulators). Physical serial was not qualified |
 | Protocol entitlements `edge.modbus`, `edge.snmp`, `edge.snmp.events`, `edge.mqtt` (BACnet stays `bms.edge`) | EDGE / LIC | Backend `test_edge_protocol_entitlements.py` 11 passed: licensed, unlicensed, mixed, cross-tenant, entitlement removal, capacity. Vendor catalog registration 5 tests, 31 vendor tests passed on memory and PostgreSQL | Qualified (focused). No automatic grant to existing customers |
 | Backend publication of Modbus TCP, RTU and RTU-over-TCP, SNMP polling, SNMP events and MQTT | EDGE / backend | Same backend file, plus collector `test_publication.py` (Modbus loopback simulator end to end; real SNMPv3 inform to the receiver, then the events route) | Qualified (focused, in-process). The cross-process HTTPS wire run is part of Track E (blocked) |
-| License continuity (valid, grace with a 7-day default, expired, invalid, revoked, missing) | LIC-A04 | `test_license_continuity.py` 8 passed with real signed licenses through each transition; 166 passed across 40 affected files | Qualified (focused) |
+| License continuity (valid, grace with a 7-day default, expired, invalid, revoked, missing; no never-licensed exception since `d0941b7`) | LIC-A04 | `test_license_continuity.py` 8 passed with real signed licenses through each transition; 166 passed across 40 affected files | Qualified (focused) |
 | Entitlement visibility (read-only) | LIC / UI-14 | Backend 2 tests; frontend unit tests 106 passed; real-backend `e2e/licensing.spec.ts` 6/6 on a production build (one earlier run hit a single mobile sign-in stall) | Qualified (isolated) |
 | Ordinary backend regression (≥85% coverage) | all backend | 2026-12-10: 217 passed, 1 failed (NTFS 0600), 86.83%. The 0600 check is now owner-only Windows ACLs (`apps/common/secret_files.py`), with the BMS slice passing on Windows | Open at the current source: full run and Linux POSIX 0600 run not repeated |
 | TimescaleDB, distributed, production deployment, HTTPS load, recovery | Gate 3, production | none at the current source | Blocked: Docker unavailable; owner stacks would auto-restart |
+
+## Resource blocker (2026-12-14)
+
+Docker Desktop was started under owner authorization. The idle
+`common-ums-production-qual` stack (9 containers, image `qual-1f03b1e`) came
+back through its `unless-stopped` policy and was stopped again with
+`docker stop`; its volumes are kept. The unrelated `debonair-backend-bootstrap`
+stack (5 containers) and `debonair-utility-management-system-web` keep running
+untouched. With Docker idle, host free memory is 2.6–2.9 GiB of 15.4 GiB; the
+WSL VM holds about 2.3 GiB and has no `.wslconfig` cap. That is below the 3 GiB
+floor before any stage adds memory. Docker qualification stages, the browser
+suites and Track E are therefore not started.
 
 ## Owner decisions outstanding
 
 - Invitation notification provider.
 - Production commercial grace value (the engineering default is 7 days, approved
   2026-12-13; see `LICENSING_ARCHITECTURE.md`).
-- Whether never-licensed tenants keep reports and notifications.
 - Commercial plans and customer license changes for the new protocol features.
 - Production signing infrastructure and trust-root deployment.
 - WAL archive storage and activation.
