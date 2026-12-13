@@ -107,6 +107,10 @@ Open:
 - qualify report rollup revision selection against the production-built
   frontend and the additive v1.23.0-rc.1 backend contract;
 - the distributed and production qualification stages (resource blocked);
+- backend edge publication for SNMP, MQTT and Modbus RTU: blocked on the owner
+  choosing the license feature code(s) for non-BACnet edge collection (only
+  `bms.edge`, BACnet, exists). Engineering scope is recorded in the collector
+  PROJECT_STATE (2026-12-13);
 - rerun Track E (TRK-E01) on the release candidate and add the production
   browser. The service, BACnet and HTTPS run passed at backend `49a9551`.
   With a verified disposable Redis, run
