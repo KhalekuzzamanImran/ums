@@ -20,7 +20,7 @@ invalidate a locally valid trusted signed license. Nothing here deletes data or 
 equipment commands, and collectors keep unacknowledged observations in their buffers.
 """
 
-from apps.licensing.entitlements import evaluate_license
+from apps.licensing import entitlements
 from django.core.exceptions import PermissionDenied
 
 OPERATIONS = (
@@ -72,28 +72,25 @@ def status_allows(status, operation):
 
 def allows(tenant, operation):
     """Whether the tenant's current local license state permits a licensed operation."""
-    return status_allows(evaluate_license(tenant).status, operation)
+    return status_allows(entitlements.evaluate_license(tenant).status, operation)
 
 
 def require(tenant, operation):
-    status = evaluate_license(tenant).status
+    status = entitlements.evaluate_license(tenant).status
     if not status_allows(status, operation):
         raise LicenseContinuityDenied(status, operation)
     return status
 
 
 def platform_operation_allowed(tenant, operation):
-    """For platform functions that no license feature governs (reports, notifications).
+    """Reports and notifications follow the same matrix as every licensed operation.
 
-    A tenant without installed license evidence keeps today's behaviour for them: making
-    every tenant require a license is an open owner decision. Once evidence is installed,
-    the continuity matrix applies, including fail-closed for invalid or revoked evidence.
+    Owner directive 2026-12-14: tenants without trusted license evidence (never licensed,
+    invalid or revoked) are refused; only licensing administration, renewal and recovery
+    remain. No exception bypasses licensing enforcement.
     """
-    status = evaluate_license(tenant).status
-    return status == "UNAVAILABLE" or status_allows(status, operation)
+    return allows(tenant, operation)
 
 
 def require_platform_operation(tenant, operation):
-    status = evaluate_license(tenant).status
-    if status != "UNAVAILABLE" and not status_allows(status, operation):
-        raise LicenseContinuityDenied(status, operation)
+    require(tenant, operation)

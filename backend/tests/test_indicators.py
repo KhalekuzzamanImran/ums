@@ -122,7 +122,7 @@ def test_indicator_publication_execution_history_and_worker_scope(
         collector_capacity=0,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license", lambda _: LicenseEvaluation("VALID", active)
+        "apps.licensing.entitlements.evaluate_license", lambda _: LicenseEvaluation("VALID", active)
     )
     begin = datetime(2025, 1, 1, tzinfo=UTC)
     end = begin + timedelta(hours=1)

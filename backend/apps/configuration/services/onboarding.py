@@ -31,7 +31,7 @@ from apps.configuration.services.equipment_readiness import (
     measurement_collection_state,
 )
 from apps.devices.models import Device
-from apps.licensing.entitlements import evaluate_license
+from apps.licensing import entitlements
 from apps.metrics.models import DeviceModelMetric, Metric
 from apps.organizations.models import (
     Location,
@@ -493,7 +493,7 @@ def _workspace(ctx, document, publish_workspace):
 
 
 def _readiness(ctx):
-    evaluation = evaluate_license(ctx.tenant)
+    evaluation = entitlements.evaluate_license(ctx.tenant)
     features = sorted(effective_capabilities(ctx.tenant).features)
     assets = []
     for asset in EquipmentAsset.objects.filter(

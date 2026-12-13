@@ -107,7 +107,7 @@ def test_rollup_revalidates_all_sites_and_observed_ownership(
         collector_capacity=0,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license",
+        "apps.licensing.entitlements.evaluate_license",
         lambda _: LicenseEvaluation("VALID", license),
     )
     period_start = datetime(2024, 1, 1, tzinfo=UTC)

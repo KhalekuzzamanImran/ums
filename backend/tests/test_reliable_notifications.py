@@ -84,7 +84,7 @@ def test_notifications_route_retry_recover_and_revalidate_recipient(
         collector_capacity=0,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license", lambda _: LicenseEvaluation("VALID", valid)
+        "apps.licensing.entitlements.evaluate_license", lambda _: LicenseEvaluation("VALID", valid)
     )
     now = datetime(2025, 1, 1, tzinfo=UTC)
     monkeypatch.setattr("apps.notifications.tasks.timezone.now", lambda: now)

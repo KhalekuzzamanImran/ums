@@ -42,7 +42,7 @@ def test_simultaneous_collector_registration_enforces_tenant_capacity():
     with (
         patch("apps.edge.services.effective_capabilities", return_value=entitlement),
         patch(
-            "apps.licensing.continuity.evaluate_license",
+            "apps.licensing.entitlements.evaluate_license",
             return_value=SimpleNamespace(status="VALID"),
         ),
         ThreadPoolExecutor(max_workers=2) as executor,

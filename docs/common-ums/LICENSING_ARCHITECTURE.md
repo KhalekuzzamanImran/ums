@@ -177,13 +177,19 @@ Implementation:
   backend refuses them.
 - No equipment commands are issued.
 
+Never-licensed tenants (owner directive, 2026-12-14): there is no exception.
+Report generation, report download, notification routing and dispatch
+require trusted license evidence or a permitted continuity state, like every
+other licensed operation. Only licensing administration, renewal and recovery
+remain available without evidence. Notification recipients also need the
+licensed `notifications.delivery` feature. A single evaluation point,
+`apps.licensing.entitlements.evaluate_license`, serves capabilities,
+continuity, onboarding and visibility.
+
 Still owner decisions:
 
 - The production commercial grace value. The settings default is the approved
   7-day engineering default.
-- Whether tenants that have never installed a license may use functions no
-  license feature governs, such as reports and notifications. These are
-  unchanged today, and installed but invalid evidence fails closed.
 - Any commercial plan or customer license change.
 
 ## LIC-A04 trust snapshot version 1

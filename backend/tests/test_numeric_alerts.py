@@ -75,7 +75,7 @@ def test_threshold_duration_recovery_maintenance_and_operator_scope(
         collector_capacity=0,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license",
+        "apps.licensing.entitlements.evaluate_license",
         lambda _: LicenseEvaluation("VALID", license),
     )
     now = datetime(2025, 2, 1, 12, tzinfo=UTC)

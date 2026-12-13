@@ -97,7 +97,7 @@ def test_emission_inventory_factor_versions_rollup_authorization_and_report(
         collector_capacity=0,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license", lambda _: LicenseEvaluation("VALID", valid)
+        "apps.licensing.entitlements.evaluate_license", lambda _: LicenseEvaluation("VALID", valid)
     )
     scope = {"kind": "organization", "id": str(org.public_id)}
     utility = Utility.objects.create(code="ELECTRICITY", name="Electricity")

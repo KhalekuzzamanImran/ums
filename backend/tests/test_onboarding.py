@@ -278,8 +278,8 @@ def platform(db, settings, monkeypatch):
         )
         return LicenseEvaluation("VALID", license)
 
-    monkeypatch.setattr("apps.capabilities.effective.evaluate_license", evaluation)
-    monkeypatch.setattr("apps.configuration.services.onboarding.evaluate_license", evaluation)
+    monkeypatch.setattr("apps.licensing.entitlements.evaluate_license", evaluation)
+    monkeypatch.setattr("apps.licensing.entitlements.evaluate_license", evaluation)
     return admin
 
 

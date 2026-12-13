@@ -177,7 +177,7 @@ def _customer(resources, settings, monkeypatch):
         collector_capacity=0,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license",
+        "apps.licensing.entitlements.evaluate_license",
         lambda _: LicenseEvaluation("VALID", license),
     )
     kwh = Unit.objects.create(code="kwh", name="kWh", symbol="kWh", dimension="energy")

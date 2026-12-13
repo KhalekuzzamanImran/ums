@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from apps.capabilities.models import ProductFeature, ProductModule
 from apps.capabilities.services import tenant_capabilities
-from apps.licensing.entitlements import evaluate_license
+from apps.licensing import entitlements
 from apps.organizations.services.access import PermissionService, ResourceScope
 from apps.tenancy.models import TenantMembership
 from django.utils import timezone
@@ -53,7 +53,7 @@ _FEATURE_STATES = {"VALID", "GRACE"}
 
 
 def effective_capabilities(tenant, *, read_only=False):
-    evaluation = evaluate_license(tenant)
+    evaluation = entitlements.evaluate_license(tenant)
     if evaluation.license is None or not (
         evaluation.status in _FEATURE_STATES or (read_only and evaluation.status == "EXPIRED")
     ):

@@ -101,7 +101,7 @@ def test_primary_utility_consumption_enforces_scope_and_quality(resources, setti
         collector_capacity=0,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license",
+        "apps.licensing.entitlements.evaluate_license",
         lambda _: LicenseEvaluation("VALID", license),
     )
     metric = DeviceModelMetric.objects.create(

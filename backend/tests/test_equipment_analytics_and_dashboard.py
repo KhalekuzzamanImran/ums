@@ -116,7 +116,7 @@ def test_equipment_intensity_and_published_widgets_enforce_secondary_scope(
         collector_capacity=0,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license",
+        "apps.licensing.entitlements.evaluate_license",
         lambda _: LicenseEvaluation("VALID", license),
     )
     template = EquipmentTemplate.objects.create(

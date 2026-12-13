@@ -292,7 +292,7 @@ def test_tenant_catalog_changes_are_scoped_and_dependent(resources):
 
 
 def test_artifact_download_authorizes_and_rejects_stored_path_override(
-    resources, settings, tmp_path
+    resources, settings, tmp_path, monkeypatch
 ):
     from apps.audit.models import AuditEvent
     from apps.organizations.models import OrganizationMembership, Role
@@ -304,6 +304,9 @@ def test_artifact_download_authorizes_and_rejects_stored_path_override(
     from django.core.exceptions import PermissionDenied
 
     (tenant, _), (endpoint, foreign) = resources
+    from .license_evidence import licensed
+
+    licensed(monkeypatch, tenant)
     settings.REPORT_STORAGE_ROOT = tmp_path
     org = endpoint.device.organization
     user = User.objects.create_user(email="report@example.com")
@@ -397,7 +400,7 @@ def test_license_import_is_idempotent_and_rejects_rollback(resources):
         import_license(older, key.sign(older), tenant_id=tenant.public_id, **arguments)
 
 
-def test_report_router_validates_request_and_rechecks_permission(resources, settings):
+def test_report_router_validates_request_and_rechecks_permission(resources, settings, monkeypatch):
     from apps.organizations.models import OrganizationMembership, Role
     from apps.tenancy.models import MembershipStatus, TenantMembership
     from apps.users.models import User
@@ -407,6 +410,9 @@ def test_report_router_validates_request_and_rechecks_permission(resources, sett
     settings.REPORT_API_ENABLED = True
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
     (tenant, other), (endpoint, _) = resources
+    from .license_evidence import licensed
+
+    licensed(monkeypatch, tenant)
     organization = endpoint.device.organization
     user = User.objects.create_user(email="report-runner@example.test")
     TenantMembership.objects.create(tenant=tenant, user=user, status=MembershipStatus.ACTIVE)

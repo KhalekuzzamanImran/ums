@@ -196,7 +196,7 @@ def test_equipment_preview_apply_and_detail_enforce_scope(
         collector_capacity=0,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license",
+        "apps.licensing.entitlements.evaluate_license",
         lambda _: LicenseEvaluation("VALID", license),
     )
     TenantMembership.objects.create(tenant=tenant, user=reader, status=MembershipStatus.ACTIVE)

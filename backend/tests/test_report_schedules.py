@@ -17,6 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from .license_evidence import licensed
 from .test_worker_tenant_scope import resources as resources
 
 
@@ -46,6 +47,7 @@ def test_scheduled_report_run_rechecks_execution_and_artifact_permissions(
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
     (tenant, other), (endpoint, _) = resources
     org = endpoint.device.organization
+    licensed(monkeypatch, tenant)
     actor = User.objects.create_user(email="report-owner@example.test")
     TenantMembership.objects.create(tenant=tenant, user=actor, status="ACTIVE")
     role = Role.objects.create(organization=org, code="REPORT", name="Report owner")

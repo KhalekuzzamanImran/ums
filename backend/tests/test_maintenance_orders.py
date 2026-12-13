@@ -91,7 +91,7 @@ def test_recurring_and_corrective_orders_enforce_scope_and_checklists(
         collector_capacity=0,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license",
+        "apps.licensing.entitlements.evaluate_license",
         lambda _: LicenseEvaluation("VALID", license),
     )
     asset = EquipmentAsset.objects.create(
@@ -364,7 +364,7 @@ def test_runtime_plan_accumulates_counter_and_rejects_stale_or_reset_data(
         collector_capacity=0,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license",
+        "apps.licensing.entitlements.evaluate_license",
         lambda _: LicenseEvaluation("VALID", license),
     )
     now = datetime(2025, 3, 1, tzinfo=UTC)

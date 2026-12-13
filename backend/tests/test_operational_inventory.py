@@ -86,7 +86,7 @@ def test_readiness_checks_all_sources_and_distinguishes_acknowledged_collection(
         collector_capacity=1,
     )
     monkeypatch.setattr(
-        "apps.capabilities.effective.evaluate_license", lambda _: LicenseEvaluation("VALID", active)
+        "apps.licensing.entitlements.evaluate_license", lambda _: LicenseEvaluation("VALID", active)
     )
     metric = DeviceModelMetric.objects.create(
         device_model=peer.device_model,

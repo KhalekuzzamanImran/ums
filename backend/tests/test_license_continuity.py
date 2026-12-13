@@ -34,7 +34,7 @@ pytestmark = [pytest.mark.postgres, pytest.mark.django_db]
 
 def _status(monkeypatch, status):
     monkeypatch.setattr(
-        continuity, "evaluate_license", lambda _tenant: SimpleNamespace(status=status)
+        entitlements, "evaluate_license", lambda _tenant: SimpleNamespace(status=status)
     )
 
 
@@ -157,9 +157,11 @@ def test_platform_operations_for_expired_licenses(monkeypatch):
     _status(monkeypatch, "GRACE")
     assert platform_operation_allowed(tenant, "report_generation")
     assert platform_operation_allowed(tenant, "notifications")
-    # Never-licensed tenants keep un-feature-gated platform functions (owner decision open).
+    # Owner directive 2026-12-14: no exception for tenants that never installed a license.
     _status(monkeypatch, "UNAVAILABLE")
-    assert platform_operation_allowed(tenant, "report_generation")
+    for operation in ("report_generation", "report_download", "notifications"):
+        assert not platform_operation_allowed(tenant, operation)
+    assert continuity.allows(tenant, "license_recovery")
 
 
 def test_unreachable_vendor_does_not_invalidate_a_valid_local_license(station, settings):

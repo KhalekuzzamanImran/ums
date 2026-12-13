@@ -9,8 +9,8 @@ from datetime import UTC, datetime
 
 from apps.capabilities.effective import PROTOCOL_FEATURES, effective_capabilities
 from apps.capabilities.services import tenant_capabilities
+from apps.licensing import entitlements
 from apps.licensing.continuity import MATRIX, OPERATIONS
-from apps.licensing.entitlements import evaluate_license
 from apps.organizations.services.administration import require
 from django.conf import settings
 
@@ -18,7 +18,7 @@ from django.conf import settings
 def tenant_entitlements(user, organization):
     require(user, organization, "organizations.view_organization")
     tenant = organization.tenant
-    evaluation = evaluate_license(tenant)
+    evaluation = entitlements.evaluate_license(tenant)
     license = evaluation.license
     licensed = license.features if license else frozenset()
     selected = tenant_capabilities(tenant)[1]
