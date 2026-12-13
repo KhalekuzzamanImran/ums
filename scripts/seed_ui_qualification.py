@@ -32,6 +32,7 @@ from apps.business.models import EmissionInventoryResult  # noqa: E402
 from apps.business.services.emissions import calculate_emission_inventory  # noqa: E402
 from apps.business.services.indicators import run_indicator  # noqa: E402
 from apps.capabilities.services import publish_catalog  # noqa: E402
+from apps.configuration.services.electrical_topology import configure_topology  # noqa: E402
 from apps.configuration.services.onboarding import apply_onboarding  # noqa: E402
 from apps.configuration.services.onboarding_activation import activate_onboarding  # noqa: E402
 from apps.devices.models import Device  # noqa: E402
@@ -128,6 +129,13 @@ def seed():
     # The platform administrator edits dashboards as an organization-wide member.
     # The site operator keeps the scenario role exactly: it has no organizations.view_site or
     # view_location, and the frontend discovers its granted site through auth/me/workspaces/.
+    # UI-13: the organization-wide analyst may view configured electrical topology; the
+    # site operator deliberately may not, so the browser checks both outcomes.
+    analyst_role = next(role for role in manifest["roles"] if role["ref"] == "analyst")
+    analyst_role["permissions"] = [
+        *analyst_role["permissions"],
+        "configuration.view_electricalnode",
+    ]
     manifest["users"].append({"ref": "ui_admin", "email": ADMIN})
     manifest["memberships"].append({"user": "@ui_admin", "role": "@analyst"})
     if settings.TENANT_INVITATIONS_API_ENABLED:
@@ -139,6 +147,9 @@ def seed():
                 "permissions": [
                     "organizations.view_organization",
                     "organizations.add_organizationmembership",
+                    # UI-14 browser revocation of an activated invitee's access.
+                    "organizations.view_organizationmembership",
+                    "organizations.change_organizationmembership",
                     "organizations.view_userinvitation",
                     "organizations.add_userinvitation",
                     "organizations.change_userinvitation",
@@ -265,6 +276,30 @@ def seed():
         start, end = now - timedelta(hours=hour), now - timedelta(hours=hour - 1)
         run_indicator(calculator, organization, refs["genset_intensity"], start=start, end=end)
         calculate_emission_inventory(calculator, organization, refs["scope2"], start=start, end=end)
+    # UI-13: a small declarative topology for Factory A (platform configuration, idempotent).
+    configure_topology(
+        refs["factory_a"],
+        {
+            "nodes": [
+                {"code": "GRID", "name": "Utility grid", "kind": "GRID"},
+                {
+                    "code": "GENSET",
+                    "name": "Gas genset",
+                    "kind": "GENERATOR",
+                    "device": refs["genset"],
+                    "power_metric": refs["output_m"],
+                },
+                {"code": "MDB", "name": "Main distribution board", "kind": "MAIN_DISTRIBUTION"},
+                {"code": "LOAD", "name": "Plant load", "kind": "LOAD"},
+            ],
+            "connections": [
+                {"upstream": "GRID", "downstream": "MDB"},
+                {"upstream": "GENSET", "downstream": "MDB"},
+                {"upstream": "MDB", "downstream": "LOAD"},
+            ],
+        },
+        actor=admin,
+    )
     rule = AlertRule.objects.get(organization__public_id=result["organization"], code="HIGH_ENERGY")
     if first_run:
         # Evaluated once, on the threshold-crossing sample; reruns keep the alert open.
