@@ -72,3 +72,14 @@ publication for them, for two reasons:
 
 Until then the collector keeps the declared local configuration shape. No
 live equipment has been contacted.
+
+## Checkpoint 2026-12-13: backend-published protocols and SNMP events
+
+- `a378911` translates backend-published Modbus TCP, RTU and RTU-over-TCP,
+  SNMP and MQTT assignments.
+- `5870448` handles SNMP_TRAP assignments: the published sender and
+  notifications are normalized, spooled durably with fixed event IDs, and sent
+  to the backend events route (v1.24.0-rc.2). Refused events stay pending.
+- Suite: 53 tests OK, 3 skipped (MQTT broker needs Docker).
+- The cross-process HTTPS wire run and Track E remain blocked on Docker and
+  Redis.
