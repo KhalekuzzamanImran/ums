@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -40,6 +41,10 @@ def test_simultaneous_collector_registration_enforces_tenant_capacity():
 
     with (
         patch("apps.edge.services.effective_capabilities", return_value=entitlement),
+        patch(
+            "apps.licensing.continuity.evaluate_license",
+            return_value=SimpleNamespace(status="VALID"),
+        ),
         ThreadPoolExecutor(max_workers=2) as executor,
     ):
         outcomes = list(executor.map(run, ("First", "Second")))

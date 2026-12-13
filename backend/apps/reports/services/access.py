@@ -2,6 +2,7 @@ from datetime import datetime
 from pathlib import Path
 
 from apps.audit.services.writer import AuditWriter
+from apps.licensing.continuity import require_platform_operation
 from apps.organizations.services.access import PermissionService
 from apps.reports.models import ReportArtifact, ReportFormat, ReportRun, ReportRunStatus
 from apps.tenancy.models import TenantMembership
@@ -164,6 +165,7 @@ def report_run_status(user, organization, run_id):
 def open_artifact(user, organization, artifact_id):
     if not may_run_organization_report(user, organization, "reports.view_reportartifact"):
         raise PermissionDenied
+    require_platform_operation(organization.tenant, "report_download")
     artifact = (
         _available_artifacts(organization)
         .filter(public_id=artifact_id)

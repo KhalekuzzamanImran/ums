@@ -18,7 +18,7 @@ from apps.capabilities.services import tenant_capabilities
 from apps.configuration.models import CollectionConfigurationRevision, DeviceCollectionAssignment
 from apps.devices.models import BacnetController, DeviceEndpoint
 from apps.edge.models import EdgeAssignment, EdgeCollector, EdgeReceipt, EdgeRevision
-from apps.licensing.entitlements import evaluate_license
+from apps.licensing import continuity
 from apps.metrics.models import ModbusMetricMapping, MqttMetricMapping, SnmpMetricMapping
 from apps.organizations.models import Site
 from apps.scheduler.models import CollectionSchedule
@@ -62,6 +62,7 @@ def register_collector(*, actor, tenant_id, site_id, name):
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120:
         raise ValueError("Collector name must contain 1 to 120 characters.")
     tenant = Tenant.objects.select_for_update().get(public_id=tenant_id, status="ACTIVE")
+    continuity.require(tenant, "collector_allocation")
     site = Site.objects.get(
         scoped_organizations("organization"),
         organization__tenant=tenant,
@@ -102,6 +103,9 @@ def change_credential(*, actor, tenant_id, collector_id, revoke=False):
         .select_for_update(of=("self",))
         .get(site__organization__tenant__public_id=tenant_id, public_id=collector_id)
     )
+    if not revoke:
+        # Revocation is always possible; rotation maintains existing configuration.
+        continuity.require(collector.site.organization.tenant, "config_maintenance")
     token = None if revoke else secrets.token_urlsafe(32)
     collector.token_digest = _digest(token) if token else ""
     collector.is_active = not revoke
@@ -121,17 +125,14 @@ def _allocated_devices(assignments):
     return {controller or endpoint for controller, endpoint in rows}
 
 
-def protocol_allowed(tenant, protocol):
-    """Raise unless the tenant selected, and any installed license grants, its feature."""
+def protocol_allowed(tenant, protocol, operation="collection"):
+    """Raise unless the tenant selected the protocol's feature, its license grants it, and
+    the license state permits the operation (fail closed without trusted evidence)."""
     feature = PROTOCOL_FEATURES.get(protocol)
     if feature is None or feature not in tenant_capabilities(tenant)[1]:
         raise PermissionDenied("Tenant disabled edge collection for this protocol.")
-    # A verified current license can remove access immediately. Existing collection
-    # during license continuity states stays subject to the pending vendor policy.
-    if (
-        evaluate_license(tenant).license is not None
-        and feature not in effective_capabilities(tenant).features
-    ):
+    continuity.require(tenant, operation)
+    if feature not in effective_capabilities(tenant).features:
         raise PermissionDenied("The current license does not permit this protocol.")
 
 
@@ -169,6 +170,7 @@ def publish_controller(*, actor, tenant_id, collector_id, controller_id, additiv
         collector__site__organization__tenant=tenant, is_active=True
     )
     assignment = assignments.filter(collector=collector, controller=controller).first()
+    continuity.require(tenant, "config_maintenance" if assignment else "device_allocation")
     if BMS_EDGE not in enabled.features or (
         assignment is None and len(_allocated_devices(assignments)) >= enabled.device_capacity
     ):
@@ -304,6 +306,7 @@ def publish_endpoint(*, actor, tenant_id, collector_id, endpoint_id):
         collector__site__organization__tenant=tenant, is_active=True
     )
     assignment = assignments.filter(collector=collector, endpoint=endpoint).first()
+    continuity.require(tenant, "config_maintenance" if assignment else "device_allocation")
     if assignment is None and len(_allocated_devices(assignments)) >= enabled.device_capacity:
         raise PermissionDenied("Device capacity unavailable.")
     if assignments.filter(endpoint=endpoint).exclude(collector=collector).exists():
@@ -435,10 +438,10 @@ def _snapshot_scope(collector, device):
     }
 
 
-def _current_configuration(collector, assignment_id=None):
+def _current_configuration(collector, assignment_id=None, operation="collection"):
     tenant = collector.site.organization.tenant
     if assignment_id is None:
-        protocol_allowed(tenant, "BACNET_IP")
+        protocol_allowed(tenant, "BACNET_IP", operation)
     revisions = collector.revisions.all()
     if assignment_id is not None:
         revisions = revisions.filter(payload__assignment_id=str(assignment_id), payload__version=2)
@@ -448,7 +451,7 @@ def _current_configuration(collector, assignment_id=None):
     if revision is None:
         raise ValueError("No published configuration.")
     protocol = revision.payload.get("protocol", "BACNET_IP")
-    protocol_allowed(tenant, protocol)
+    protocol_allowed(tenant, protocol, operation)
     if protocol != "BACNET_IP":
         return revision, _owned_endpoint(collector, revision)
     assignment = {
@@ -628,7 +631,7 @@ def ingest_batch(collector_id, token, *, batch_id: UUID, number: int, rows: list
 
 
 def _ingest_revision(collector, number, rows, assignment_id):
-    current_revision, target = _current_configuration(collector, assignment_id)
+    current_revision, target = _current_configuration(collector, assignment_id, "ingestion")
     endpoint = _endpoint_of(target)
     key = "endpoint_id" if "protocol" in current_revision.payload else "controller_id"
     revision = collector.revisions.filter(number=number, acknowledged_at__isnull=False).first()
@@ -676,7 +679,7 @@ def ingest_assignment_events(collector_id, token, assignment_id, *, number, even
     from collectors.trap_receiver.commissioned import process_authenticated_trap
 
     collector = _authenticate(collector_id, token)
-    current, endpoint = _current_configuration(collector, assignment_id)
+    current, endpoint = _current_configuration(collector, assignment_id, "ingestion")
     payload = current.payload
     if payload.get("protocol") != "SNMP_TRAP":
         raise ValueError("Events are accepted only for SNMP event assignments.")

@@ -144,6 +144,48 @@ dashboards, alert evaluation, notification delivery, report generation and
 download, configuration edits, and new device and collector allocations.
 The new ESG and operations features use ordinary verified entitlements.
 
+## Approved continuity policy (owner directive, 2026-12-13)
+
+The owner approved this policy as the engineering behaviour. It supersedes the
+open questions in the decision record above and the earlier "grace grants no
+capabilities" rule. `apps.licensing.continuity.MATRIX` is the single
+definition. Enforcement sits in backend services and is never left to frontend
+navigation alone.
+
+| Local state | Permitted | Refused |
+| --- | --- | --- |
+| VALID | Every licensed operation, subject to all other authorization. | Nothing extra. |
+| GRACE (ordinary expiry, `LICENSE_EXPIRY_GRACE_DAYS`, engineering default 7) | Established collection, edge submission and replay, live and historical reads, dashboards, alerts, notifications, report generation and download, and maintenance of existing configuration (for example, credential rotation or republishing an existing assignment). | Entitlement expansion, which needs a new signed license and ends grace. New device or collector allocation. New operational configuration. |
+| EXPIRED (after grace) | Authorized read-only history and dashboards (read-only capability evaluation), downloads of existing reports, and license renewal and recovery. Credential revocation also stays available. | Edge configuration fetch and activation, telemetry and event ingestion, replay, operational configuration changes, new interactive or scheduled report runs, and alert and notification processing. |
+| INVALID, REVOKED, UNAVAILABLE (missing trusted evidence) | License renewal and recovery only. | All licensed operations. They fail closed, with no grace. |
+
+Implementation:
+
+- `evaluate_license` keeps the verified document for GRACE and EXPIRED.
+- `effective_capabilities(tenant, read_only=False)` returns features for VALID
+  and GRACE. It returns them for EXPIRED only when `read_only=True`.
+  `feature_allows_device` treats `view_*` permissions as read-only, and so do
+  workspace navigation and operation queries.
+- The edge path calls `continuity.require` for collection, ingestion,
+  allocation and maintenance.
+- Report generation and download call `require_platform_operation`.
+- Notification routing and dispatch leave refused work pending. Nothing is
+  discarded or deleted.
+- Local evaluation never contacts the vendor service, so an unreachable vendor
+  cannot invalidate a valid trusted local license.
+- Collectors keep unacknowledged observations in their buffers while the
+  backend refuses them.
+- No equipment commands are issued.
+
+Still owner decisions:
+
+- The production commercial grace value. The settings default is the approved
+  7-day engineering default.
+- Whether tenants that have never installed a license may use functions no
+  license feature governs, such as reports and notifications. These are
+  unchanged today, and installed but invalid evidence fails closed.
+- Any commercial plan or customer license change.
+
 ## LIC-A04 trust snapshot version 1
 
 A deployment pins one or more Ed25519 **trust-root** public keys in

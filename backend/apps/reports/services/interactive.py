@@ -1,3 +1,4 @@
+from apps.licensing.continuity import require_platform_operation
 from apps.reports.models import ReportDefinition, ReportFormat, ReportRun, ReportRunStatus
 from apps.reports.services.access import may_run_organization_report, validate_parameters
 from django.core.exceptions import PermissionDenied
@@ -10,6 +11,7 @@ from django.utils import timezone
 def request_report(*, user, organization, definition_id, output_format, parameters):
     if not may_run_organization_report(user, organization, "reports.add_reportrun"):
         raise PermissionDenied
+    require_platform_operation(organization.tenant, "report_generation")
     definition = ReportDefinition.objects.filter(
         Q(organization=organization) | Q(organization__isnull=True),
         public_id=definition_id,

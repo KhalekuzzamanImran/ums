@@ -47,9 +47,16 @@ def _prune(graph, selected):
     return frozenset(remaining)
 
 
-def effective_capabilities(tenant):
+# Local license states whose verified document still yields features (LIC-A04 continuity):
+# VALID and GRACE for every caller, EXPIRED only for read-only history and dashboards.
+_FEATURE_STATES = {"VALID", "GRACE"}
+
+
+def effective_capabilities(tenant, *, read_only=False):
     evaluation = evaluate_license(tenant)
-    if evaluation.license is None:
+    if evaluation.license is None or not (
+        evaluation.status in _FEATURE_STATES or (read_only and evaluation.status == "EXPIRED")
+    ):
         return EffectiveCapabilities(frozenset(), {})
     license = evaluation.license
     selected_modules, selected_features = tenant_capabilities(tenant)
@@ -90,7 +97,10 @@ def feature_allows_device(user, organization, device, feature, permission):
         .exists()
     ):
         return False
-    bindings = effective_capabilities(organization.tenant).features.get(feature)
+    read_only = permission.partition(".")[2].startswith("view_")
+    bindings = effective_capabilities(organization.tenant, read_only=read_only).features.get(
+        feature
+    )
     if bindings is None:
         return False
     for required in {permission, *bindings}:

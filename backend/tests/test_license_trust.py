@@ -166,7 +166,11 @@ def test_local_expiration_grace_and_revocation_precedence(trust, settings, monke
     settings.LICENSE_EXPIRY_GRACE_DAYS = 7
     monkeypatch.setattr(timezone, "now", lambda: datetime.fromtimestamp(trust.now + 11, UTC))
     evaluation = evaluate_license(trust.tenant)
-    assert evaluation.status == "GRACE" and evaluation.license is None
+    # Approved continuity policy: the verified document is kept; the status limits its use.
+    assert evaluation.status == "GRACE" and evaluation.license is not None
+    from apps.capabilities.effective import effective_capabilities
+
+    assert effective_capabilities(trust.tenant).features is not None
     trust.apply(2, license_status=trust.revocation())
     assert evaluate_license(trust.tenant).status == "REVOKED"
 

@@ -77,7 +77,7 @@ def _authorized_devices(request, filters, *, feature, permission, inbox):
         .exists()
     ):
         raise PermissionDenied
-    features = effective_capabilities(organization.tenant).features
+    features = effective_capabilities(organization.tenant, read_only=True).features
     needed = {feature, NOTIFICATION_FEATURE} if inbox else {feature}
     if not needed <= features.keys():
         raise PermissionDenied

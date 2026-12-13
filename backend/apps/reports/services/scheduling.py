@@ -2,6 +2,7 @@ from datetime import UTC, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from apps.audit.services.writer import AuditWriter
+from apps.licensing.continuity import require_platform_operation
 from apps.reports.models import ReportDefinition, ReportFormat, ReportRun, ReportSchedule
 from apps.reports.services.access import authorize_report_data, validate_parameters
 from croniter import croniter
@@ -53,6 +54,7 @@ def authorized_scheduled_parameters(schedule, slot):
         or schedule.output_format not in schedule.definition.allowed_formats
     ):
         raise PermissionDenied("Scheduled report configuration is unavailable.")
+    require_platform_operation(schedule.organization.tenant, "report_generation")
     parameters = materialize_parameters(schedule, slot)
     run = ReportRun(
         definition=schedule.definition,

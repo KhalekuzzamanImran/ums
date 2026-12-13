@@ -45,10 +45,12 @@ class NotificationProviderRegistryTests(SimpleTestCase):
     @override_settings(NOTIFICATION_DELIVERY_ENABLED=True)
     def test_dispatch_skips_delivery_claimed_by_another_worker(self):
         queryset = MagicMock()
-        queryset.order_by.return_value.values_list.return_value = [1]
+        queryset.order_by.return_value.values_list.return_value = [(1, 7)]
 
         with (
             patch("apps.notifications.tasks.recover_expired_deliveries"),
+            patch("apps.notifications.tasks.Tenant.objects.in_bulk", return_value={7: object()}),
+            patch("apps.notifications.tasks.platform_operation_allowed", return_value=True),
             patch(
                 "apps.notifications.tasks.NotificationDelivery.objects.filter",
                 return_value=queryset,

@@ -359,7 +359,7 @@ def _published(organization):
 
 def navigation(request):
     organization = request.organization
-    features = effective_capabilities(organization.tenant).features
+    features = effective_capabilities(organization.tenant, read_only=True).features
 
     if request.location_context:
         level = "location"

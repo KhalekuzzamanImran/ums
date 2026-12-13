@@ -47,10 +47,11 @@ def evaluate_license(tenant):
         return LicenseEvaluation("REVOKED")
     now = int(timezone.now().timestamp())
     if now >= license.expires_at:
+        # The verified document is kept so that continuity (apps.licensing.continuity)
+        # can permit the operations the state allows; the status decides which.
         if now < license.expires_at + settings.LICENSE_EXPIRY_GRACE_DAYS * 86400:
-            # Status alone does not grant capabilities. Production rules are owner-controlled.
-            return LicenseEvaluation("GRACE")
-        return LicenseEvaluation("EXPIRED")
+            return LicenseEvaluation("GRACE", license)
+        return LicenseEvaluation("EXPIRED", license)
     if now < license.not_before:
         return LicenseEvaluation("INVALID")
     return LicenseEvaluation("VALID", license)
