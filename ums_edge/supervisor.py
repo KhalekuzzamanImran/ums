@@ -30,6 +30,7 @@ import urllib.error
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from . import publication
 from .runtime import BufferFull, RetryLater
 
 logger = logging.getLogger(__name__)
@@ -39,8 +40,12 @@ BACNET_TYPES = {0: "analog-input", 1: "analog-output", 2: "analog-value", 3: "bi
 PRESENT_VALUE = 85
 
 
-class Unsupported(ValueError):
-    """The published configuration asks for something this collector cannot do read-only."""
+Unsupported = publication.Unsupported
+
+
+def protocol_configuration(document):
+    """Backend-published Modbus, SNMP or MQTT assignment: (configuration, interval, transform)."""
+    return publication.protocol_configuration(document)
 
 
 def adapter_configuration(document):
@@ -49,8 +54,8 @@ def adapter_configuration(document):
         raise Unsupported("Only read-only v2 publications are supported.")
     protocol = document.get("protocol", "BACNET_IP")
     if protocol != "BACNET_IP":
-        # SNMP and MQTT adapters exist locally; the backend does not publish them yet.
-        raise Unsupported(f"The backend publication protocol {protocol} is not supported.")
+        configuration, interval, _ = protocol_configuration(document)
+        return configuration, interval
     if document.get("network") not in (None, 0):
         raise Unsupported("Routed BACnet networks are not supported by this collector.")
     timeout_ms, interval = document.get("timeout_ms"), document.get("interval_seconds")
@@ -89,6 +94,7 @@ class _Running:
     document: dict
     configuration: dict
     interval: int
+    transform: object = None
     task: asyncio.Task | None = None
     health: AssignmentHealth = field(default=None)
 
@@ -129,7 +135,11 @@ class Supervisor:
         ):
             return False
         try:
-            configuration, interval = adapter_configuration(document)
+            transform = None
+            if document.get("protocol", "BACNET_IP") == "BACNET_IP":
+                configuration, interval = adapter_configuration(document)
+            else:
+                configuration, interval, transform = protocol_configuration(document)
             if configuration["protocol"] not in self.adapters:
                 raise Unsupported("No adapter is installed for this protocol.")
         except (Unsupported, KeyError, TypeError) as exc:
@@ -137,7 +147,7 @@ class Supervisor:
             health.state, health.last_error = ("RUNNING" if current else "REFUSED"), f"Refused revision: {exc}"
             return False
         await self.client.acknowledge_assignment(document)
-        replacement = _Running(document, configuration, interval, health=health)
+        replacement = _Running(document, configuration, interval, transform, health=health)
         if current and current.task:
             current.task.cancel()
             await asyncio.gather(current.task, return_exceptions=True)
@@ -187,6 +197,8 @@ class Supervisor:
             try:
                 async with self._endpoint(running.configuration):
                     rows = await adapter.read(running.configuration)
+                if running.transform is not None:
+                    rows = running.transform(rows)
                 async with self._buffer_lock:
                     for start in range(0, len(rows), 500):
                         self.buffer.add_groups([{

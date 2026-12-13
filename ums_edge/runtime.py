@@ -238,7 +238,14 @@ class Client:
     async def assignment_configuration(self, assignment_id):
         assignment_id = str(UUID(str(assignment_id)))
         route = f"assignments/{assignment_id}/configuration/"
-        config = await asyncio.to_thread(self._call, route, version=2)
+        try:
+            config = await asyncio.to_thread(self._call, route, version=2)
+        except urllib.error.HTTPError as exc:
+            # The BACnet route answers 409 for Modbus, SNMP and MQTT assignments.
+            if exc.code != 409:
+                raise
+            route = f"assignments/{assignment_id}/protocol-configuration/"
+            config = await asyncio.to_thread(self._call, route, version=2)
         validate_v2_checksum(config)
         if config.get("version") != 2 or config.get("read_only") is not True or config.get("assignment_id") != assignment_id:
             raise ValueError("Response is not the requested read-only assignment.")
