@@ -241,6 +241,40 @@ class SnmpPoller:
 # Notification receiver -----------------------------------------------------------------
 
 
+class ReceiverFeed:
+    """Supervisor adapter draining a started ``TrapReceiver`` for SNMP_TRAP assignments.
+
+    One receiver serves every event assignment on its port. Events are partitioned by
+    sender address so that each assignment only drains its own source; each partition is
+    bounded and overflow is counted, never silently merged into another assignment.
+    """
+
+    def __init__(self, receiver, *, max_events=100, max_held=1000):
+        self.receiver, self.max_events, self.max_held = receiver, max_events, max_held
+        self.held = {}
+        self.dropped = 0
+
+    def _partition(self):
+        while True:
+            try:
+                event = self.receiver.queue.get_nowait()
+            except asyncio.QueueEmpty:
+                return
+            host = event["source"].rpartition(":")[0].strip("[]")
+            held = self.held.setdefault(host, [])
+            if len(held) >= self.max_held:
+                self.dropped += 1
+            else:
+                held.append(event)
+
+    async def read(self, configuration):
+        self._partition()
+        held = self.held.get(configuration["host"], [])
+        events, self.held[configuration["host"]] = held[: self.max_events], held[self.max_events:]
+        return events
+
+
+
 class TrapReceiver:
     """Independent SNMP notification (trap/inform) receiver.
 

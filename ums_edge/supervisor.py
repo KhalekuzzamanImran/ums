@@ -199,14 +199,21 @@ class Supervisor:
                     rows = await adapter.read(running.configuration)
                 if running.transform is not None:
                     rows = running.transform(rows)
+                count = len(rows)
                 async with self._buffer_lock:
+                    if running.configuration.get("events"):
+                        for start in range(0, len(rows), 100):
+                            self.buffer.add_events(
+                                assignment_id, running.document["revision"], rows[start:start + 100]
+                            )
+                        rows = ()
                     for start in range(0, len(rows), 500):
                         self.buffer.add_groups([{
                             "assignment_id": assignment_id,
                             "revision": running.document["revision"],
                             "observations": rows[start:start + 500],
                         }])
-                health.observations += len(rows)
+                health.observations += count
                 health.consecutive_failures, health.last_error = 0, None
                 health.state, health.last_success_at = "RUNNING", datetime.now(UTC).isoformat()
             except asyncio.CancelledError:

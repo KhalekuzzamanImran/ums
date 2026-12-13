@@ -122,6 +122,12 @@ class Buffer:
             raise ValueError("Expected 1 to 500 observations across nonempty groups.")
         return self._store({"groups": groups})
 
+    def add_events(self, assignment_id, revision, events):
+        if not 1 <= len(events) <= 100 or len({event["event_id"] for event in events}) != len(events):
+            raise ValueError("Expected 1 to 100 uniquely identified events.")
+        return self._store({"assignment_id": str(UUID(str(assignment_id))), "revision": revision,
+                            "events": events})
+
     def _store(self, data):
         batch_id = str(uuid4())
         body = json.dumps(dict(batch_id=batch_id, **data),
@@ -182,6 +188,13 @@ class Buffer:
 
     def confirm(self, batch_id, body, receipt):
         data = json.loads(body)
+        if "events" in data:
+            if (receipt.get("accepted") != len(data["events"])
+                    or len(receipt.get("events") or ()) != len(data["events"])):
+                raise ValueError("Receipt does not prove event delivery.")
+            with self.connection:
+                self.connection.execute("DELETE FROM pending WHERE id = ? AND body = ?", (batch_id, body))
+            return
         count = (sum(len(group["observations"]) for group in data["groups"])
                  if "groups" in data else len(data["observations"]))
         if (receipt.get("batch_id") != batch_id or receipt.get("accepted") != count
@@ -262,7 +275,14 @@ class Client:
         if row is None:
             return False
         batch_id, body = row
-        version = 2 if "groups" in json.loads(body) else 1
+        data = json.loads(body)
+        if "events" in data:
+            route = f"assignments/{UUID(data['assignment_id'])}/events/"
+            request = json.dumps({"revision": data["revision"], "events": data["events"]}).encode()
+            receipt = await asyncio.to_thread(self._call, route, request, version=2)
+            buffer.confirm(batch_id, body, receipt)
+            return True
+        version = 2 if "groups" in data else 1
         receipt = await asyncio.to_thread(self._call, "batches/", body, version=version)
         buffer.confirm(batch_id, body, receipt)
         return True

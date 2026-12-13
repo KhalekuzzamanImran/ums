@@ -8,16 +8,27 @@ previous acknowledged revision current. Nothing here invents a value, unit or cr
 
 Values are decoded to the raw engineering number the mapping declares. The backend alone
 applies the published scale and offset, exactly once.
+
+SNMP_TRAP assignments (events route, OpenAPI v1.24.0-rc.2) are not polled: receiver events
+for the published sender and notifications are normalized, spooled durably with a fixed
+event ID, and submitted against the acknowledged revision.
 """
 
+import ipaddress
 import re
 import struct
-from uuid import UUID
+from uuid import UUID, uuid4
 
 POLLING = {"MODBUS_TCP", "MODBUS_RTU", "MODBUS_RTU_TCP", "SNMP"}
 FORMATS = {"UINT16": ">H", "INT16": ">h", "UINT32": ">I", "INT32": ">i", "FLOAT32": ">f", "FLOAT64": ">d"}
 FIELD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 MQTT_DRAIN_SECONDS = 5
+EVENT_DRAIN_SECONDS = 5
+SYS_UPTIME = "1.3.6.1.2.1.1.3.0"
+TRAP_OID = "1.3.6.1.6.3.1.1.4.1.0"
+TRAP_ENTERPRISE = "1.3.6.1.6.3.1.1.4.3.0"
+OID = re.compile(r"^[0-2](\.(0|[1-9][0-9]{0,9})){1,127}$")
+INTEGER = re.compile(r"^-?(0|[1-9][0-9]{0,18})$")
 
 
 class Unsupported(ValueError):
@@ -132,6 +143,69 @@ def _mqtt(document):
     }, MQTT_DRAIN_SECONDS, None
 
 
+def _trap(document):
+    options = document["options"]
+    _require(options.get("version") in ("2c", "3"), "Unsupported SNMP notification version.")
+    _require(isinstance(options.get("receiver"), str) and options["receiver"], "A receiver is required.")
+    _require(isinstance(document.get("credential_ref"), str), "SNMP notifications need a credential reference.")
+    notifications = set()
+    for item in options.get("notifications") or ():
+        pair = (item["enterprise_oid"], item["notification_oid"])
+        _require(all(OID.fullmatch(oid) for oid in pair), "Invalid notification OID.")
+        notifications.add(pair)
+    _require(notifications, "No notifications are published.")
+    source = str(ipaddress.ip_address(document["address"]))
+    configuration = {
+        "protocol": "SNMP_TRAP", "read_only": True, "events": True, "host": source,
+        "port": document["port"], "receiver": options["receiver"],
+        "credential_ref": document["credential_ref"], "notifications": sorted(notifications),
+    }
+    return configuration, EVENT_DRAIN_SECONDS, lambda raw: normalize_traps(raw, configuration)
+
+
+def _enterprise(notification_oid):
+    # RFC 3584 section 3.2: an SNMPv1-style notification ends in .0.<specific-trap>.
+    arcs = notification_oid.split(".")
+    return ".".join(arcs[:-2] if len(arcs) > 2 and arcs[-2] == "0" else arcs[:-1])
+
+
+def _value(text):
+    return int(text) if INTEGER.fullmatch(text) else text
+
+
+def normalize_trap(event, configuration):
+    """Map one receiver event to the backend event contract, or None if not published.
+
+    The receiver already authenticated the sender. Unpublished sources or notifications,
+    and truncated binding lists, are not forwarded: the backend would refuse them and no
+    value is invented to fill a gap.
+    """
+    host, _, port = event["source"].rpartition(":")
+    if str(ipaddress.ip_address(host.strip("[]"))) != configuration["host"] or event.get("truncated"):
+        return None
+    bindings = {binding["oid"]: binding["value"] for binding in event["bindings"]}
+    notification = bindings.get(TRAP_OID)
+    if notification is None or not OID.fullmatch(notification):
+        return None
+    enterprise = bindings.get(TRAP_ENTERPRISE) or _enterprise(notification)
+    if [enterprise, notification] not in [list(pair) for pair in configuration["notifications"]]:
+        return None
+    varbinds = {
+        oid: _value(value) for oid, value in bindings.items()
+        if oid not in (SYS_UPTIME, TRAP_OID, TRAP_ENTERPRISE) and OID.fullmatch(oid)
+    }
+    return {
+        # Fixed when spooled, so a resubmitted batch is deduplicated by the backend.
+        "event_id": str(uuid4()), "source_ip": configuration["host"], "source_port": int(port),
+        "enterprise_oid": enterprise, "notification_oid": notification,
+        "varbinds": varbinds, "observed_at": event["received_at"],
+    }
+
+
+def normalize_traps(events, configuration):
+    return [item for item in (normalize_trap(event, configuration) for event in events) if item]
+
+
 def protocol_configuration(document):
     """Return (adapter configuration, interval seconds, row transform or None)."""
     _require(document.get("read_only") is True and document.get("version") == 2, "Only read-only v2 publications.")
@@ -143,6 +217,8 @@ def protocol_configuration(document):
             return _snmp(document)
         if protocol == "MQTT":
             return _mqtt(document)
+        if protocol == "SNMP_TRAP":
+            return _trap(document)
     except (KeyError, TypeError, ValueError) as exc:
         if isinstance(exc, Unsupported):
             raise
