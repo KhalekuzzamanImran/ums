@@ -33,7 +33,8 @@ decisions. The catalog has no deactivation effect on issued documents.
 
 ## Next
 
-- Serve the console behind the vendor TLS proxy and run a browser pass.
+- Console browser pass in production mode: done 2026-12-13 (see below). It
+  still needs a run behind the real vendor TLS proxy at deployment.
 - Track E: `licensing/qualification_server.py` is a disposable HTTPS host.
   - It runs the real vendor URLs on the in-memory database with a signer
     generated in the process; the private key is never written or printed.
@@ -53,3 +54,37 @@ The private-key file is mounted from the vendor environment. The signing CLI
 authenticates the operator and exports to a new file. Deployment policy must
 protect the vendor database and signing credentials. Use `uv run --locked python
 manage.py test` with the documented ephemeral test settings.
+
+## LIC-A05 production-mode console browser qualification (2026-12-13)
+
+- Harness: `qualification/console/` (`serve.py`, `playwright.config.ts`,
+  `console.spec.ts`, README), committed with this record. Application code
+  is unchanged at `1071546`.
+- Real `vendor.settings`: DEBUG off, Secure and HttpOnly session cookie,
+  Secure CSRF cookie, `X-Frame-Options: DENY`, nosniff and
+  `Referrer-Policy: same-origin`.
+- Served over TLS on 127.0.0.1:18444 with a disposable loopback CA.
+  - Python verified the chain against that CA, and the system trust store
+    refused it.
+  - Chromium accepted only the pinned disposable leaf key.
+  - Playwright's request client used `NODE_EXTRA_CA_CERTS`.
+- Database: disposable `ums_vendor_console` on the native PostgreSQL 17.11
+  qualification cluster (55438). Two synthetic operators: one with all
+  console grants except signing, and one that may only view customers.
+- Result: **9 passed** (Chromium desktop).
+  - Unauthenticated access is redirected to sign-in, and a wrong password is
+    refused.
+  - Cookie flags hold, and script cannot read the session.
+  - Customer creation and search are audited (`customer.created`).
+  - An API credential is shown once, absent from the listing, then revoked.
+  - Signing navigation is hidden, and a forced `/console/activate/` is 403.
+  - The viewer's navigation shows only Overview and Customers. Audit,
+    customer creation, credentials and licenses are 403 for it.
+  - A POST without a CSRF token is refused for a write-capable operator,
+    and nothing is created.
+  - Sign-out ends the session, and Django admin refuses a non-staff
+    operator.
+- Not covered: license signing, export, online request review and signing
+  keys. These need a disposable signing key in the console host, which is
+  the next console task. Production signing infrastructure stays an owner
+  decision.
