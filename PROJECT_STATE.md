@@ -88,3 +88,13 @@ manage.py test` with the documented ephemeral test settings.
   keys. These need a disposable signing key in the console host, which is
   the next console task. Production signing infrastructure stays an owner
   decision.
+
+## Checkpoint 2026-12-13: edge protocol catalog (`21f84c1`)
+
+- `register_edge_protocols --actor` idempotently registers `edge.modbus`,
+  `edge.snmp`, `edge.snmp.events` and `edge.mqtt`. It never grants them to
+  existing customers.
+- 31 tests passed on memory and on PostgreSQL (cross-repository).
+- Console browser coverage is open for protocol entitlement selection,
+  signing, review approval and rejection, renewal, revocation, reinstatement
+  and audit.
