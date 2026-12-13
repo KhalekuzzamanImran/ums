@@ -1213,3 +1213,33 @@ could not start because the Docker named pipes were inaccessible.
   that previous path and component values are preserved.
 - Release PostgreSQL under Linux, mounted and historical TimescaleDB,
   distributed, production deployment, HTTPS load and recovery are open.
+
+### 2026-12-13 production-mode browser qualification
+
+- Snapshots: backend code `4110fab`, UI seed `701d7ab`, frontend `11422b1`
+  (spec and record; application code `31ab85a`).
+- The backend was served over HTTPS on 127.0.0.1:18443 with a disposable
+  loopback CA. The frontend ran with `next build` and `next start`, trusting
+  that CA through `NODE_EXTRA_CA_CERTS` and nothing else. TLS was verified
+  against the CA, and the system trust store refused it.
+- Database: fresh disposable `ums_ui_current` on the native PostgreSQL 17.11
+  qualification cluster (55438). The earlier `ums_ui_invitations` database
+  is kept unchanged: the new analyst grant conflicts with its onboarded
+  role, as onboarding is designed to refuse.
+- Every candidate switch was on. Invitation delivery was `manual`, so no
+  email or SMS was sent.
+- Result: **30 passed, 24 skipped.** The skips are intentional: specs that
+  write to the database run once, on desktop.
+- New real-backend cases:
+  - utility-to-dashboard mapping (UI-12);
+  - configured topology for the analyst and an explicit denial for the site
+    operator (UI-13);
+  - measurement discovery with no BMS-readable device (UI-09);
+  - membership revocation during an active session (UI-14). The member's
+    next request loses access with no new sign-in.
+- Not yet browser-run:
+  - the positive measurement selection, which needs a BACnet device;
+  - role editing, the audit trail and organization settings;
+  - Track E with the browser (Docker and Redis are unavailable);
+  - the license-server admin console.
+- This is not product acceptance. Milestone B stays open.

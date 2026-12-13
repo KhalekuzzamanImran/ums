@@ -290,7 +290,7 @@ Qualification so far:
 
 Utility-to-dashboard mapping (UI-12), electrical topology (UI-13) and
 tenant administration (UI-14) are implemented behind default-off switches.
-The `postgres` stage passed at `265badc`. Browser runs are pending.
+The `postgres` stage passed at `265badc`. Browser runs passed in production mode on 2026-12-13; see TEST_STRATEGY.
 
 Track E (TRK-E01) passed one test in 37 seconds at backend `49a9551`,
 licensing authority `e07ebb7`, and collector `aa3856c`. Evidence covers

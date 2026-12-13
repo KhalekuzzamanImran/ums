@@ -101,9 +101,9 @@ the operator site-view.
 
 Open:
 
-- qualify invitation creation and activation through the production browser.
-  Backend invitation routes are implemented and exercised on isolated
-  PostgreSQL. Production delivery provider selection is open;
+- invitation creation and activation passed in the production-mode browser
+  on 2026-12-13 (manual delivery). Production delivery provider selection
+  is open;
 - qualify report rollup revision selection against the production-built
   frontend and the additive v1.23.0-rc.1 backend contract;
 - the distributed and production qualification stages (resource blocked);
