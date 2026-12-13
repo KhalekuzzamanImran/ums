@@ -37,12 +37,14 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from contextlib import closing
 from io import StringIO
 from pathlib import Path
 from queue import Empty, Queue
 from uuid import uuid4
 
 import pytest
+import redis
 from apps.capabilities.effective import effective_capabilities
 from apps.capabilities.services import configure_tenant, publish_catalog
 from apps.devices.models import BacnetController
@@ -72,6 +74,7 @@ COLLECTOR = WORKSPACE / "ums-edge-collector"
 RUNTIME_MEMORY_FLOOR_BYTES = 3 * 1024**3
 # Reserve 400 MiB for the sibling applications and a small rounding margin.
 MINIMUM_FREE_BYTES = RUNTIME_MEMORY_FLOOR_BYTES + 410 * 1024**2
+DISPOSABLE_REDIS_URL = "redis://127.0.0.1:56379/0"
 
 
 def _free_memory():
@@ -92,6 +95,17 @@ def _free_memory():
     with open("/proc/meminfo", encoding="ascii") as stream:
         fields = dict(line.split(":", 1) for line in stream)
     return int(fields["MemAvailable"].split()[0]) * 1024
+
+
+def _verify_redis(url):
+    assert url == DISPOSABLE_REDIS_URL, "Track E requires its dedicated loopback Redis endpoint."
+    with redis.Redis.from_url(url, socket_connect_timeout=2, socket_timeout=2) as cache:
+        assert cache.ping()
+        assert cache.info("server")["redis_version"].startswith("7.")
+        assert cache.dbsize() == 0, "Track E Redis database must start empty."
+        assert cache.config_get("save") == {"save": ""}
+        assert cache.config_get("appendonly") == {"appendonly": "no"}
+        assert cache.config_get("maxmemory") == {"maxmemory": str(64 * 1024**2)}
 
 
 def _pki(directory):
@@ -228,6 +242,7 @@ class _Vendor:
             str(self.credential),
             "--seconds",
             "240",
+            "--publish-test-trust",
         ]
         self.process = subprocess.Popen(  # noqa: S603 - fixed sibling command
             command,
@@ -338,6 +353,7 @@ def test_four_application_synthetic_scenario(resources, settings, tmp_path):
         pytest.skip("Needs a disposable loopback Redis (EDGE_TEST_DISPOSABLE_REDIS_URL).")
     if _free_memory() < MINIMUM_FREE_BYTES:
         pytest.skip("Track E needs at least 3.40 GiB free after PostgreSQL and Redis start.")
+    _verify_redis(redis_url)
     assert LICENSE_SERVER.is_dir() and COLLECTOR.is_dir()
 
     settings.EDGE_API_ENABLED = True
@@ -390,6 +406,7 @@ def test_four_application_synthetic_scenario(resources, settings, tmp_path):
     try:
         ready = vendor.wait("ready")
         settings.LICENSE_VERIFICATION_KEYS = json.dumps({ready["key_id"]: ready["public_key"]})
+        settings.LICENSE_TRUST_ROOT_KEYS = json.dumps(ready["trust_roots"])
         settings.LICENSE_VENDOR_QUEUE_ENDPOINT = (
             f"https://localhost:{ready['port']}/api/v1/installation/activation-requests/"
         )
@@ -406,6 +423,7 @@ def test_four_application_synthetic_scenario(resources, settings, tmp_path):
         vendor.wait("reviewed")
         polled = _command("license_exchange", *actor, "--poll", submitted["request_id"])
         assert polled["status"] == "ISSUED" and polled["sequence"] == 1, polled
+        assert _command("license_exchange", *actor, "--sync-trust")["trust_sequence"] == 1
         effective = effective_capabilities(tenant)
         assert set(effective.features) == {"bms.edge", "bms.telemetry"}
         assert effective.collector_capacity == 2
@@ -488,11 +506,8 @@ def test_four_application_synthetic_scenario(resources, settings, tmp_path):
             "full", assignment=assignment, port=port, seconds=60, until_sent=2, **common
         )
         # Shared admission really ran in the disposable Redis (minute buckets expire in ~60 s).
-        import redis
-
-        admitted = redis.Redis.from_url(redis_url).keys(
-            f"common-ums:edge:v2:{{{tenant.public_id}}}*"
-        )
+        with redis.Redis.from_url(redis_url) as cache:
+            admitted = cache.keys(f"common-ums:edge:v2:{{{tenant.public_id}}}*")
         assert admitted, "No Redis admission state was recorded for the tenant."
         health = report["assignments"][assignment]
         assert report["sender"]["sent"] >= 2, report
@@ -532,7 +547,7 @@ def test_four_application_synthetic_scenario(resources, settings, tmp_path):
 
         # Real Redis enforcement over HTTPS: with a per-collector budget smaller than one
         # buffered batch, the collector's own batch is refused with 429 and Retry-After.
-        with sqlite3.connect(buffer) as database:
+        with closing(sqlite3.connect(buffer)) as database:
             body = database.execute("SELECT body FROM pending ORDER BY rowid LIMIT 1").fetchone()[0]
         token = json.loads(credentials.read_text(encoding="utf-8"))["token"]
         limits = settings.EDGE_INGESTION_LIMITS
