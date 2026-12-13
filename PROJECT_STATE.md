@@ -144,3 +144,15 @@ UI-15 as release-qualified.
 - Add permission-revocation-during-session and session-expiry browser
   cases.
 - Implement the gaps above once backend contracts exist.
+
+## Checkpoint 2026-12-13: entitlement visibility (`f6e0d85`)
+
+- New Administration → Licensing tab, read-only. It reads backend
+  `admin/entitlements/` (v1.24.0-rc.3, switch `TENANT_ENTITLEMENTS_API_ENABLED`);
+  the proxy allows GET only. The admin tab strip now scrolls on narrow screens.
+- Unit tests: 106 passed. `e2e/licensing.spec.ts` passed 6/6 on a production
+  build against the isolated HTTPS backend.
+- Full browser suite: 34 passed, 24 skipped, 2 failed. In the `ui04` analyst
+  overview, no `kWh` value appears on tablet and mobile; desktop passed. The
+  cause is not established. Rerun is open; the servers were stopped for low
+  memory.
