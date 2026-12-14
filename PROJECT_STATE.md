@@ -98,3 +98,35 @@ manage.py test` with the documented ephemeral test settings.
 - Console browser coverage is open for protocol entitlement selection,
   signing, review approval and rejection, renewal, revocation, reinstatement
   and audit.
+
+## Checkpoint 2026-12-14: console licensing workflow in the browser (`ea6b51c`, `4169aff`)
+
+- New console action: the license page shows the license's state in the
+  installation's latest signed trust snapshot. Operators with
+  `publish_license_trust` can revoke or reinstate the license with a reason.
+  Each action publishes a newly signed snapshot (audited as
+  `TRUST_PUBLISHED`). Without a configured trust root nothing is published.
+- `qualification/console/serve.py prepare` now generates a disposable signing
+  key and a separate disposable trust root in the state directory, registers
+  the signing key and the edge catalog, and creates two fresh installations
+  per run.
+- Production-mode browser run (DEBUG off, Secure cookies, CSRF, TLS on
+  loopback, PostgreSQL 17): 15 passed, covering both `console.spec.ts` and
+  `licensing.spec.ts`. The licensing spec covers:
+  - customer and installation selection;
+  - a plan with `bms.edge`, `edge.modbus`, `edge.snmp`, `edge.snmp.events`
+    and `edge.mqtt`;
+  - offline signing, and an export whose signature is verified against the
+    registered public key;
+  - renewal, and refusal of a stale renewal;
+  - revocation and reinstatement;
+  - online request rejection and approval;
+  - signing-key registration;
+  - refusal of an operator without signing grants, and of a viewer holding a
+    valid CSRF token;
+  - the audit history.
+- Vendor suite: 32 tests OK on PostgreSQL (1 skipped) and in memory. The
+  PostgreSQL run found that the new trust audit assertion relied on
+  SQLite's case-insensitive `contains`; it now matches the exact action.
+- Still open: a run behind the real vendor TLS proxy at deployment, and the
+  Track E browser scenario.
