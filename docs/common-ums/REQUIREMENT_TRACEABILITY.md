@@ -195,7 +195,7 @@ Gates 3 and 4 have not started.
 
 | Requirement | Implementation | Verification | Status |
 | --- | --- | --- | --- |
-| QUAL-03 distributed workers | `scripts/distributed/driver.py`, `compose.distributed.yml`, `config.settings.distributed_qualification` | Run 8, all phases (`c3c172c`) | Qualified at `c3c172c`. The current-source rerun on 2026-12-14 at `a77a55a` is incomplete: ten phases passed before host memory pressure stopped it |
+| QUAL-03 distributed workers | `scripts/distributed/driver.py`, `compose.distributed.yml`, `config.settings.distributed_qualification` | Run 8, all phases (`c3c172c`) | Qualified at `c3c172c`. Requalified 2026-12-14 at `5767cee`: all 21 phases, uninterrupted (an earlier attempt at `a77a55a` was stopped by host memory pressure and is not evidence) |
 | Collector task registration | `CELERY_IMPORTS` in `config/settings/base.py` | `tests/test_celery_registration.py`; run 8 | Qualified |
 | QUAL-04 migration and upgrade | `configuration.0005`; `tests/test_onboarding_migration.py` | `-Stage migration-upgrade` (`72c9a2e`) | Qualified; reversal drops onboarding evidence |
 | QUAL-05 backup and recovery | `scripts/qualify_recovery.ps1`, `compose.recovery.yml`, `scripts/recovery/driver.py` | Recovery run 1 (`72c9a2e`) | Qualified on the disposable stack |
