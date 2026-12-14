@@ -12,7 +12,10 @@ param(
     [int]$HttpsPort = 58443,
     [ValidateRange(49152, 65535)]
     [int]$HttpPort = 58080,
-    [switch]$MultiController
+    [switch]$MultiController,
+    # Cross-Gunicorn edge admission faults (scripts/qualify_edge_admission.py) instead of
+    # the throughput benchmark: four API worker processes and deliberately small limits.
+    [switch]$Admission
 )
 
 # Disposable qualification of the production image and Compose stack
@@ -28,6 +31,9 @@ $https = "https://localhost:$HttpsPort"
 $connect = @('--resolve', "localhost:${HttpsPort}:127.0.0.1", '--noproxy', '*')
 if ($HttpPort -eq $HttpsPort) { throw 'HTTP and HTTPS qualification ports must be distinct.' }
 if ($MultiController -and -not $BenchmarkDevices) { throw 'Specify a device count for v2 load.' }
+if ($Admission -and (-not $MultiController -or $BenchmarkDevices -ne 50)) {
+    throw 'Admission qualification needs -MultiController -BenchmarkDevices 50 (five collectors).'
+}
 
 function Invoke-Compose {
     param([string[]]$Arguments, [switch]$AllowFailure)
@@ -138,15 +144,15 @@ print(json.dumps({
         "CREDENTIAL_ENCRYPTION_KEYS=1:$fernet"
         'CREDENTIAL_ACTIVE_KEY_ID=1'
         'DJANGO_CORS_ALLOWED_ORIGINS=https://localhost'
-        'WEB_CONCURRENCY=2'
+        "WEB_CONCURRENCY=$(if ($Admission) { 4 } else { 2 })"
         'GUNICORN_THREADS=2'
         "LICENSE_VERIFICATION_KEYS=$licenseKeys"
         "EDGE_API_ENABLED=$([bool]$BenchmarkDevices)"
         "EDGE_MULTI_CONTROLLER_ENABLED=$([bool]$MultiController)"
-        'EDGE_INGESTION_REQUESTS_PER_MINUTE=60'
-        'EDGE_INGESTION_COLLECTOR_OBSERVATIONS_PER_MINUTE=24000'
-        'EDGE_INGESTION_TENANT_OBSERVATIONS_PER_MINUTE=120000'
-        'EDGE_INGESTION_CONCURRENCY=2'
+        "EDGE_INGESTION_REQUESTS_PER_MINUTE=$(if ($Admission) { 12 } else { 60 })"
+        "EDGE_INGESTION_COLLECTOR_OBSERVATIONS_PER_MINUTE=$(if ($Admission) { 600 } else { 24000 })"
+        "EDGE_INGESTION_TENANT_OBSERVATIONS_PER_MINUTE=$(if ($Admission) { 1000 } else { 120000 })"
+        "EDGE_INGESTION_CONCURRENCY=$(if ($Admission) { 4 } else { 2 })"
         "REPORT_API_ENABLED=$([bool]$BenchmarkDevices)"
         'RELEASE_VERSION=qualification'
         "RELEASE_COMMIT=$commit"
@@ -154,6 +160,10 @@ print(json.dumps({
         'API_MEMORY_LIMIT=768m'
         'WORKER_MEMORY_LIMIT=512m'
     )
+    if ($Admission) {
+        # Harness-only access log: worker PID, status, path and the request's probe ID.
+        $lines += "GUNICORN_CMD_ARGS=--access-logformat '%(p)s %(s)s %(U)s %(q)s'"
+    }
     Set-Content -LiteralPath $script:envFile -Value $lines -Encoding ascii
     # PowerShell 5.1 strips embedded quotes when passing source as a native argument.
     $certificateSource = @'
@@ -305,6 +315,23 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
         if ($credentials.Count -ne $collectorCount) {
             throw "Synthetic collector count mismatch: expected $collectorCount, received $($credentials.Count)."
         }
+        if ($Admission) {
+            $fixturePath = Join-Path $work 'admission-fixture.json'
+            ($credentialsJson -join "`n") | Set-Content -LiteralPath $fixturePath -Encoding ascii
+            New-Item -ItemType Directory -Force -Path $EvidenceDirectory | Out-Null
+            $admissionEvidence = Join-Path $EvidenceDirectory 'edge-admission.json'
+            uv run --locked python scripts/qualify_edge_admission.py --fixture $fixturePath `
+                --certificate $certificate --port $HttpsPort --project $project `
+                --compose-file $composeFile --env-file $script:envFile --evidence $admissionEvidence
+            $admissionExit = $LASTEXITCODE
+            Remove-Item -LiteralPath $fixturePath
+            $results['edge_admission'] = if (Test-Path -LiteralPath $admissionEvidence) {
+                Get-Content -LiteralPath $admissionEvidence -Raw | ConvertFrom-Json
+            } else { 'no evidence written' }
+            if ($admissionExit -ne 0) { throw 'Cross-Gunicorn edge admission qualification failed.' }
+        }
+    }
+    if ($BenchmarkDevices -and -not $Admission) {
         $credentialPath = Join-Path $work 'collectors.json'
         $results['https_benchmark'] = [ordered]@{}
         $counts = @(1)
