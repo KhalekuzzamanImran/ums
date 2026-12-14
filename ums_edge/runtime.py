@@ -164,6 +164,46 @@ class Buffer:
                 (batch_id, body, int(status), str(reason)[:500], datetime.now(UTC).isoformat()),
             )
 
+    def split_refused(self, batch_id, body, refused, status, reason):
+        """Quarantine the groups of refused assignments; keep the rest pending in place.
+
+        One transaction: the pending batch is replaced by a new batch holding only the
+        accepted assignments' groups, at the same FIFO position, and the refused groups are
+        kept in quarantine for diagnosis. Returns the new batch ID, or None when nothing is
+        left to send. Nothing is changed if the batch is no longer pending.
+        """
+        from datetime import UTC, datetime
+
+        data = json.loads(body)
+        refused = {str(UUID(str(identity))) for identity in refused}
+        kept = [group for group in data["groups"] if group["assignment_id"] not in refused]
+        dropped = [group for group in data["groups"] if group["assignment_id"] in refused]
+        if not dropped:
+            raise ValueError("No group in this batch belongs to a refused assignment.")
+        refused_body = json.dumps({"batch_id": batch_id, "groups": dropped},
+                                  allow_nan=False, separators=(",", ":")).encode()
+        replacement = None
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            row = self.connection.execute(
+                "SELECT rowid FROM pending WHERE id = ? AND body = ?", (batch_id, body)
+            ).fetchone()
+            if row is None:
+                return None
+            self.connection.execute("DELETE FROM pending WHERE rowid = ?", (row[0],))
+            self.connection.execute(
+                "INSERT INTO quarantine VALUES (?, ?, ?, ?, ?)",
+                (batch_id, refused_body, int(status), str(reason)[:500], datetime.now(UTC).isoformat()),
+            )
+            if kept:
+                replacement = str(uuid4())
+                kept_body = json.dumps({"batch_id": replacement, "groups": kept},
+                                       allow_nan=False, separators=(",", ":")).encode()
+                self.connection.execute(
+                    "INSERT INTO pending (rowid, id, body) VALUES (?, ?, ?)", (row[0], replacement, kept_body)
+                )
+        return replacement
+
     def stats(self):
         usage = {name: (count, size) for name, count, size in self.connection.execute(
             "SELECT name, batches, bytes FROM buffer_usage"

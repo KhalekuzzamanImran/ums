@@ -24,6 +24,7 @@ remains in ``collector.run``.
 """
 
 import asyncio
+import json
 import logging
 import random
 import urllib.error
@@ -250,6 +251,8 @@ class Supervisor:
                 self.sender.update(state="BACKOFF", last_error=f"Server asked to retry after {exc.args[0]}s")
                 await self.sleep(wait)
             except urllib.error.HTTPError as exc:
+                if exc.code == 403 and await self._separate_refused(batch_id, body):
+                    continue
                 if exc.code in (401, 403):
                     self.sender.update(state="REFUSED", last_error="Credential or assignment refused; batches kept.")
                     return sent
@@ -267,6 +270,54 @@ class Supervisor:
                 self.sender.update(state="BACKOFF", last_error=str(exc))
                 await self.sleep(min(300, 2 ** failures) + self.jitter())
         return sent
+
+    async def _assignment_refused(self, assignment_id):
+        """True if the backend refuses this assignment, False if it serves it, None if unknown."""
+        try:
+            await self.client.assignment_configuration(assignment_id)
+        except urllib.error.HTTPError as exc:
+            return True if exc.code in (403, 404) else None
+        except Exception:  # noqa: BLE001 - any other outcome leaves it undecided (fail closed)
+            return None
+        return False
+
+    async def _separate_refused(self, batch_id, body):
+        """Keep one de-entitled or removed assignment from blocking every other one.
+
+        A 403 on a batch means either the collector credential is refused (stop sending,
+        keep everything) or an assignment in the batch is no longer served (for example a
+        removed protocol entitlement). The configuration route tells them apart: only when
+        the backend still serves at least one assignment, so the credential is accepted, are
+        the refused assignments' groups quarantined (kept for diagnosis) and their
+        collection retired. Anything undecided falls back to the fail-closed refusal.
+        """
+        data = json.loads(body)
+        if "groups" in data:
+            identities = [group["assignment_id"] for group in data["groups"]]
+        elif "events" in data:
+            identities = [data["assignment_id"]]
+        else:
+            return False
+        outcomes = {identity: await self._assignment_refused(identity) for identity in identities}
+        if None in outcomes.values():
+            return False
+        refused = [identity for identity, outcome in outcomes.items() if outcome]
+        if not refused:
+            return False
+        if len(refused) == len(identities):
+            # Prove the credential is still accepted with an assignment outside this batch.
+            others = [identity for identity in self.running if identity not in outcomes]
+            if not others or await self._assignment_refused(others[0]) is not False:
+                return False
+        reason = "Assignment no longer served by the backend; groups kept for diagnosis."
+        if "groups" in data and len(refused) < len(identities):
+            self.buffer.split_refused(batch_id, body, refused, 403, reason)
+        else:
+            self.buffer.quarantine(batch_id, body, 403, reason)
+        self.sender["quarantined"] += 1
+        for identity in refused:
+            await self._retire(identity, "Configuration refused (403).")
+        return True
 
     async def _send_forever(self, interval):
         while not self._stop.is_set():
