@@ -29,6 +29,7 @@
 | QUAL-03R | Distributed rerun at the current source | Qualified at `5767cee` (21/21 phases, uninterrupted); an earlier attempt was incomplete | 2026-12-14 at `a77a55a`: 10 phases passed, then the run was stopped by host memory pressure. Needs a full uninterrupted run with 5–6 GiB free |
 | PROD-01R | Production deployment and distinct-release rollback at the current source | Qualified at `7aea653` | `qualify_production.ps1 -RollbackImage common-ums:release-d34f240`, 307 s, teardown 0 |
 | PERF-01R | 500-device, five-collector HTTPS sustained load | Blocked on host memory | Stack plus load needs about 7 GiB free; the host has 3.0 GiB with no containers |
+| ADM-01 | Cross-Gunicorn edge admission qualification | Harness committed (`67fa3a1`), not executed | Blocked on host memory, as PERF-01R |
 | QUAL-02 | PostgreSQL warning cleanup | Host-qualified | Latest run passed with warnings promoted to errors |
 | UTIL-01 | Cumulative interval calculator | Partial | Scoped, bounded counter read and explicit quality and rollover handling. Counter calculation cases passed in the owner batch. Gated cumulative, incremental, production, observed peak and interval-demand APIs and utility period widgets qualified on PostgreSQL |
 | EQUIP-01 | Equipment manifests and scoped inventory | Implemented | configuration.0003 and default-off detail API passed host PostgreSQL. Roles, trends and equipment analytics qualified at `4642582` |

@@ -10,6 +10,25 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
+## Checkpoint 2026-12-14 (night): cross-Gunicorn harness written, not run
+
+- `67fa3a1` adds `qualify_production.ps1 -MultiController -BenchmarkDevices 50
+  -Admission`, driving `scripts/qualify_edge_admission.py`. It covers:
+  - rate, observation and tenant quotas across four Gunicorn workers;
+  - concurrency, lease expiry, late release and the commit boundary;
+  - worker SIGKILL and a Redis outage during ingestion;
+  - duplicate, conflicting and unauthorized batches.
+
+  Worker PIDs come from a harness-only access-log format. It has **not been
+  executed**: expect first-run fixes.
+- Run it first, then PERF-01 (`-BenchmarkDevices 500 -MultiController
+  -BenchmarkSweeps 20`), `qualify_recovery.ps1` and browser-level Track E.
+- Blocker: 1.6–2.6 GiB free with no Common UMS containers running. The
+  securevision-ai VS Code window (with active Codex and Claude sessions) and
+  the securevision Docker projects belong to active development and were not
+  stopped. The Chrome window holds an in-progress page and was left open. The
+  owner's target before the performance stage is 7–8 GiB free.
+
 ## Checkpoint 2026-12-14 (evening): distributed and production qualified
 
 - Distributed: `qualify_distributed.ps1` at `5767cee` passed all 21 phases
