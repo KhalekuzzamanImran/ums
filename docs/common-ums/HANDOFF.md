@@ -10,6 +10,36 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
+## Checkpoint 2026-12-14 (evening): distributed and production qualified
+
+- Distributed: `qualify_distributed.ps1` at `5767cee` passed all 21 phases
+  uninterrupted (see ACCEPTANCE_MATRIX). Evidence is in
+  `Desktop/ums/qualification-evidence/2026-12-14-distributed-5767cee`.
+- Production: `qualify_production.ps1 -RollbackImage
+  common-ums:release-d34f240` at `7aea653` passed in 307 s, including the
+  distinct-release rollback to `d34f240` and back. Evidence is in
+  `Desktop/ums/qualification-evidence/2026-12-14-production-7aea653`.
+  - The rollback image was built from a detached worktree of `d34f240`. It
+    changes four application files and has no migration difference. Rebuild
+    it after any Docker cleanup.
+- PERF-01 (`-BenchmarkDevices 500 -MultiController -BenchmarkSweeps 20`) is
+  **not run**.
+  - The production stack alone (1 GiB database, four 512 MiB workers,
+    768 MiB API, Redis, Beat) took free memory from 4.5 GiB to below the
+    3 GiB floor before the first sweep.
+  - The watchdog recorded the breach, then Claude Code's memory-pressure
+    guard stopped the run. The project was removed, and no other Docker
+    workload was running.
+  - With no containers running, 3.0 GiB is free. The remaining heavyweight
+    stages need about 7 GiB free: more host memory, or fewer desktop
+    applications.
+- Not yet covered by any harness at the current source:
+  - cross-Gunicorn rate enforcement, the concurrency lease and Redis outage
+    recovery on the production stack. The in-process Redis tests are in
+    `tests/test_edge_admission.py`; the distributed Celery broker outage
+    passed.
+  - Recovery (`qualify_recovery.ps1`) and browser-level Track E.
+
 ## Checkpoint 2026-12-14 (later): protocol wire run done, distributed blocked
 
 - Source: backend `919674d` (tests at `a77a55a`), frontend `4f39f92`,

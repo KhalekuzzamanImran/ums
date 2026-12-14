@@ -5,7 +5,15 @@ owner's commit includes the qualified Timescale history, utility period APIs,
 private report progress and the integration documentation. The Git index in
 this execution environment is read-only.
 
-## Current checkpoint (2026-12-14, later)
+## Current checkpoint (2026-12-14, evening)
+
+Distributed workers qualified at `5767cee` (21/21 phases). Production
+deployment and the distinct-release rollback qualified at `7aea653`. PERF-01,
+recovery and browser-level Track E are blocked on host memory: the production
+stack plus the load needs about 7 GiB free, and 3.0 GiB is free with no
+containers running. Milestone B remains open.
+
+## Checkpoint (2026-12-14, later)
 
 Backend `919674d`, frontend `4f39f92`, vendor `55283ef`, collector `9fda14d`.
 

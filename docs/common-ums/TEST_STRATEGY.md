@@ -41,6 +41,7 @@ The latest 73-test owner run confirmed both warning fixes.
 | Main browser suite | frontend `4f39f92` | 36 passed, 24 skipped (documented desktop-only skips) |
 | Vendor console browser | `4169aff`/`55283ef` | 15 passed |
 | `qualify_distributed.ps1` | `5767cee` | **Passed**: 21 phases uninterrupted, teardown 0, minimum free 4.01 GiB; evidence under `Desktop/ums/qualification-evidence/2026-12-14-distributed-5767cee` |
+| `qualify_production.ps1 -RollbackImage common-ums:release-d34f240` | `7aea653` | **Passed** in 307 s: schema gates, TLS, non-root Gunicorn, workers, Beat, private reports volume, backup, restart, rollback to `d34f240` and back |
 | `qualify_distributed.ps1` (earlier attempt) | `a77a55a` | Incomplete. Ten phases passed (verify, seed, registration, observability_baseline, alerts, observability_degraded, revoke_analyst_source, report_revocation_check, restore_analyst_source, maintenance), then host memory pressure stopped the run. Not acceptance |
 
 Heavyweight stages ran sequentially under a host watchdog with a 3 GiB
