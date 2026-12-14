@@ -10,6 +10,33 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
+## Checkpoint 2026-12-14: database, Track E and console qualification
+
+- Source: backend `473ade0`, frontend `4f39f92`, license server `55283ef`,
+  collector `214f699`.
+- `qualify_common_ums.ps1` stages, run sequentially under a host
+  memory watchdog (3 GiB floor) with a periodic page-cache drop inside the
+  Docker VM:
+  - `postgres`: 240 passed, 5 skipped, 88%;
+  - `bms-timescale`: 1 passed;
+  - `timescale`: 2 passed, 245 deselected.
+  The lowest free memory recorded was 4.32 GiB.
+- Track E (`UMS_QUALIFY_TRACK_E=1`, fresh `redis:7-alpine` on 56379): 1
+  passed in 48 s, using the disposable project database on 55432.
+- Browser tests:
+  - main app: 36 passed, 24 skipped;
+  - vendor console: 15 passed, including the new revoke and reinstate
+    console action.
+- Docker resources were deleted by the owner on 2026-12-14. The pinned
+  images were pulled again, and the qualification project was recreated by
+  the launcher.
+
+Next executable actions, in order: the per-protocol cross-process wire run
+(Modbus TCP, RTU over TCP, SNMP polling, SNMPv3 events, MQTT, with the
+negative cases); `qualify_distributed.ps1`; `qualify_production.ps1`,
+including the distinct-release rollback; PERF-01; recovery; and browser-level
+Track E.
+
 ## Checkpoint 2026-12-13: protocol integration and continuity
 
 Commits: `f266072` (protocol entitlements and endpoint publication), `92af307`

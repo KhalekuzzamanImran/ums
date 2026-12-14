@@ -5,6 +5,21 @@ owner's commit includes the qualified Timescale history, utility period APIs,
 private report progress and the integration documentation. The Git index in
 this execution environment is read-only.
 
+## Current checkpoint (2026-12-14)
+
+Database and service qualification at `473ade0` (vendor `55283ef`, collector
+`214f699`):
+- postgres stage: 240 passed, 5 skipped, 88% coverage;
+- `bms-timescale`: 1 passed;
+- `timescale`: 2 passed;
+- Track E: 1 passed;
+- the Linux 0600 check passed inside the postgres stage.
+
+Browser evidence: the main app suite passed 36 with 24 skipped (frontend
+`4f39f92`), and the vendor console passed 15. Still to run: the per-protocol
+cross-process scenario, distributed, production deployment and rollback,
+PERF-01, recovery, and browser-level Track E. See ACCEPTANCE_MATRIX.
+
 ## Current checkpoint (2026-12-13)
 
 Protocol entitlements, non-BACnet endpoint publication, SNMP events, the
