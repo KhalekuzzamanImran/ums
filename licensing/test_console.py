@@ -460,4 +460,4 @@ class ConsoleTrustTest(ConsoleFixture):
         self.assertContains(reinstated, 'data-testid="trust-state">REINSTATED')
         self.assertEqual(LicenseTrustSnapshot.objects.count(), 3)
         self.assertEqual(self.client.post(action, {"action": "delete", "reason": "x"}).status_code, 403)
-        self.assertEqual(AuditEvent.objects.filter(action__contains="trust").count(), 3)
+        self.assertEqual(AuditEvent.objects.filter(action="TRUST_PUBLISHED").count(), 3)

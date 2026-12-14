@@ -2,7 +2,21 @@
 
 Production-mode browser pass over the real `vendor.settings`: DEBUG off, Secure and
 HttpOnly session cookies, Secure CSRF cookie, `X-Frame-Options: DENY`, nosniff.
-Synthetic operators only. No signing key is configured, so no license is signed.
+Synthetic operators only. `prepare` generates a disposable signing key and a separate
+disposable trust root inside `VENDOR_CONSOLE_STATE` (never in the repository), registers the
+signing key, and creates two fresh installations per run whose first trust snapshot activates it.
+Production signing keys are never used.
+
+- `console.spec.ts`: sign-in, cookies, CSRF, customer administration, operator credentials,
+  role-limited navigation, admin refusal.
+- `licensing.spec.ts`: customer and installation selection, a plan with the protocol features
+  (`bms.edge`, `edge.modbus`, `edge.snmp`, `edge.snmp.events`, `edge.mqtt`), offline signing,
+  export with signature verification against the registered public key, renewal and stale-renewal
+  refusal, revocation and reinstatement through signed trust snapshots, online request rejection
+  and approval, signing-key registration, refusal of an operator without signing grants and of a
+  viewer holding a valid CSRF token, and the audit history.
+
+Run `prepare` again before each full pass so the licensing spec gets unused installations.
 
 1. Create an empty disposable PostgreSQL database and a disposable loopback CA plus
    `tls.pem`/`tls-key.pem` (SAN `127.0.0.1`) in a directory outside the repository.
