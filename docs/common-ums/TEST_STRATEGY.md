@@ -27,6 +27,25 @@ garbage collection. Workers now close their own connections unconditionally.
 The batch promotes paginator, resource and unraisable warnings to errors.
 The latest 73-test owner run confirmed both warning fixes.
 
+## 2026-12-14 qualification (current source)
+
+| Stage | Source | Result |
+| --- | --- | --- |
+| `-Stage postgres` | `473ade0` | 240 passed, 5 skipped, 2 deselected, 88% statement coverage, 353 s |
+| `-Stage bms-timescale` | `473ade0` | 1 passed |
+| `-Stage timescale` | `473ade0` | 2 passed, 245 deselected |
+| Track E four-application (`test_track_e_integration.py`) | `473ade0`, vendor `55283ef`, collector `214f699` | 1 passed, 48 s |
+| Cross-process protocols (`test_track_e_protocols.py`) | `a77a55a`, collector `9fda14d` | 1 passed, 180 s |
+| Collector suite | `9fda14d` | 61 tests OK (Docker broker tests included) |
+| Vendor unit tests | `55283ef` | 32 OK on PostgreSQL (1 skipped); 32 OK in memory (4 skipped) |
+| Main browser suite | frontend `4f39f92` | 36 passed, 24 skipped (documented desktop-only skips) |
+| Vendor console browser | `4169aff`/`55283ef` | 15 passed |
+| `qualify_distributed.ps1` | `a77a55a` | Incomplete. Ten phases passed (verify, seed, registration, observability_baseline, alerts, observability_degraded, revoke_analyst_source, report_revocation_check, restore_analyst_source, maintenance), then host memory pressure stopped the run. Not acceptance |
+
+Heavyweight stages ran sequentially under a host watchdog with a 3 GiB
+floor. Production deployment, PERF-01 over HTTPS, recovery and browser-level
+Track E have not run at this source.
+
 ## Latest owner-qualified run
 
 The prior 64-test run failed at teardown when a BACnet foreign key referred to

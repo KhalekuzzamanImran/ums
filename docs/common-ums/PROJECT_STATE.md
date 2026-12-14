@@ -5,7 +5,22 @@ owner's commit includes the qualified Timescale history, utility period APIs,
 private report progress and the integration documentation. The Git index in
 this execution environment is read-only.
 
-## Current checkpoint (2026-12-14)
+## Current checkpoint (2026-12-14, later)
+
+Backend `919674d`, frontend `4f39f92`, vendor `55283ef`, collector `9fda14d`.
+
+Cross-process protocol qualification passed: 1 test in 180 s at backend
+`a77a55a` with collector `9fda14d`. It found a collector defect, now fixed:
+one refused assignment blocked every other one. The collector suite passes
+61 tests.
+
+Distributed is incomplete: ten phases passed before host memory pressure
+stopped the run. Production deployment, PERF-01 HTTPS, recovery and
+browser-level Track E have not started. They are blocked on host memory
+(2.96 GiB free; an unrelated active project is running). Milestone B remains
+open.
+
+## Checkpoint (2026-12-14, earlier)
 
 Database and service qualification at `473ade0` (vendor `55283ef`, collector
 `214f699`):

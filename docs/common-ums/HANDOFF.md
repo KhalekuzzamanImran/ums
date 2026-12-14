@@ -10,6 +10,53 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
+## Checkpoint 2026-12-14 (later): protocol wire run done, distributed blocked
+
+- Source: backend `919674d` (tests at `a77a55a`), frontend `4f39f92`,
+  license server `55283ef`, collector `9fda14d`.
+- Cross-process protocol qualification passed (1 test, 180 s):
+  `backend/tests/test_track_e_protocols.py`, opt-in with
+  `UMS_QUALIFY_TRACK_E=1`, an empty disposable Redis in
+  `EDGE_TEST_DISPOSABLE_REDIS_URL` and the `eclipse-mosquitto:2.0` image.
+  - Backend-published Modbus TCP, RTU over TCP through a gateway, SNMPv3
+    polling, SNMPv3 informs and MQTT over verified TLS are read by
+    `ums_edge.protocol_qualification` in a separate process and delivered
+    over HTTPS.
+  - MQTT is refused without `edge.mqtt`, a foreign tenant is refused,
+    unsupported options are refused, and a repeated inform is stored once.
+  - Removing one protocol entitlement stops only that protocol; revocation
+    keeps pending batches.
+  - Run each Track E test in its own invocation: each needs an empty Redis,
+    and admission keys expire after about 60 s.
+- Defect fixed by collector `9fda14d`: a 403 on any batch used to stop all
+  delivery. The supervisor now probes the configuration route. When the
+  credential is still accepted, it quarantines (never deletes) the refused
+  assignments' groups, retires their collection and re-queues the rest at
+  the same FIFO position in one transaction. A refused credential or an
+  undecided probe still fails closed. Collector suite: 61 tests OK.
+- Distributed (`qualify_distributed.ps1`) at `a77a55a` is **incomplete, not
+  passed**.
+  - The first attempt failed at startup: the launcher merged stderr with
+    `*>&1` under PowerShell 5.1.
+  - The second attempt passed ten phases, `verify` through `maintenance`.
+    Host memory pressure then stopped it, after unrelated Docker projects
+    started during the run. Its disposable project was removed with
+    `down -v`.
+  - Rerun from a clean project. Pipe stdout only, as in
+    `.\scripts\qualify_distributed.ps1 | Tee-Object -FilePath $log`, and do
+    not use `*>&1` or `2>&1`.
+- Blocker: 2.96 GiB free with the unrelated `securevision` project
+  running. Another session is actively developing and verifying it, so it
+  was not stopped. The owner's target is 5–6 GiB free before heavyweight
+  stages, with a 3 GiB runtime floor.
+
+Next executable actions, in order, each needing that headroom:
+`qualify_distributed.ps1` (a full uninterrupted run); `qualify_production.ps1`
+with the distinct-release rollback, cross-Gunicorn rate enforcement,
+concurrency lease and Redis outage; PERF-01 over HTTPS (5 collectors, 500
+devices) with sustained load and backpressure; `qualify_recovery.ps1`
+(RPO 15 min, RTO 2 h); browser-level Track E.
+
 ## Checkpoint 2026-12-14: database, Track E and console qualification
 
 - Source: backend `473ade0`, frontend `4f39f92`, license server `55283ef`,
@@ -31,9 +78,8 @@ phase prompts.
   images were pulled again, and the qualification project was recreated by
   the launcher.
 
-Next executable actions, in order: the per-protocol cross-process wire run
-(Modbus TCP, RTU over TCP, SNMP polling, SNMPv3 events, MQTT, with the
-negative cases); `qualify_distributed.ps1`; `qualify_production.ps1`,
+Next executable actions (superseded by the later checkpoint above): the
+per-protocol cross-process wire run; `qualify_distributed.ps1`; `qualify_production.ps1`,
 including the distinct-release rollback; PERF-01; recovery; and browser-level
 Track E.
 
