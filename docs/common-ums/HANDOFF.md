@@ -10,6 +10,34 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
+## Suspended 2026-12-14: resume sequence
+
+Owner decision: do not interrupt SecureVision AI development. Its VS Code
+window, Codex and Claude sessions, browser, webcam relay and Docker
+containers stay running.
+
+Resume only after the owner confirms that resources are available (7–8 GiB
+free) or provides a dedicated host. Keep the 3 GiB runtime floor, and start
+the memory watchdog only immediately before a heavyweight stage. Preserve
+production stack resource limits, `Desktop/ums/qualification-evidence/` and
+the image `common-ums:release-d34f240`. Rebuild that image from `d34f240` if
+Docker is cleaned.
+
+1. `.\scripts\qualify_production.ps1 -MultiController -BenchmarkDevices 50
+   -Admission`. Pipe stdout only through `Tee-Object`, with no `*>&1`.
+2. Fix demonstrated harness or application defects without weakening
+   assertions. Confirm that several Gunicorn worker PIDs served the requests
+   and that every rate, concurrency, lease, rollback, Redis and
+   authorization scenario passes.
+3. PERF-01: `-MultiController -BenchmarkDevices 500 -BenchmarkSweeps 20` (5
+   collectors, 100 devices each, 80 points, 30 s cadence), covering
+   sustained load, replay and backpressure.
+4. `.\scripts\qualify_recovery.ps1` (backup, restore and PITR; RPO 15 min,
+   RTO 2 h).
+5. Browser-level four-application Track E.
+6. Update ACCEPTANCE_MATRIX with exact revisions and measured results, then
+   prepare the Milestone B acceptance report for owner review.
+
 ## Checkpoint 2026-12-14 (night): cross-Gunicorn harness written, not run
 
 - `67fa3a1` adds `qualify_production.ps1 -MultiController -BenchmarkDevices 50

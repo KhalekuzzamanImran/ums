@@ -5,7 +5,35 @@ owner's commit includes the qualified Timescale history, utility period APIs,
 private report progress and the integration documentation. The Git index in
 this execution environment is read-only.
 
-## Current checkpoint (2026-12-14, evening)
+## Current checkpoint (2026-12-14, suspended)
+
+Heavyweight qualification is suspended by the owner. The workstation lacks
+memory headroom, and the concurrent SecureVision AI development must not be
+interrupted.
+
+Repositories: backend `feature/refactoring` at the documentation checkpoint
+after `b843585`; frontend `4f39f92`; vendor `55283ef`; collector `9fda14d`.
+
+Qualified today:
+- ordinary PostgreSQL regression (240 passed, 88%);
+- mounted BMS and historical TimescaleDB;
+- Track E service level;
+- cross-process protocols;
+- collector suite (61);
+- browser suites (36 and 15);
+- distributed (21/21 at `5767cee`);
+- production deployment and distinct-release rollback (`7aea653`).
+
+Implemented, **never executed, not qualified**: the cross-Gunicorn admission
+harness (`67fa3a1`).
+
+Not started: PERF-01 over HTTPS, recovery and PITR, and browser-level Track E.
+Milestone B remains open.
+
+Resume only after the owner confirms sufficient resources (7–8 GiB free) or
+provides a dedicated qualification host. Follow HANDOFF "Resume sequence".
+
+## Checkpoint (2026-12-14, evening)
 
 Distributed workers qualified at `5767cee` (21/21 phases). Production
 deployment and the distinct-release rollback qualified at `7aea653`. PERF-01,
