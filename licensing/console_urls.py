@@ -30,6 +30,7 @@ urlpatterns = [
     path("licenses/", console.licenses, name="licenses"),
     path("licenses/<int:pk>/", console.license_detail, name="license"),
     path("licenses/<int:pk>/export/", console.license_export, name="license_export"),
+    path("licenses/<int:pk>/trust/", console.license_trust, name="license_trust"),
     path("activate/", console.activate, name="activate"),
     path("activations/", console.activations, name="activations"),
     path("online/", console.online_requests, name="online"),

@@ -8,7 +8,7 @@ mounted signer. Private signing material is never read into a page, form or log.
 import json
 import secrets
 from datetime import timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
@@ -31,11 +31,14 @@ from .models import (
     Installation,
     InstallationCredential,
     Issuance,
+    LicenseTrustSnapshot,
     OnlineActivationRequest,
     ProductFeature,
     ProductModule,
     SigningKey,
 )
+from .signing import SignerUnavailable
+from .trust import publish_trust
 from .workflows import (
     audit,
     configured_key_metadata,
@@ -335,10 +338,21 @@ def licenses(request):
     )
 
 
+def _trust_state(record):
+    """This license's state in the installation's latest signed trust snapshot, if any."""
+    latest = LicenseTrustSnapshot.objects.filter(installation=record.installation).first()
+    if latest is None:
+        return None
+    statuses = json.loads(bytes(latest.payload)).get("license_status", {})
+    entry = statuses.get(record.document["license_id"])
+    return {"state": entry["state"], "reason": entry["reason"], "snapshot": latest.sequence} if entry else None
+
+
 @perm("view_issuance")
 def license_detail(request, pk):
     record = get_object_or_404(Issuance.objects.select_related("installation__customer", "plan", "operator"), pk=pk)
     (annotated,) = _annotate([record])
+    trust = _trust_state(record)
     return render(
         request,
         "console/license.html",
@@ -346,8 +360,35 @@ def license_detail(request, pk):
             "issuance": annotated,
             "document": json.dumps(record.document, indent=2, sort_keys=True),
             "activations": record.activationrecord_set.select_related("operator").order_by("created_at"),
+            "trust": trust,
+            "trust_action": "reinstate" if trust and trust["state"] == "REVOKED" else "revoke",
         },
     )
+
+
+@perm("publish_license_trust")
+@require_POST
+def license_trust(request, pk):
+    """Revoke or reinstate one issued license through a newly signed trust snapshot."""
+    record = get_object_or_404(Issuance.objects.select_related("installation"), pk=pk)
+    action = request.POST.get("action")
+    if action not in ("revoke", "reinstate"):
+        raise PermissionDenied
+    try:
+        snapshot = publish_trust(
+            actor=request.user,
+            installation_pk=record.installation.pk,
+            license_id=UUID(record.document["license_id"]),
+            license_state="REVOKED" if action == "revoke" else "REINSTATED",
+            reason=request.POST.get("reason", ""),
+        )
+    except SignerUnavailable:
+        messages.error(request, "The vendor trust signer is unavailable; nothing was published.")
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Trust snapshot {snapshot.sequence} published: license {action}d.")
+    return redirect("console:license", pk=record.pk)
 
 
 @perm("export_license")

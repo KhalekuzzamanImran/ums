@@ -1,15 +1,19 @@
 """Vendor console and installation online-activation queue (LIC-A05..A07)."""
 
 import base64
+import hashlib
 import json
 import os
 import re
+import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
 from uuid import uuid4
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.db import connection, connections
@@ -24,12 +28,14 @@ from .models import (
     Installation,
     InstallationCredential,
     Issuance,
+    LicenseTrustSnapshot,
     OnlineActivationRequest,
     ProductFeature,
     ProductModule,
     SigningKey,
 )
 from .test_api import _signing_environment
+from .trust import publish_trust
 from .workflows import license_state, review_online_request, submit_online_request, token_digest
 
 SUBMIT = "/api/v1/installation/activation-requests/"
@@ -397,3 +403,61 @@ class ConcurrentReviewTest(TransactionTestCase):
         self.assertEqual(Issuance.objects.count(), 1)
         self.assertEqual(OnlineActivationRequest.objects.get().status, "ISSUED")
         self.assertIn(200, results)
+
+
+class ConsoleTrustTest(ConsoleFixture):
+    """Revocation and reinstatement from the license page through a signed trust snapshot."""
+
+    def _trust_root(self):
+        root = Ed25519PrivateKey.generate()
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".pem") as handle:
+            handle.write(root.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
+        names = ("VENDOR_TRUST_ROOT_KEY_FILE", "VENDOR_TRUST_ROOT_KEY_ID")
+        previous = {name: os.environ.get(name) for name in names}
+        os.environ.update(VENDOR_TRUST_ROOT_KEY_FILE=handle.name, VENDOR_TRUST_ROOT_KEY_ID="test-root")
+
+        def restore():
+            for name, value in previous.items():
+                os.environ.pop(name, None) if value is None else os.environ.__setitem__(name, value)
+            os.unlink(handle.name)
+
+        self.addCleanup(restore)
+        return root
+
+    def test_revoke_and_reinstate_need_the_trust_permission_and_a_reason(self):
+        self.activate()
+        issued = Issuance.objects.get()
+        page = f"/console/licenses/{issued.pk}/"
+        action = f"/console/licenses/{issued.pk}/trust/"
+        # The ordinary operator has no trust permission: no control, and a forced POST is refused.
+        self.assertNotContains(self.client.get(page), "Revoke license")
+        self.assertEqual(self.client.post(action, {"action": "revoke", "reason": "x"}).status_code, 403)
+        _grant(self.operator, "publish_license_trust")
+        self.operator = get_user_model().objects.get(pk=self.operator.pk)
+        self.client.force_login(self.operator)
+        # Without a configured trust root nothing is published.
+        response = self.client.post(action, {"action": "revoke", "reason": "Contract ended"}, follow=True)
+        self.assertContains(response, "trust signer is unavailable")
+        root = self._trust_root()
+        # Deployment precondition: the installation's trust snapshot activates the signing key.
+        public = self.key.public_key().public_bytes_raw()
+        SigningKey.objects.create(
+            key_id="test-key", public_key=base64.b64encode(public).decode(),
+            fingerprint=hashlib.sha256(public).hexdigest(), registered_by=self.operator,
+        )
+        publish_trust(actor=self.operator, installation_pk=self.installation.pk, activate_keys=["test-key"])
+        self.assertContains(self.client.post(action, {"action": "revoke", "reason": ""}, follow=True),
+                            "require a supported state and a reason")
+        revoked = self.client.post(action, {"action": "revoke", "reason": "Contract ended"}, follow=True)
+        self.assertContains(revoked, 'data-testid="trust-state">REVOKED')
+        self.assertContains(revoked, "Reinstate license")
+        snapshot = LicenseTrustSnapshot.objects.first()
+        self.assertEqual(snapshot.sequence, 2)
+        root.public_key().verify(bytes(snapshot.signature), bytes(snapshot.payload))
+        state = json.loads(bytes(snapshot.payload))["license_status"][issued.document["license_id"]]
+        self.assertEqual((state["state"], state["license_sequence"]), ("REVOKED", 1))
+        reinstated = self.client.post(action, {"action": "reinstate", "reason": "Paid"}, follow=True)
+        self.assertContains(reinstated, 'data-testid="trust-state">REINSTATED')
+        self.assertEqual(LicenseTrustSnapshot.objects.count(), 3)
+        self.assertEqual(self.client.post(action, {"action": "delete", "reason": "x"}).status_code, 403)
+        self.assertEqual(AuditEvent.objects.filter(action__contains="trust").count(), 3)
