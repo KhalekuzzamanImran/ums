@@ -221,7 +221,7 @@ def _environment():
 class _Vendor:
     """The license server's disposable HTTPS qualification host, as a child process."""
 
-    def __init__(self, tmp_path, pki, installation_id, tenant_id):
+    def __init__(self, tmp_path, pki, installation_id, tenant_id, options=()):
         self.credential = tmp_path / "installation.token"
         command = [
             "uv",
@@ -243,6 +243,7 @@ class _Vendor:
             "--seconds",
             "240",
             "--publish-test-trust",
+            *options,
         ]
         self.process = subprocess.Popen(  # noqa: S603 - fixed sibling command
             command,
