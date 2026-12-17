@@ -107,7 +107,66 @@ def snapshot():
             " WHERE hypertable_name = 'telemetry_numeric'"
         ),
         "audit_events": AuditEvent.objects.count(),
+        **_coverage(),
+        **_tables(),
     }
+
+
+# Record classes the recovery evidence must cover, by table. A zero count is reported,
+# not hidden: it means that class had no rows to prove in this run.
+COVERAGE = {
+    "tenants": "tenancy_tenant",
+    "tenant_memberships": "tenancy_tenantmembership",
+    "roles": "organizations_role",
+    "organization_memberships": "organizations_organizationmembership",
+    "invitations": "organizations_userinvitation",
+    "installed_licenses": "licensing_installedlicense",
+    "trust_snapshots": "licensing_licensetrustsnapshot",
+    "tenant_capabilities": "capabilities_tenantcapabilityconfiguration",
+    "devices": "devices_device",
+    "device_endpoints": "devices_deviceendpoint",
+    "edge_collectors": "edge_edgecollector",
+    "edge_assignments": "edge_edgeassignment",
+    "edge_revisions": "edge_edgerevision",
+    "edge_receipts": "edge_edgereceipt",
+    "snmp_trap_events": "alerts_trapevent",
+    "alert_rules": "alerts_alertrule",
+    "alert_instances": "alerts_alertinstance",
+    "alert_occurrences": "alerts_alertoccurrence",
+    "work_orders": "maintenance_workorder",
+    "report_definitions_table": "reports_reportdefinition",
+    "report_runs": "reports_reportrun",
+    "report_artifacts": "reports_reportartifact",
+}
+
+
+def _coverage():
+    return {
+        f"coverage:{name}": _scalar(f'SELECT count(*) FROM "{table}"')  # noqa: S608
+        for name, table in COVERAGE.items()
+    }
+
+
+def _tables():
+    """Row count and content digest of every application table.
+
+    The telemetry hypertable is summarized separately above (its size makes a
+    row-text digest expensive); every other table must match row for row.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
+            " AND table_type = 'BASE TABLE' AND table_name <> 'telemetry_numeric'"
+            " ORDER BY table_name"
+        )
+        names = [row[0] for row in cursor.fetchall()]
+    fingerprint = {}
+    for name in names:
+        fingerprint[f"table:{name}"] = _scalar(
+            f"SELECT count(*) || '/' || md5(coalesce(string_agg(t::text, '|' ORDER BY t::text),"  # noqa: S608
+            f" '')) FROM \"{name}\" t"
+        )
+    return fingerprint
 
 
 def _telemetry(label, minutes, offset_minutes):
@@ -150,6 +209,63 @@ def _telemetry(label, minutes, offset_minutes):
     )
 
 
+def _edge_and_events(tenant_id):
+    """Representative collector, revision, durable receipt and SNMP event rows.
+
+    Recovery fixtures only (the restore must reproduce them byte for byte); the
+    collector-originated path is qualified by Track E, not here.
+    """
+    from uuid import uuid4
+
+    from apps.alerts.models import TrapEvent
+    from apps.devices.models import Device
+    from apps.edge.models import EdgeCollector, EdgeReceipt, EdgeRevision
+
+    device = (
+        Device.objects.select_related("organization", "site")
+        .filter(organization__tenant__public_id=tenant_id)
+        .order_by("pk")
+        .first()
+    )
+    collector = EdgeCollector.objects.create(
+        site=device.site,
+        name="Recovery gateway",
+        token_digest=hashlib.sha256(b"recovery-only").hexdigest(),
+    )
+    EdgeRevision.objects.create(
+        collector=collector, number=1, payload={"assignments": []}, acknowledged_at=timezone.now()
+    )
+    for index in range(3):
+        batch = uuid4()
+        EdgeReceipt.objects.create(
+            collector=collector,
+            batch_id=batch,
+            payload_digest=hashlib.sha256(str(batch).encode()).hexdigest(),
+            acknowledgment={
+                "batch_id": str(batch),
+                "accepted": index + 1,
+                "inserted": index + 1,
+                "duplicates": 0,
+                "rejected": 0,
+            },
+        )
+    now = timezone.now()
+    for index in range(3):
+        TrapEvent.objects.create(
+            organization=device.organization,
+            device=device,
+            source_ip="192.0.2.10",
+            source_port=162,
+            version="3",
+            trap_oid="1.3.6.1.4.1.20.4",
+            received_at=now,
+            observed_at=now - timedelta(seconds=index),
+            receiver_event_id=uuid4(),
+            processing_status="PROCESSED",
+            varbinds=[{"oid": "1.3.6.1.4.1.20.4.1", "value": index}],
+        )
+
+
 def seed():
     from django.core.management import call_command
     from tests.test_customer_scenarios import Platform, utility_manifest
@@ -163,6 +279,7 @@ def seed():
         manifest, ["alerts", "business", "maintenance", "notifications", "utility"]
     )
     rows = _telemetry("A", minutes=7 * 24 * 60, offset_minutes=30)
+    _edge_and_events(result["tenant"])
     REPORTS.mkdir(parents=True, exist_ok=True)
     artifacts = {}
     for index in range(3):
