@@ -27,6 +27,24 @@ garbage collection. Workers now close their own connections unconditionally.
 The batch promotes paginator, resource and unraisable warnings to errors.
 The latest 73-test owner run confirmed both warning fixes.
 
+## 2026-12-17 qualification (current source)
+
+Run under a 3 GiB host-memory watchdog; Docker VM page cache dropped every
+10 s. Evidence under `Desktop/ums/qualification-evidence/`.
+
+| Stage | Source | Result |
+| --- | --- | --- |
+| `qualify_recovery.ps1` | `cd845e6` | **Passed**, 164.5 s. 121 tables identical by count and digest after PITR and logical restore; 22/22 classes; 168 post-target rows excluded; PITR RTO 14.31 s; logical 7.76 s; artifacts 5/5 |
+| `qualify_production.ps1 -MultiController -BenchmarkDevices 50 -Admission` | `cd845e6` + `ecb5ee8` | **Passed** (attempt 3), 692 s, 7/7 scenarios. Attempt 1 failed: probe queued behind held requests with 2 threads. Attempt 2: holds inside the API container exhausted memory and the run was killed. Both fixed in `ecb5ee8` |
+| `qualify_production.ps1 -RollbackImage common-ums:release-d34f240` | `ecb5ee8` | **Passed**, 405 s; rollback image `sha256:423aba92…` |
+| Browser Track E (`test_track_e_browser.py`) | `7ae8d02`, frontend `cffe9af` | **Passed**, 2604 s: 6/6 `@live`, replay, revocation, 1/1 `@withdrawn` |
+| Frontend lint, `tsc`, vitest | `cffe9af` | Passed; 106/106 unit tests |
+| ruff check and format (backend, changed scripts) | `7ae8d02` | Passed |
+| PERF-01 | — | Not run: preflight 4.71 GiB free, 7–8 GiB needed |
+
+The `-Stage postgres` regression of record stays `473ade0` (240 passed,
+88%). Application code is unchanged since then.
+
 ## 2026-12-14 qualification (current source)
 
 | Stage | Source | Result |

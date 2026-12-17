@@ -10,7 +10,46 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
-## Checkpoint 2026-12-17 (afternoon): harnesses written, heavyweight stages blocked
+## Checkpoint 2026-12-17 (evening): remaining harnesses executed
+
+Revisions: backend `7ae8d02`, frontend `cffe9af`, vendor `55283ef`, collector
+`9fda14d`. Application code is unchanged since `473ade0`. The owner's
+empty-diff `test.py` change is preserved. All four stages below passed;
+PERF-01 is the only mandatory stage still open. Full results are in
+MILESTONE_B_ACCEPTANCE_REPORT.md.
+
+| Stage | Command | Result | Evidence (`Desktop/ums/qualification-evidence/`) |
+| --- | --- | --- | --- |
+| Recovery and PITR | `qualify_recovery.ps1` at `cd845e6` | Passed, 164.5 s. 121 tables identical; 22/22 classes; PITR RTO 14.31 s; post-target rows excluded; artifacts 5/5 | `2026-12-17-recovery-cd845e6` |
+| Cross-Gunicorn admission | `qualify_production.ps1 -MultiController -BenchmarkDevices 50 -Admission` at `cd845e6` + `ecb5ee8` | Passed (attempt 3), 692 s; 7/7 scenarios on worker PIDs 8, 9, 10 and 229 | `2026-12-17-admission-ecb5ee8` |
+| Production with rebuilt rollback image | `qualify_production.ps1 -RollbackImage common-ums:release-d34f240` at `ecb5ee8` | Passed, 405 s. Rollback `sha256:423aba92…` ready 200; candidate `sha256:f6e1a87a…` ready 200 | `2026-12-17-production-rollback-ecb5ee8` |
+| Browser Track E | `pytest tests/test_track_e_browser.py` (opt-in) at `7ae8d02`, frontend `cffe9af` | Passed, 2604 s: 6/6 `@live`, replay, revocation, 1/1 `@withdrawn` | `2026-12-17-track-e-browser-7ae8d02` |
+| PERF-01 | not run | Preflight failed: 4.71 GiB free with everything stopped, 7–8 GiB needed | — |
+
+Defects corrected, all in tooling; no application defect was found:
+- Admission threads: `GUNICORN_THREADS=5` in admission mode only.
+- Admission lock holds moved to psql in the database container, bounded
+  (`ecb5ee8`).
+- Recovery seed coverage (`cd845e6`).
+- Track E dashboard code, alert age, hour-aligned delivery and license
+  validity (`7ae8d02`).
+- Withdrawn-state browser assertions (`cffe9af`).
+
+Operational finding for the owner: with 2 gthread threads, lock-blocked
+requests delay others queued on the same worker. Size `GUNICORN_THREADS`
+above `EDGE_INGESTION_CONCURRENCY` if long lock waits are expected.
+
+Browser Track E notes:
+- Run it with at least 1 h before a working deadline. It waits for the next
+  hour boundary so the report covers a closed hour.
+- `UMS_TRACK_E_FRONTEND_BUILD=0` reuses an existing `.next` build.
+- In Git Bash, `unset VIRTUAL_ENV` first.
+
+Next action: PERF-01 on a host with 7–8 GiB free (see "PERF-01 on a
+dedicated Linux host" below; the Linux procedure has not yet been executed).
+Then complete the acceptance report.
+
+## Checkpoint 2026-12-17 (afternoon, superseded): harnesses written, heavyweight stages blocked
 
 Revisions: backend `7d63ad5`, frontend `8b7ce50`, vendor `55283ef`, collector
 `9fda14d`. The owner's empty-diff `test.py` change is preserved.

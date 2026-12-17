@@ -5,7 +5,20 @@ owner's commit includes the qualified Timescale history, utility period APIs,
 private report progress and the integration documentation. The Git index in
 this execution environment is read-only.
 
-## Current checkpoint (2026-12-14, suspended)
+## Current checkpoint (2026-12-17, evening)
+
+Backend `7ae8d02`, frontend `cffe9af`, vendor `55283ef`, collector `9fda14d`.
+Qualified today at the current source:
+- recovery and PITR (`cd845e6`);
+- cross-Gunicorn admission (`ecb5ee8`);
+- production with the rebuilt rollback image (`ecb5ee8`);
+- browser-level Track E (`7ae8d02`).
+
+Only PERF-01 remains open. Its preflight failed: 4.71 GiB was free, against
+7–8 GiB needed. Milestone B is not closed. See MILESTONE_B_ACCEPTANCE_REPORT
+and HANDOFF.
+
+## Checkpoint (2026-12-14, suspended; superseded)
 
 Heavyweight qualification is suspended by the owner. The workstation lacks
 memory headroom, and the concurrent SecureVision AI development must not be
