@@ -109,6 +109,7 @@ def snapshot():
         "audit_events": AuditEvent.objects.count(),
         **_coverage(),
         **_tables(),
+        **_schema(),
     }
 
 
@@ -167,6 +168,72 @@ def _tables():
             f" '')) FROM \"{name}\" t"
         )
     return fingerprint
+
+
+def _schema():
+    """Definitions of every constraint and index in the application schema.
+
+    Compared directly between the source and the restored database: a restore that
+    lost, renamed or altered a constraint or index, or left an index invalid, differs.
+    """
+
+    def fingerprint(sql):
+        with connection.cursor() as cursor:
+            cursor.execute(sql)
+            rows = cursor.fetchall()
+        return (
+            f"{len(rows)}/"
+            + hashlib.md5(  # noqa: S324 - fingerprint, not security
+                json.dumps(rows, default=str).encode()
+            ).hexdigest()
+        )
+
+    return {
+        "schema:constraints": fingerprint(
+            "SELECT c.conrelid::regclass::text, c.conname, c.contype,"
+            " pg_get_constraintdef(c.oid), c.convalidated"
+            " FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace"
+            " WHERE n.nspname = 'public' ORDER BY 1, 2"
+        ),
+        "schema:indexes": fingerprint(
+            "SELECT i.indrelid::regclass::text, ci.relname, pg_get_indexdef(i.indexrelid),"
+            " i.indisvalid, i.indisready, i.indisunique, i.indisprimary"
+            " FROM pg_index i JOIN pg_class ci ON ci.oid = i.indexrelid"
+            " JOIN pg_namespace n ON n.oid = ci.relnamespace"
+            " WHERE n.nspname = 'public' ORDER BY 1, 2"
+        ),
+        "schema:invalid_indexes": _scalar(
+            "SELECT count(*) FROM pg_index i JOIN pg_class ci ON ci.oid = i.indexrelid"
+            " JOIN pg_namespace n ON n.oid = ci.relnamespace"
+            " WHERE n.nspname = 'public' AND NOT (i.indisvalid AND i.indisready)"
+        ),
+    }
+
+
+def _sequences_behind():
+    """Owned sequences whose position is behind their column's largest value.
+
+    PostgreSQL logs sequences ahead of use, so after recovery a sequence may be
+    further ahead than before; it must never be behind, or the next insert collides.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT c.relname, a.attname, s.oid::regclass::text"
+            " FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i')"
+            " JOIN pg_class c ON c.oid = d.refobjid"
+            " JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = d.refobjsubid"
+            " JOIN pg_namespace n ON n.oid = s.relnamespace"
+            " WHERE s.relkind = 'S' AND n.nspname = 'public' ORDER BY 1, 2"
+        )
+        owned = cursor.fetchall()
+    behind, checked = [], 0
+    for table, column, sequence in owned:
+        largest = _scalar(f'SELECT coalesce(max("{column}"), 0) FROM "{table}"')  # noqa: S608
+        position = _scalar(f"SELECT last_value FROM {sequence}")  # noqa: S608
+        checked += 1
+        if position < largest:
+            behind.append({"sequence": sequence, "position": position, "largest": largest})
+    return checked, behind
 
 
 def _telemetry(label, minutes, offset_minutes):
@@ -452,6 +519,7 @@ def verify_restore(kind):
         after = json.loads((EXCHANGE / "after_target.json").read_text())
         if actual["telemetry"] == after["telemetry"]:
             raise SystemExit("Writes after the recovery target were restored.")
+    sequences_checked, sequences_behind = _sequences_behind()
     call_command("migrate", "--check", verbosity=0)
     # Post-restore application writes: onboarding a new tenant and ingesting telemetry.
     admin = User.objects.filter(is_superuser=True).order_by("pk").first()
@@ -485,7 +553,11 @@ def verify_restore(kind):
         mismatched=mismatched,
         snapshot=actual,
         post_restore_tenant=created["tenant"],
+        sequences_checked=sequences_checked,
+        sequences_behind=sequences_behind,
     )
+    if sequences_behind:
+        raise SystemExit(f"Restored sequences are behind their columns: {sequences_behind}")
     if mismatched:
         raise SystemExit(f"Restored state differs from {expected_name}: {mismatched}")
 

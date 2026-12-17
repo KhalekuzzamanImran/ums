@@ -117,6 +117,7 @@ def main():
             scheduled.append((due, tasks, stamp))
 
         all_passed = True
+        missed = 0
         for index, (due, tasks, stamp) in enumerate(scheduled, start=1):
             results = [task.result() for task in tasks]
             duration = max(done for _, done in results) - due
@@ -131,11 +132,22 @@ def main():
             inserted = sum(receipt["inserted"] for _, receipt, _, _ in batches_sent if receipt)
             latencies = sorted(elapsed * 1000 for _, _, _, elapsed in batches_sent)
             errors = [error for _, _, error, _ in batches_sent if error]
+            offered = sum(
+                len(group["observations"])
+                for payload, _, _, _ in batches_sent
+                for group in payload["groups"]
+            )
+            missed += duration > 30
             print(json.dumps({
                 "sweep": index, "observed_at": stamp, "seconds": round(duration, 3),
                 "inserted": inserted, "observations_per_second": round(inserted / duration, 2),
                 "successful_requests": success, "failed_requests": len(batches_sent) - success,
+                "offered": offered,
+                "offered_per_second": round(offered / 30, 2),
                 "http_429": sum("(429)" in error for error in errors),
+                "http_503": sum("(503)" in error for error in errors),
+                "other_errors": sorted({e for e in errors if "(429)" not in e and "(503)" not in e}),
+                "missed_intervals_so_far": missed,
                 "ack_ms": {f"p{p}": round(latencies[math.ceil(len(latencies) * p / 100) - 1], 2)
                            for p in (50, 95, 99)},
             }), flush=True)

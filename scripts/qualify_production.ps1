@@ -15,7 +15,14 @@ param(
     [switch]$MultiController,
     # Cross-Gunicorn edge admission faults (scripts/qualify_edge_admission.py) instead of
     # the throughput benchmark: four API worker processes and deliberately small limits.
-    [switch]$Admission
+    [switch]$Admission,
+    # Gunicorn sizing for the HTTPS benchmark. The defaults are the production defaults
+    # (infrastructure/production/ums.env.example: 4 workers, 2 threads). Override them
+    # only for an explicit comparison run; admission mode always uses 4 workers, 5 threads.
+    [ValidateRange(1, 16)]
+    [int]$WebConcurrency = 4,
+    [ValidateRange(1, 16)]
+    [int]$GunicornThreads = 2
 )
 
 # Disposable qualification of the production image and Compose stack
@@ -34,6 +41,13 @@ if ($HttpPort -eq $HttpsPort) { throw 'HTTP and HTTPS qualification ports must b
 $onWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
 $curl = if ($onWindows) { 'curl.exe' } else { 'curl' }
 $nullDevice = if ($onWindows) { 'NUL' } else { '/dev/null' }
+
+function Get-AvailableMemoryKiB {
+    if ($onWindows) { return [long](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory }
+    $match = Select-String -LiteralPath '/proc/meminfo' -Pattern '^MemAvailable:\s+(\d+)' |
+        Select-Object -First 1
+    return [long]$match.Matches[0].Groups[1].Value
+}
 if ($MultiController -and -not $BenchmarkDevices) { throw 'Specify a device count for v2 load.' }
 if ($Admission -and (-not $MultiController -or $BenchmarkDevices -ne 50)) {
     throw 'Admission qualification needs -MultiController -BenchmarkDevices 50 (five collectors).'
@@ -148,12 +162,12 @@ print(json.dumps({
         "CREDENTIAL_ENCRYPTION_KEYS=1:$fernet"
         'CREDENTIAL_ACTIVE_KEY_ID=1'
         'DJANGO_CORS_ALLOWED_ORIGINS=https://localhost'
-        "WEB_CONCURRENCY=$(if ($Admission) { 4 } else { 2 })"
+        "WEB_CONCURRENCY=$(if ($Admission) { 4 } else { $WebConcurrency })"
         # Admission holds up to EDGE_INGESTION_CONCURRENCY (4) requests on database locks at
         # once. A gthread worker queues accepted connections behind busy threads, so with 2
         # threads a probe could wait behind held requests instead of reaching admission.
         # One thread more than the held requests guarantees a free thread in every worker.
-        "GUNICORN_THREADS=$(if ($Admission) { 5 } else { 2 })"
+        "GUNICORN_THREADS=$(if ($Admission) { 5 } else { $GunicornThreads })"
         "LICENSE_VERIFICATION_KEYS=$licenseKeys"
         "EDGE_API_ENABLED=$([bool]$BenchmarkDevices)"
         "EDGE_MULTI_CONTROLLER_ENABLED=$([bool]$MultiController)"
@@ -164,9 +178,13 @@ print(json.dumps({
         "REPORT_API_ENABLED=$([bool]$BenchmarkDevices)"
         'RELEASE_VERSION=qualification'
         "RELEASE_COMMIT=$commit"
-        'DB_MEMORY_LIMIT=1g'
-        'API_MEMORY_LIMIT=768m'
-        'WORKER_MEMORY_LIMIT=512m'
+        # Smaller limits fit the workstation for functional stages. The 500-device PERF-01
+        # workload keeps the production defaults of compose.production.yml.
+        if ($BenchmarkDevices -ne 500) {
+            'DB_MEMORY_LIMIT=1g'
+            'API_MEMORY_LIMIT=768m'
+            'WORKER_MEMORY_LIMIT=512m'
+        }
     )
     if ($Admission) {
         # Harness-only access log: worker PID, status, path and the request's probe ID.
@@ -305,8 +323,7 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
     }
 
     if ($BenchmarkDevices) {
-        $mem = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
-        if ($mem -lt 3MB) { throw 'Available memory is below 3 GiB before HTTPS load.' }
+        if ((Get-AvailableMemoryKiB) -lt 3MB) { throw 'Available memory is below 3 GiB before HTTPS load.' }
         $env:UMS_HTTPS_BENCHMARK_PRIVATE_KEY = $benchKey.private
         $env:UMS_HTTPS_BENCHMARK_DEVICES = [string]$BenchmarkDevices
         $env:UMS_HTTPS_MULTI_CONTROLLER = if ($MultiController) { '1' } else { '0' }
@@ -348,8 +365,7 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
         if ($MultiController) { $counts = @($BenchmarkDevices) }
         $benchmarkScript = if ($MultiController) { 'scripts/benchmark_multicontroller_https.py' } else { 'scripts/benchmark_collector_https.py' }
         foreach ($count in $counts) {
-            $mem = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
-            if ($mem -lt 3MB) { throw "Available memory is below 3 GiB before $count-device load." }
+            if ((Get-AvailableMemoryKiB) -lt 3MB) { throw "Available memory is below 3 GiB before $count-device load." }
             $selected = @($credentials | Select-Object -First $count)
             ConvertTo-Json -InputObject $selected -Compress |
                 Set-Content -LiteralPath $credentialPath -Encoding ascii
@@ -382,9 +398,49 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
                 $sample | ConvertFrom-Json
             }
             $beforeLoad = @{ resources = (& $stats); database = (& $dbSample); queues = (& $queueSample) }
+            $sampler = $null
+            if ($MultiController) {
+                # Resources, database, Redis and scoped-read responsiveness while the load runs,
+                # plus one private report submitted during ingestion.
+                New-Item -ItemType Directory -Force -Path $EvidenceDirectory | Out-Null
+                $samplerStop = Join-Path $work 'sampler.stop'
+                $samplerRequest = Join-Path $work 'sampler-report.json'
+                $now = [DateTimeOffset]::UtcNow
+                @{
+                    definition_id = $fixture.definition
+                    output_format = 'CSV'
+                    parameters = @{
+                        device = $fixture.device; metric = $fixture.metric
+                        start = $now.AddMinutes(-5).ToString('o'); end = $now.AddMinutes(30).ToString('o')
+                    }
+                } | ConvertTo-Json -Compress | Set-Content -LiteralPath $samplerRequest -Encoding ascii
+                $samplerArguments = @('run', '--locked', 'python', 'scripts/perf01_sampler.py',
+                    '--project', $project, '--compose-file', $composeFile,
+                    '--env-file', "`"$($script:envFile)`"", '--certificate', "`"$certificate`"",
+                    '--port', $HttpsPort, '--login-file', "`"$loginBody`"",
+                    '--tenant', $fixture.tenant, '--organization', $fixture.organization,
+                    '--report-request', "`"$samplerRequest`"",
+                    '--report-after', [math]::Min(300, [math]::Max(30, 15 * $sweeps)),
+                    '--stop-file', "`"$samplerStop`"",
+                    '--samples', "`"$(Join-Path $EvidenceDirectory "sampler-$count.jsonl")`"",
+                    '--summary', "`"$(Join-Path $EvidenceDirectory "sampler-$count-summary.json")`"")
+                $sampler = Start-Process -FilePath 'uv' -ArgumentList $samplerArguments -PassThru -NoNewWindow `
+                    -RedirectStandardOutput (Join-Path $work 'sampler.out') -RedirectStandardError (Join-Path $work 'sampler.err')
+            }
             $samples = @(uv run --locked python $benchmarkScript --collectors $credentialPath --certificate $certificate --port $HttpsPort --devices $count --sweeps $sweeps)
             $loadExit = $LASTEXITCODE
+            if ($sampler) {
+                New-Item -ItemType File -Force -Path $samplerStop | Out-Null
+                if (-not $sampler.WaitForExit(120000)) { $sampler.Kill(); throw 'The PERF-01 sampler did not stop.' }
+                $summaryPath = Join-Path $EvidenceDirectory "sampler-$count-summary.json"
+                if (-not (Test-Path -LiteralPath $summaryPath)) {
+                    throw "The PERF-01 sampler wrote no summary: $(Get-Content -Raw -LiteralPath (Join-Path $work 'sampler.err'))"
+                }
+            }
             $results['https_benchmark']["devices_$count"] = @{
+                gunicorn = @{ workers = $WebConcurrency; threads = $GunicornThreads }
+                production_memory_limits = ($BenchmarkDevices -eq 500)
+                sampler = if ($sampler) { Get-Content -Raw -LiteralPath $summaryPath | ConvertFrom-Json } else { $null }
                 before = $beforeLoad
                 samples = @($samples | ForEach-Object { ConvertFrom-Json -InputObject $_ })
                 after = @{ resources = (& $stats); database = (& $dbSample); queues = (& $queueSample) }
@@ -576,7 +632,8 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
         Write-Host "Teardown exit code: $teardownExit"
     }
     if (Test-Path -LiteralPath $work) {
-        $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+        $separator = [IO.Path]::DirectorySeparatorChar
+        $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd($separator) + $separator
         $resolvedWork = (Resolve-Path -LiteralPath $work).ProviderPath
         if ($resolvedWork.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -and
             (Split-Path -Leaf $resolvedWork) -match '^common-ums-production-work\.[0-9a-f-]{36}$') {
