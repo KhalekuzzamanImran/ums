@@ -10,6 +10,19 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
+## Resumed 2026-12-17: still blocked on memory
+
+- Repositories unchanged since `aea0736`. The owner had removed every Docker
+  image, container and volume. The pinned images were pulled again, and
+  `common-ums:release-d34f240` was rebuilt from a detached worktree of
+  `d34f240`; it has a new image ID and the same source.
+- 3.3–3.6 GiB free with VS Code, Chrome and Edge WebView components open, so
+  every remaining stage would breach the 3 GiB floor:
+  - production stack with 4 workers: ~2.2 GB;
+  - browser Track E: ~1.2–1.5 GB.
+- Draft acceptance report: `MILESTONE_B_ACCEPTANCE_REPORT.md`, not for
+  closure.
+
 ## Suspended 2026-12-14: resume sequence
 
 Owner decision: do not interrupt SecureVision AI development. Its VS Code
