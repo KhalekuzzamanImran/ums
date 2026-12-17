@@ -40,7 +40,9 @@ Run under a 3 GiB host-memory watchdog; Docker VM page cache dropped every
 | Browser Track E (`test_track_e_browser.py`) | `7ae8d02`, frontend `cffe9af` | **Passed**, 2604 s: 6/6 `@live`, replay, revocation, 1/1 `@withdrawn` |
 | Frontend lint, `tsc`, vitest | `cffe9af` | Passed; 106/106 unit tests |
 | ruff check and format (backend, changed scripts) | `7ae8d02` | Passed |
-| PERF-01 | — | Not run: preflight 4.71 GiB free, 7–8 GiB needed |
+| PERF-01 | — | Not run. Preflights: 4.71 GiB, then 5.98 GiB free, against 7–8 GiB needed |
+| 50-device harness smoke (`-MultiController -BenchmarkDevices 50 -BenchmarkSweeps 3`) | `892bba3` + launcher changes later committed as `204e663` | Stopped by the launcher's 3 GiB guard before load; teardown 0. Exercised the Windows branch of the new memory guard only |
+| Recovery rerun (catalog comparison) | `204e663` | Not run: free memory fell to 4.69 GiB, against about 5.3 GiB needed |
 
 The `-Stage postgres` regression of record stays `473ade0` (240 passed,
 88%). Application code is unchanged since then.

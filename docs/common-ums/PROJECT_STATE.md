@@ -5,7 +5,19 @@ owner's commit includes the qualified Timescale history, utility period APIs,
 private report progress and the integration documentation. The Git index in
 this execution environment is read-only.
 
-## Current checkpoint (2026-12-17, evening)
+## Current checkpoint (2026-12-17, night)
+
+PERF-01 preflights failed (5.98 GiB free against 7–8 GiB), and a 50-device
+smoke run was stopped by the launcher guard before load. No PERF-01
+measurements exist.
+
+`204e663` corrects the PERF-01 launcher: production default 4 × 2,
+production memory limits, Linux memory guard and cleanup, and a sampler. It
+also adds the recovery constraint, index and sequence comparison. Both are
+unexecuted. The next action is the HANDOFF Linux procedure, which needs
+owner approval to move the source. Milestone B is open.
+
+## Checkpoint (2026-12-17, evening)
 
 Backend `7ae8d02`, frontend `cffe9af`, vendor `55283ef`, collector `9fda14d`.
 Qualified today at the current source:

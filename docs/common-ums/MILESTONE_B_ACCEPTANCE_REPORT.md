@@ -5,8 +5,10 @@ closure. One mandatory stage remains open: PERF-01, the 500-device
 production-HTTPS performance workload. Until it passes, this report cannot
 support formal acceptance. Every other stage below has passing evidence.
 
-Prepared 2026-12-17; updated the same day after the remaining harnesses were
-executed. Evidence detail is in ACCEPTANCE_MATRIX.md, TEST_STRATEGY.md,
+Prepared 2026-12-17. Updated the same day after the remaining harnesses
+were executed, and again after the final PERF-01 preflight. That preflight
+failed and PERF-01 was not run, so this report is **not** submitted for
+formal acceptance. Evidence detail is in ACCEPTANCE_MATRIX.md, TEST_STRATEGY.md,
 GATE_ACCEPTANCE.md and `Desktop/ums/qualification-evidence/`.
 
 Classification: **Implemented** (code present), **Tested** (automated tests
@@ -33,17 +35,21 @@ All four applications are implemented for the Milestone B scope.
 - production rollback with the rebuilt `d34f240` image;
 - browser-level four-application Track E.
 
-**Still open (mandatory):** PERF-01. Its preflight failed: 4.71 GiB was free
-with every qualification service stopped, and the stage needs 7–8 GiB. On
-2026-12-14 the same stack took the host below the 3 GiB floor. PERF-01 was
-not attempted. The Linux procedure is documented in HANDOFF but has not been
-executed on Linux.
+**Still open (mandatory):** PERF-01. Two preflights failed on 2026-12-17:
+4.71 GiB free, then 5.98 GiB free, against 7–8 GiB needed. A 50-device
+harness smoke run was stopped by the launcher's own 3 GiB guard before any
+load. PERF-01 has not run.
+
+The launcher was corrected in `204e663` to measure the actual production
+configuration. HANDOFF gives an exact Linux procedure for that commit. It
+needs owner approval to move the source, and has not been executed;
+Linux execution is not qualified.
 
 ## Application revisions
 
 | Application | Branch | Revision |
 | --- | --- | --- |
-| common-ums (backend) | `feature/refactoring` | `7ae8d02`. Application code is unchanged since `473ade0`, the regression of record: `git diff 473ade0..HEAD` on `backend/apps`, `backend/config`, `backend/api`, `infrastructure` and the lock files is empty. Later commits are test and qualification tooling |
+| common-ums (backend) | `feature/refactoring` | `204e663` (qualification tooling; Track E at `7ae8d02`). Application code is unchanged since `473ade0`, the regression of record: `git diff 473ade0..HEAD` on `backend/apps`, `backend/config`, `backend/api`, `infrastructure` and the lock files is empty. Later commits are test and qualification tooling |
 | ums-platform-frontend | `main` | `cffe9af` (application code unchanged since `4f39f92`; later commits are e2e specs) |
 | ums-license-server | `main` | `55283ef` |
 | ums-edge-collector | `main` | `9fda14d` |
@@ -64,6 +70,11 @@ preserved; its diff is empty.
 | Browser Track E | The report was empty: periods cover closed whole hours, and the readings were in the open hour | Collector delivery is timed before an hour boundary; nothing is backdated or inserted directly | `7ae8d02` |
 | Browser Track E | The license showed Grace after the hour wait. The vendor's default validity is 1 h, and the backend was correct | 4 h synthetic license | `7ae8d02` |
 | Browser Track E | The withdrawn test expected an "unavailable" page, but correct behavior keeps the still-readable alarm widget | Asserts telemetry regions absent, nav entry removed, no readings, API refusal. The live test now asserts each region and value | `cffe9af` |
+
+| PERF-01 path (review before running) | The benchmark stack ran 2 Gunicorn workers, not the production default of 4 × 2 | Production default by default; `-WebConcurrency`/`-GunicornThreads` only for comparison runs | `204e663` |
+| PERF-01 path | The 500-device run used reduced workstation memory limits | Production limits from `compose.production.yml` | `204e663` |
+| PERF-01 path (Linux) | The memory guard used a Windows-only call | Reads `/proc/meminfo` on Linux | `204e663` |
+| PERF-01 path (Linux) | The secrets work directory was never removed on Linux (hard-coded backslash) | Platform separator | `204e663` |
 
 **Application defects found this session:** none. The earlier collector
 defect found by cross-process testing was fixed in `9fda14d`.
@@ -237,7 +248,7 @@ is the complete record of the run.
 
 ## Performance qualification
 
-**Blocked, not qualified.**
+**Blocked, not qualified. No PERF-01 measurements exist.**
 
 PERF-01 workload:
 - 500 devices across 5 authenticated collectors of 100 devices each;
@@ -252,6 +263,19 @@ Status on 2026-12-17:
 - In the 50-device admission run the production stack alone used about
   1.75 GiB, and its collector worker was at 486 of 512 MiB.
 - So PERF-01 was not attempted, and no reduced workload was substituted.
+
+Final preflight on 2026-12-17 at 18:09–18:17:
+- PERF-01: 5.98 GiB free; not started.
+- 50-device smoke: started at 5.05 GiB; stopped by the launcher guard
+  before load.
+- Evidence: `qualification-evidence/2026-12-17-perf01-preflight/`.
+
+Prepared for the dedicated host (`204e663`):
+- Run A: the production default, 4 workers × 2 threads, production memory
+  limits.
+- Run B: a 4 × 5 comparison.
+- Each run records every measurement listed in HANDOFF.
+- The pass criteria are the existing ones.
 
 Other notes:
 - The 1,673 obs/s workstation figure is service mode and does not satisfy
@@ -295,6 +319,33 @@ archived, 0 failed; `archive_timeout` was 1 min.
 - There is no catalog-level comparison of constraint and index definitions;
   they are exercised only by the post-restore writes.
 
+## Gunicorn configuration
+
+The production default stays **4 workers × 2 threads**. The admission
+qualification used 4 × 5 only so that controlled probes could reach
+admission while other requests were deliberately held. That is harness
+configuration, not a production recommendation.
+
+No measured comparison exists yet. PERF-01 runs A and B produce one. The
+recommendation rule is fixed in advance (HANDOFF step 8): keep 4 × 2 unless
+4 × 5 is measurably better with no offsetting memory or database-connection
+cost.
+
+`GUNICORN_THREADS > EDGE_INGESTION_CONCURRENCY` is not assumed to give spare
+capacity across the whole stack. Database connections (one per thread,
+`CONN_MAX_AGE` 60), API memory and other tenants' traffic all count. Any
+change to the production default needs owner approval.
+
+## Evidence-gap review
+
+| Gap | Status |
+| --- | --- |
+| Production-sized disaster recovery | Open. The recovery evidence covers 91 MB databases. Production-sized restore-rate measurement needs owner-approved representative data and host, and the production WAL target decision |
+| Direct comparison of restored constraint and index definitions | Implemented in `204e663`: every public constraint and index definition with validity flags, plus sequence position against column maximum. Not executed: its recovery-run preflight failed (4.69 GiB free). It runs on the dedicated host (HANDOFF step 6) |
+| Selective protocol entitlement removal | Qualified at TRK-E02 (`test_track_e_protocols.py`, cross-process; collector fix `9fda14d`) and in backend `test_edge_protocol_entitlements.py`. Browser Track E does not demonstrate it, and no browser-specific selective-removal requirement exists in the acceptance matrix |
+| Responsiveness at the production-default concurrency | Open, as part of PERF-01: the sampler's scoped-read latency, lock waits and report-during-ingestion under run A, compared with run B |
+| Linux launcher compatibility | Open. Linux code paths corrected but never executed |
+
 ## Final regression
 
 The ordinary PostgreSQL regression of record is still `473ade0`: 240 passed,
@@ -327,7 +378,11 @@ warnings. They were not changed.
 
 ## Remaining limitations
 
-- PERF-01 is unqualified (mandatory).
+- PERF-01 is unqualified (mandatory), so the Gunicorn comparison has no
+  measurements.
+- The constraint, index and sequence comparison is implemented but not
+  executed.
+- Linux execution of the launchers is not qualified.
 - Recovery evidence is small-scale; production-sized restore rate has not
   been measured.
 - Selective protocol removal is proven across processes, not in the browser.
@@ -345,8 +400,9 @@ activation each still need separate owner approval.
 
 ## Outstanding owner approvals and decisions
 
-- A host with 7–8 GiB free, or a dedicated Linux qualification host, for
-  PERF-01.
+- Approval to move the source to a dedicated Linux qualification host
+  (push or bundle) and to run the HANDOFF PERF-01 procedure there. The
+  workstation cannot run it.
 - Production `GUNICORN_THREADS` sizing against `EDGE_INGESTION_CONCURRENCY`
   (see the operational finding).
 - Production WAL storage target, retention, and a production-sized restore
@@ -359,6 +415,8 @@ activation each still need separate owner approval.
 
 ## Recommended next action
 
-Run PERF-01 on a host with 7–8 GiB free, following the HANDOFF PERF-01
-procedure, then complete this report. No other mandatory stage is
-outstanding.
+Run the HANDOFF PERF-01 procedure for `204e663` on a dedicated Linux host.
+That covers runs A and B, then admission and recovery for Linux launcher
+qualification and the catalog comparison. Then run the final regression at
+the resulting source, complete this report and submit it for formal
+acceptance.

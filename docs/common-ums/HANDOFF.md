@@ -10,6 +10,32 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
+## Checkpoint 2026-12-17 (night): PERF-01 preflight failed; Linux procedure ready
+
+Backend `204e663` (frontend `cffe9af`, vendor `55283ef` and collector
+`9fda14d` unchanged).
+
+Preflights:
+- PERF-01: 5.98 GiB free, against 7–8 GiB needed. Not started.
+- Recovery rerun for the new catalog check: free memory fell to 4.69 GiB,
+  against about 5.3 GiB needed. Not started.
+- 50-device harness smoke: started at 5.05 GiB. The launcher's own 3 GiB
+  guard stopped it before load. Teardown 0. Not performance evidence.
+
+Evidence: `qualification-evidence/2026-12-17-perf01-preflight/`. Chrome
+(a "New Tab") and a Remote Desktop session were open and were not closed.
+
+`204e663` corrects the PERF-01 path before its first real run:
+- production default of 4 workers × 2 threads (it had run 2 workers);
+- production memory limits for the 500-device run;
+- Linux memory guard;
+- Linux cleanup of the secrets work directory;
+- new sampler measurements;
+- recovery comparison of constraint, index and sequence definitions.
+
+Next action: the "PERF-01 on a dedicated Linux host" procedure below, after
+the owner approves moving the source.
+
 ## Checkpoint 2026-12-17 (evening): remaining harnesses executed
 
 Revisions: backend `7ae8d02`, frontend `cffe9af`, vendor `55283ef`, collector
@@ -108,45 +134,86 @@ Browser Track E prerequisites:
 Then:
 `UMS_QUALIFY_TRACK_E_BROWSER=1 EDGE_TEST_DISPOSABLE_REDIS_URL=redis://127.0.0.1:56379/0 UMS_TRACK_E_EVIDENCE=<private dir> pytest tests/test_track_e_browser.py`.
 
-### PERF-01 on a dedicated Linux host (reproducible procedure)
+### PERF-01 on a dedicated Linux host (procedure for `204e663`)
 
-PERF-01 stays open until this produces passing evidence. Use a disposable
-host only; never point it at an operational database.
+PERF-01 stays open until this produces passing evidence. The Linux code paths
+of the launchers have never run, so Linux compatibility is **not qualified**
+either. The first run is also its qualification.
 
-1. Host requirements:
-   - x86-64 Linux, at least 16 GiB RAM, so 7–8 GiB stays free under load,
-     and 4 vCPU;
-   - 40 GB free disk;
-   - Docker Engine with Compose v2, PowerShell 7 (`pwsh`), `uv`, `curl` and
-     `git`;
-   - no other workload during the run.
-2. Check out `feature/refactoring` at the commit under test and record it.
-3. Pin the images:
-   - `docker pull` the image tags pinned in
-     `infrastructure/production/compose.production.yml`;
-   - `docker pull` the `uv` digest pinned in `Dockerfile.production`.
-4. Build the distinct rollback image:
-   `git worktree add --detach ../rollback d34f240`, then
-   `docker build -f infrastructure/docker/Dockerfile.production -t common-ums:release-d34f240 ../rollback`,
-   then remove the worktree. Record the image ID: it differs from the
-   workstation's.
-5. Run:
-   `pwsh ./scripts/qualify_production.ps1 -MultiController -BenchmarkDevices 500 -BenchmarkSweeps 20 -EvidenceDirectory <dir> | tee perf01.log`.
-   The launcher uses `curl` and `/dev/null` off Windows.
-6. Pass criteria, from the benchmark evidence, all with production limits
-   unchanged:
-   - every sweep starts on its 30 s cadence (no `backlog_limit` failure);
-   - 40,000 observations per sweep are persisted;
-   - zero unexplained 4xx or 5xx;
-   - replay after 61 s inserts nothing new;
-   - latency percentiles and container resource peaks are recorded.
-7. Copy `<dir>` and `perf01.log` into `qualification-evidence/<date>-perf01-<commit>`
-   on the owner's machine, and record the results in TEST_STRATEGY and the
-   acceptance report.
+Use a disposable host only, and never point it at an operational database.
+Moving the source to that host needs owner approval, because the commits are
+local only: either a push of `feature/refactoring`, or a `git bundle` copied by
+the owner.
 
-Admission (`-BenchmarkDevices 50 -Admission`), recovery
-(`pwsh ./scripts/qualify_recovery.ps1`) and browser Track E can use the same
-host. Browser Track E also needs Node.js and the frontend checkout.
+**1. Host:**
+- x86-64 Linux with no other workload;
+- RAM: at least 16 GiB; 32 GiB recommended. At the production defaults the
+  memory limits add up to about 8.8 GiB (db 4g, api 1g, four workers at
+  768m, redis 512m, beat 256m), plus the load driver and sampler;
+- CPU: at least 4 vCPU; 8 recommended. Disk: 40 GB free;
+- software: Docker Engine with Compose v2 (the user in the `docker` group),
+  PowerShell 7 (`pwsh`), `uv`, `curl`, `git`.
+
+**2. Source:**
+- From the owner's bundle:
+  `git clone common-ums.bundle common-ums && cd common-ums && git checkout 204e663`
+  (or a later documentation commit on top of it).
+- Record `git rev-parse HEAD`.
+
+**3. Images:**
+- `docker pull timescale/timescaledb:2.32.1-pg17 redis:7-alpine nginx:1.27-alpine`;
+- `docker pull ghcr.io/astral-sh/uv@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca`.
+
+**4. Run A, the production default (4 workers × 2 threads).** This is the
+acceptance run:
+```
+mkdir -p ~/perf01
+pwsh ./scripts/qualify_production.ps1 -MultiController -BenchmarkDevices 500 \
+  -BenchmarkSweeps 20 -EvidenceDirectory ~/perf01/w4t2 | tee ~/perf01/w4t2.log
+```
+
+**5. Run B, the comparison (4 workers × 5 threads).** Same command, plus
+`-WebConcurrency 4 -GunicornThreads 5`, with `-EvidenceDirectory ~/perf01/w4t5`.
+Run it only after run A has torn down.
+
+**6. Linux launcher qualification on the same host:**
+- `pwsh ./scripts/qualify_production.ps1 -MultiController -BenchmarkDevices 50 -Admission -EvidenceDirectory ~/perf01/admission`;
+- `pwsh ./scripts/qualify_recovery.ps1 -EvidenceDirectory ~/perf01/recovery`.
+  This is the first run of the constraint, index and sequence comparison.
+
+**7. Pass criteria.** These are the existing ones from
+`benchmark_multicontroller_https.py` and the prior procedure. None were
+added after seeing results, and production limits stay unchanged:
+- every sweep starts on its 30 s cadence: no `backlog_limit` line, and
+  `missed_intervals_so_far` stays at 0;
+- every request succeeds with accepted = inserted = its observation count.
+  That is 40,000 per sweep (`offered` 40,000, `offered_per_second`
+  1,333.33), with zero 429, 503 or other errors;
+- replay after 61 s: `matched_receipts` and `duplicate_only_batches` both
+  equal the batch count;
+- the private report after the load succeeds;
+- the launcher exits 0 with teardown 0.
+
+Recorded for the comparison and the report: per-sweep throughput and
+acknowledgment p50/p95/p99 in `https-benchmark.json`, and
+`sampler-500-summary.json`, which holds:
+- container and per-worker CPU and memory;
+- DB connections, active sessions and lock waits;
+- WAL generated, database and index growth;
+- Redis memory and ops/s;
+- host CPU and memory;
+- scoped-read latency and failures;
+- report-during-ingestion time.
+
+**8. Gunicorn recommendation rule.** Keep 4 × 2 unless run A fails a pass
+criterion that run B passes, or run A's scoped-read p95 or
+report-during-ingestion time is materially worse with no offsetting cost
+(memory, DB connections) in run B. Any change to the production default needs
+owner approval.
+
+**9.** Copy `~/perf01` to `qualification-evidence/<date>-perf01-<commit>` on the
+owner's machine, and record the results in TEST_STRATEGY, ACCEPTANCE_MATRIX
+and the acceptance report.
 
 ## Resumed 2026-12-17: still blocked on memory
 
