@@ -86,6 +86,11 @@ test.describe("live", () => {
     await expect(page.getByText(/21\.5/).first()).toBeVisible();
     await expect(page.getByText("Zone temperature trend").first()).toBeVisible();
     await expect(page.getByText("Active alarms").first()).toBeVisible();
+    for (const widget of ["Zone temperature", "Supply temperature", "Zone temperature trend", "Active alarms"]) {
+      await expect(page.getByRole("region", { name: widget, exact: true })).toBeVisible();
+    }
+    await expect(page.getByRole("region", { name: "Zone temperature", exact: true })).toContainText("20.5");
+    await expect(page.getByRole("region", { name: "Supply temperature", exact: true })).toContainText("21.5");
     // The page shows exactly what the scoped read API returns for this device.
     const latest = await api(page, `bms/devices/${seed.device}/latest/`, seed.tenant, seed.organization);
     expect(latest.status).toBe(200);
@@ -162,8 +167,14 @@ test.describe("withdrawn", () => {
     await expect(page.getByTestId("license-state")).toHaveText("Valid");
     await expect(await protocolRow(page, "BACnet/IP")).toContainText("Not enabled for this tenant");
     await shot(page, "withdrawn-licensing");
+    // The BMS dashboard leaves the navigation; a direct visit keeps only widgets whose data
+    // is still readable. Alerts stay licensed and selected, so the alarm widget keeps working.
+    await expect(page.getByRole("navigation", { name: "Primary" }).last().getByRole("link", { name: DASHBOARD_LABEL })).toHaveCount(0);
     await page.goto(`/dashboards/${seed.dashboard}`);
-    await expect(page.getByText(UNAVAILABLE).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Active alarms" })).toBeVisible();
+    for (const widget of ["Zone temperature", "Supply temperature", "Zone temperature trend"]) {
+      await expect(page.getByRole("region", { name: widget, exact: true })).toHaveCount(0);
+    }
     await expect(page.getByText(READINGS)).toHaveCount(0);
     expect([403, 404]).toContain((await api(page, `bms/devices/${seed.device}/latest/`, seed.tenant, seed.organization)).status);
     await shot(page, "withdrawn-dashboard");
