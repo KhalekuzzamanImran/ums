@@ -178,11 +178,17 @@ def track_e_manifest():
                 },
             ],
             "measurements": [
-                {"ref": "zone_m", "device_model": "@ahu_model", "metric": "te_zone_temperature"},
+                {
+                    "ref": "zone_m",
+                    "device_model": "@ahu_model",
+                    "metric": "te_zone_temperature",
+                    "metadata": {"alert_max_age_seconds": 900},
+                },
                 {
                     "ref": "supply_m",
                     "device_model": "@ahu_model",
                     "metric": "te_supply_temperature",
+                    "metadata": {"alert_max_age_seconds": 900},
                 },
             ],
         },
@@ -295,7 +301,7 @@ def track_e_manifest():
                 {
                     "template": "environmental_bms",
                     "version": 1,
-                    "code": "track-e",
+                    "code": "track_e",
                     "label": "Track E plant",
                     "widgets": [
                         {
@@ -489,6 +495,10 @@ def _playwright(phase, *, frontend, seed, password, evidence):
     return [line.strip() for line in result.stdout.splitlines() if line.strip()][-3:]
 
 
+def _until_next_hour():
+    return 3600 - time.time() % 3600
+
+
 def _post_batch(backend, pki, collector, token, body):
     request = urllib.request.Request(  # noqa: S310 - https URL built by this test
         f"{backend.url}/api/v1/edge/v2/{collector.public_id}/batches/",
@@ -595,6 +605,10 @@ def test_browser_drives_the_four_applications(settings, tmp_path):
             ",".join(LICENSED["modules"]),
             "--features",
             ",".join(LICENSED["features"]),
+            # Valid for the whole run, including the wait for a closed reporting hour;
+            # the vendor host's default (one hour) would put the tenant into grace.
+            "--license-seconds",
+            "14400",
         ),
     )
     backend = frontend = None
@@ -712,6 +726,12 @@ def test_browser_drives_the_four_applications(settings, tmp_path):
         )["assignment"]
 
         # 5. Simulator readings delivered by the real collector over verified HTTPS.
+        # Reports cover closed whole hours (the frontend's period ends at the last whole
+        # hour), so delivery is timed to land shortly before an hour boundary and the
+        # browser phase starts after it. Readings keep the collector's own timestamps.
+        if _until_next_hour() > 300:
+            time.sleep(_until_next_hour() - 300)
+        record["delivery_hour_alignment"] = {"seconds_before_hour": round(_until_next_hour())}
         backend = _Backend(pki["leaf"], pki["leaf-key"])
         buffer = tmp_path / "collector-buffer.sqlite3"
         common = dict(backend=backend, credentials=credentials, pki=pki, buffer=buffer)
@@ -762,6 +782,8 @@ def test_browser_drives_the_four_applications(settings, tmp_path):
         assert alert.status == "OPEN", alert.status
 
         # 7. Browser, phase "live": operator, unauthorized member and foreign tenant.
+        assert _until_next_hour() > 30, "Delivery did not finish before the hour boundary."
+        time.sleep(_until_next_hour() + 5)
         seed = evidence / "track-e-seed.json"
         seed.write_text(
             json.dumps(
@@ -776,7 +798,7 @@ def test_browser_drives_the_four_applications(settings, tmp_path):
                     "device_name": "Track E AHU",
                     "zone_metric": refs["zone_m"],
                     "supply_metric": refs["supply_m"],
-                    "dashboard": "track-e",
+                    "dashboard": "track_e",
                     "report": "Track E history",
                     "alert": "Supply temperature high",
                     "alert_id": str(alert.public_id),
