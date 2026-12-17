@@ -60,3 +60,31 @@ activation page. The invitation spec disables recording to keep tokens
 and passwords out of its traces. For the production build, set
 `NODE_EXTRA_CA_CERTS` to the isolated backend CA and run
 `npm run build` followed by `npm start` with the HTTPS backend URL.
+
+## Track E browser acceptance (four applications)
+
+`e2e/track-e.spec.ts` is not run on its own. The Common UMS harness
+`backend/tests/test_track_e_browser.py` drives it. The harness:
+
+- builds this frontend (`next build`; set `UMS_TRACK_E_FRONTEND_BUILD=0` only to
+  reuse a build of the same revision);
+- licenses the synthetic tenant through the vendor's HTTPS activation queue;
+- has the real edge collector deliver BACnet simulator readings over verified HTTPS;
+- serves the backend over TLS and starts `next start` with `UMS_BACKEND_URL` and
+  `NODE_EXTRA_CA_CERTS`;
+- runs the `@live` tests, then replay, credential revocation and entitlement
+  withdrawal, then the `@withdrawn` test.
+
+Prerequisites:
+
+- `npm ci` and `npx playwright install chromium` in this repository;
+- the qualification PostgreSQL;
+- the dedicated empty Redis used by the service-level Track E test.
+
+```
+UMS_QUALIFY_TRACK_E_BROWSER=1 EDGE_TEST_DISPOSABLE_REDIS_URL=redis://127.0.0.1:56379/0 \
+UMS_TRACK_E_EVIDENCE=<private evidence directory> pytest tests/test_track_e_browser.py
+```
+
+Screenshots, Playwright logs and the JSON evidence go to the evidence directory.
+Traces are off because the harness users have synthetic passwords.
