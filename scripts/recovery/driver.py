@@ -266,27 +266,117 @@ def _edge_and_events(tenant_id):
         )
 
 
+def _invitation_and_trust(platform, result):
+    """A pending tenant invitation (manual delivery: nothing is sent) and a signed trust
+    snapshot imported with a disposable root key."""
+    import base64
+
+    from apps.licensing.trust_store import import_trust
+    from apps.organizations.models import Organization, OrganizationMembership, Role
+    from apps.organizations.services.invitations import create_invitation
+    from apps.tenancy.models import MembershipStatus, Tenant, TenantMembership
+    from apps.users.models import User
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from django.contrib.auth.models import Permission
+
+    organization = Organization.objects.get(public_id=result["organization"])
+    target = Role.objects.filter(organization=organization).order_by("pk").first()
+    inviter_role = Role.objects.create(
+        organization=organization, code="RECOVERY_INVITER", name="Recovery inviter"
+    )
+    inviter_role.permissions.set(
+        [
+            *target.permissions.all(),
+            *Permission.objects.filter(
+                content_type__app_label="organizations",
+                codename__in=("add_userinvitation", "add_organizationmembership"),
+            ),
+        ]
+    )
+    inviter = User.objects.create_user(email="recovery-inviter@example.test")
+    TenantMembership.objects.create(
+        tenant=organization.tenant, user=inviter, status=MembershipStatus.ACTIVE
+    )
+    OrganizationMembership.objects.create(
+        user=inviter, organization=organization, role=inviter_role
+    )
+    settings.TENANT_INVITATIONS_API_ENABLED = True
+    settings.TENANT_INVITATION_DELIVERY = "manual"
+    settings.TENANT_INVITATION_ACCEPT_URL = "https://ums.invalid/activate"
+    create_invitation(
+        inviter,
+        organization,
+        {"email": "recovery-invitee@example.test", "role": str(target.public_id)},
+    )
+
+    def encode(raw):
+        return base64.b64encode(raw).decode()
+
+    root = Ed25519PrivateKey.generate()
+    settings.LICENSE_TRUST_ROOT_KEYS = json.dumps(
+        {"recovery-root": encode(root.public_key().public_bytes_raw())}
+    )
+    tenant = Tenant.objects.get(public_id=result["tenant"])
+    document = {
+        "version": 1,
+        "algorithm": "Ed25519",
+        "kind": "common-ums-trust",
+        "root_key_id": "recovery-root",
+        "sequence": 1,
+        "issued_at": int(timezone.now().timestamp()),
+        "keys": {
+            "synthetic": {
+                "public_key": encode(platform.vendor.public_key().public_bytes_raw()),
+                "state": "ACTIVE",
+            }
+        },
+        "license_status": {},
+        "installation_id": str(platform.installation.public_id),
+        "tenant_id": str(tenant.public_id),
+    }
+    payload = json.dumps(document, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+    signed = json.dumps(
+        {
+            "version": 1,
+            "payload": encode(payload.encode()),
+            "signature": encode(root.sign(payload.encode())),
+        }
+    ).encode()
+    import_trust(signed, actor=platform.admin, tenant_id=tenant.public_id)
+
+
 def seed():
     from django.core.management import call_command
-    from tests.test_customer_scenarios import Platform, utility_manifest
+    from tests.test_customer_scenarios import Platform, _scenario_a, _scenario_b
 
     verify()
     call_command("migrate", verbosity=0)
     call_command("configure_timescale")
     platform = Platform(settings)
-    manifest = utility_manifest()
-    result = platform.onboard(
-        manifest, ["alerts", "business", "maintenance", "notifications", "utility"]
-    )
+    # The scenarios read through Django's in-process test client (host 'testserver');
+    # this seeding process only, inside the isolated recovery network.
+    settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, "testserver"]
+    # The two acceptance customers, through their real services: scenario A (BMS) activates
+    # a collector with controller assignments, alert rules, notifications and a scheduled
+    # private report run; scenario B (utility) adds equipment, emissions, alerts,
+    # maintenance plans and work orders, and its own report run. Report artifacts land in
+    # the archived /reports volume.
+    _scenario_a(platform, settings, None)
+    result, *_ = _scenario_b(platform, settings, None)
     rows = _telemetry("A", minutes=7 * 24 * 60, offset_minutes=30)
     _edge_and_events(result["tenant"])
+    _invitation_and_trust(platform, result)
     REPORTS.mkdir(parents=True, exist_ok=True)
-    artifacts = {}
     for index in range(3):
         path = REPORTS / result["tenant"] / f"artifact-{index}.csv"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("period,quantity\n" + "".join(f"{n},{n * index}\n" for n in range(500)))
-        artifacts[str(path.relative_to(REPORTS))] = hashlib.sha256(path.read_bytes()).hexdigest()
+    # Every private artifact in the volume, including those the scenarios' reports wrote.
+    artifacts = {
+        str(path.relative_to(REPORTS)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(REPORTS.rglob("*"))
+        if path.is_file()
+    }
     (EXCHANGE / "artifacts.json").write_text(json.dumps(artifacts, sort_keys=True))
     baseline = snapshot()
     (EXCHANGE / "baseline.json").write_text(json.dumps(baseline, sort_keys=True))
