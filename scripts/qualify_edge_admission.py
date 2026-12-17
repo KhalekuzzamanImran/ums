@@ -28,30 +28,12 @@ from datetime import UTC, datetime, timedelta
 from itertools import count
 from pathlib import Path
 from shutil import which
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from benchmark_collector_https import LoopbackHTTPSConnection
 
 REQUESTS, COLLECTOR_VOLUME, TENANT_VOLUME, CONCURRENCY = 12, 600, 1000, 4
 ACCESS = re.compile(r"<(?P<pid>\d+)> (?P<status>\d{3}) (?P<path>\S+) probe=(?P<probe>[0-9a-f]{32})")
-
-HOLD = """
-import sys
-import django
-django.setup()
-from django.db import transaction
-from apps.edge.models import EdgeCollector, EdgeReceipt
-collector = EdgeCollector.objects.get(public_id=sys.argv[1])
-try:
-    with transaction.atomic():
-        EdgeReceipt.objects.create(collector=collector, batch_id=sys.argv[2],
-                                   payload_digest="0" * 64, acknowledgment={})
-        print("held", flush=True)
-        sys.stdin.readline()
-        raise LookupError
-except LookupError:
-    print("released", flush=True)
-"""
 
 QUERY = """
 import json
@@ -237,9 +219,19 @@ class Stack:
 
 
 class Hold:
-    """Holds one batch inside its admitted transaction until released."""
+    """Holds one batch's receipt slot in an uncommitted transaction until released.
+
+    A psql session in the database container inserts the receipt row for the same
+    collector and batch identifier and stays inside its transaction, so the API request
+    for that batch blocks on the unique constraint. The session runs outside the
+    memory-limited API container, which only serves requests during the scenario.
+    """
 
     def __init__(self, stack, collector, batch_id):
+        self.stack, self.batch_id = stack, batch_id
+        # Identifiers are normalized UUIDs before they reach SQL text.
+        collector_id, batch = str(UUID(collector["id"])), str(UUID(batch_id))
+        self.name = f"admission-hold-{batch}"
         command = [
             stack.docker,
             "compose",
@@ -251,25 +243,72 @@ class Hold:
             str(stack.args.env_file),
             "exec",
             "-T",
-            "api",
-            "python",
-            "-c",
-            HOLD,
-            collector["id"],
-            batch_id,
+            "-e",
+            f"PGAPPNAME={self.name}",
+            "db",
+            "psql",
+            "-U",
+            "ums",
+            "-d",
+            "ums",
+            "-q",
+            "-v",
+            "ON_ERROR_STOP=1",
         ]
         self.process = subprocess.Popen(  # noqa: S603 - fixed docker CLI, disposable project
-            command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+            command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
         )
-        line = self.process.stdout.readline().strip()
-        check(line == "held", "Could not hold the receipt row", line=line)
+        self.process.stdin.write(
+            "BEGIN;\n"  # noqa: S608 - UUID-normalized identifiers only
+            "INSERT INTO edge_edgereceipt (public_id, created_at, updated_at, collector_id,"
+            " batch_id, payload_digest, acknowledgment)"
+            f" SELECT gen_random_uuid(), now(), now(), id, '{batch}', repeat('0', 64), '{{}}'"
+            f" FROM edge_edgecollector WHERE public_id = '{collector_id}';\n"
+        )
+        self.process.stdin.flush()
+        wait_for(
+            lambda: self.state() == "idle in transaction",
+            f"Could not hold the receipt row for {batch_id}",
+            timeout=30,
+        )
+
+    def state(self):
+        if self.process.poll() is not None:
+            return f"exited:{self.process.returncode}:{self.process.stderr.read()[-300:]}"
+        return self.session()
+
+    def session(self):
+        """The hold's server session state; empty once the session has ended."""
+        return self.stack.compose(
+            "exec",
+            "-T",
+            "db",
+            "psql",
+            "-U",
+            "ums",
+            "-d",
+            "ums",
+            "-At",
+            "-c",
+            f"SELECT state FROM pg_stat_activity WHERE application_name = '{self.name}'",  # noqa: S608
+        ).strip()
 
     def release(self):
-        self.process.stdin.write("\n")
-        self.process.stdin.flush()
-        line = self.process.stdout.readline().strip()
-        self.process.wait(timeout=30)
-        check(line == "released", "Hold did not roll back", line=line)
+        self.process.stdin.write("ROLLBACK;\n\\q\n")
+        self.process.stdin.close()
+        try:
+            self.process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+        check(
+            self.process.returncode == 0 and self.session() == "",
+            "Hold did not roll back",
+            returncode=self.process.returncode,
+        )
 
 
 class Workload:

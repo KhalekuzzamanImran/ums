@@ -149,7 +149,11 @@ print(json.dumps({
         'CREDENTIAL_ACTIVE_KEY_ID=1'
         'DJANGO_CORS_ALLOWED_ORIGINS=https://localhost'
         "WEB_CONCURRENCY=$(if ($Admission) { 4 } else { 2 })"
-        'GUNICORN_THREADS=2'
+        # Admission holds up to EDGE_INGESTION_CONCURRENCY (4) requests on database locks at
+        # once. A gthread worker queues accepted connections behind busy threads, so with 2
+        # threads a probe could wait behind held requests instead of reaching admission.
+        # One thread more than the held requests guarantees a free thread in every worker.
+        "GUNICORN_THREADS=$(if ($Admission) { 5 } else { 2 })"
         "LICENSE_VERIFICATION_KEYS=$licenseKeys"
         "EDGE_API_ENABLED=$([bool]$BenchmarkDevices)"
         "EDGE_MULTI_CONTROLLER_ENABLED=$([bool]$MultiController)"
