@@ -47,8 +47,12 @@ try {
     $existing = @(& docker ps -aq --filter "label=com.docker.compose.project=$project")
     if ($LASTEXITCODE -ne 0) { throw 'Could not verify recovery project ownership.' }
     if ($existing.Count -ne 0) { throw "The existing $project project blocks isolated recovery qualification." }
-    $memory = Get-CimInstance Win32_OperatingSystem
-    Write-Host ("Host free memory {0:N1} GB of {1:N1} GB" -f ($memory.FreePhysicalMemory / 1MB), ($memory.TotalVisibleMemorySize / 1MB))
+    if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+        $memory = Get-CimInstance Win32_OperatingSystem
+        Write-Host ("Host free memory {0:N1} GB of {1:N1} GB" -f ($memory.FreePhysicalMemory / 1MB), ($memory.TotalVisibleMemorySize / 1MB))
+    } else {
+        Write-Host ((Get-Content /proc/meminfo -TotalCount 3) -join '; ')
+    }
     $bytes = New-Object byte[] 24
     [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     $env:UMS_RECOVERY_DB_PASSWORD = [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
