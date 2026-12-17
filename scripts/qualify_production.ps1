@@ -30,6 +30,10 @@ $results = [ordered]@{}
 $https = "https://localhost:$HttpsPort"
 $connect = @('--resolve', "localhost:${HttpsPort}:127.0.0.1", '--noproxy', '*')
 if ($HttpPort -eq $HttpsPort) { throw 'HTTP and HTTPS qualification ports must be distinct.' }
+# Windows PowerShell 5.1 on the workstation, or PowerShell 7 on a dedicated Linux host.
+$onWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
+$curl = if ($onWindows) { 'curl.exe' } else { 'curl' }
+$nullDevice = if ($onWindows) { 'NUL' } else { '/dev/null' }
 if ($MultiController -and -not $BenchmarkDevices) { throw 'Specify a device count for v2 load.' }
 if ($Admission -and (-not $MultiController -or $BenchmarkDevices -ne 50)) {
     throw 'Admission qualification needs -MultiController -BenchmarkDevices 50 (five collectors).'
@@ -52,7 +56,7 @@ function New-Secret {
 
 function Invoke-Https {
     param([string]$Path, [string[]]$Extra = @())
-    $output = & curl.exe -sS --connect-timeout 3 --max-time 30 --cacert $certificate @connect -o - -w "`n%{http_code}" @Extra "$https$Path"
+    $output = & $curl -sS --connect-timeout 3 --max-time 30 --cacert $certificate @connect -o - -w "`n%{http_code}" @Extra "$https$Path"
     if ($LASTEXITCODE -ne 0) { return [pscustomobject]@{ Status = 0; Body = '' } }
     $lines = @($output)
     return [pscustomobject]@{ Status = [int]$lines[-1]; Body = ($lines[0..($lines.Count - 2)] -join "`n") }
@@ -227,11 +231,11 @@ open("/tls/privkey.pem", "wb").write(key.private_bytes(serialization.Encoding.PE
         throw "Readiness failed: $($ready.Status) $($ready.Body)"
     }
     $results['version'] = (Invoke-Https '/health/version/').Body
-    $results['http_redirect'] = (& curl.exe -s -o NUL -w '%{http_code} %{redirect_url}' "http://127.0.0.1:$HttpPort/health/live/")
-    & curl.exe -s --cacert $certificate @connect --tlsv1.1 --tls-max 1.1 -o NUL "$https/health/live/"
+    $results['http_redirect'] = (& $curl -s -o $nullDevice -w '%{http_code} %{redirect_url}' "http://127.0.0.1:$HttpPort/health/live/")
+    & $curl -s --cacert $certificate @connect --tlsv1.1 --tls-max 1.1 -o $nullDevice "$https/health/live/"
     $results['tls_1_1_refused'] = ($LASTEXITCODE -ne 0)
-    $results['tls_1_3'] = (& curl.exe -s --cacert $certificate @connect --tlsv1.3 -o NUL -w '%{http_code}' "$https/health/live/")
-    $results['hsts'] = @((& curl.exe -sI --cacert $certificate @connect "$https/health/live/") -match '^Strict-Transport-Security:\s*max-age=31536000').Count -gt 0
+    $results['tls_1_3'] = (& $curl -s --cacert $certificate @connect --tlsv1.3 -o $nullDevice -w '%{http_code}' "$https/health/live/")
+    $results['hsts'] = @((& $curl -sI --cacert $certificate @connect "$https/health/live/") -match '^Strict-Transport-Security:\s*max-age=31536000').Count -gt 0
     $results['static_served'] = (Invoke-Https '/static/rest_framework/css/bootstrap.min.css').Status
     $results['reports_not_served'] = (Invoke-Https '/var/lib/ums/reports/').Status
     if ($results['tls_1_3'] -ne '200' -or -not $results['tls_1_1_refused'] -or
@@ -425,7 +429,7 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
         if ((Invoke-Https $reportRoute).Status -ne 401) { throw 'Anonymous report download was not refused.' }
         $downloadPath = Join-Path $work 'benchmark-report.csv'
         $reportHash = {
-            $status = & curl.exe -sS --connect-timeout 3 --max-time 30 --cacert $certificate @connect @reportHeaders -o $downloadPath -w '%{http_code}' "$https$reportRoute"
+            $status = & $curl -sS --connect-timeout 3 --max-time 30 --cacert $certificate @connect @reportHeaders -o $downloadPath -w '%{http_code}' "$https$reportRoute"
             if ($LASTEXITCODE -ne 0 -or $status -ne '200') { throw "Private report download failed: $status." }
             if (@(Get-Content -LiteralPath $downloadPath).Count -lt 2) { throw 'Private report had no observations.' }
             (Get-FileHash -LiteralPath $downloadPath -Algorithm SHA256).Hash

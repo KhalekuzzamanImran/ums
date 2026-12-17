@@ -69,6 +69,46 @@ Browser Track E prerequisites:
 Then:
 `UMS_QUALIFY_TRACK_E_BROWSER=1 EDGE_TEST_DISPOSABLE_REDIS_URL=redis://127.0.0.1:56379/0 UMS_TRACK_E_EVIDENCE=<private dir> pytest tests/test_track_e_browser.py`.
 
+### PERF-01 on a dedicated Linux host (reproducible procedure)
+
+PERF-01 stays open until this produces passing evidence. Use a disposable
+host only; never point it at an operational database.
+
+1. Host requirements:
+   - x86-64 Linux, at least 16 GiB RAM, so 7–8 GiB stays free under load,
+     and 4 vCPU;
+   - 40 GB free disk;
+   - Docker Engine with Compose v2, PowerShell 7 (`pwsh`), `uv`, `curl` and
+     `git`;
+   - no other workload during the run.
+2. Check out `feature/refactoring` at the commit under test and record it.
+3. Pin the images:
+   - `docker pull` the image tags pinned in
+     `infrastructure/production/compose.production.yml`;
+   - `docker pull` the `uv` digest pinned in `Dockerfile.production`.
+4. Build the distinct rollback image:
+   `git worktree add --detach ../rollback d34f240`, then
+   `docker build -f infrastructure/docker/Dockerfile.production -t common-ums:release-d34f240 ../rollback`,
+   then remove the worktree. Record the image ID: it differs from the
+   workstation's.
+5. Run:
+   `pwsh ./scripts/qualify_production.ps1 -MultiController -BenchmarkDevices 500 -BenchmarkSweeps 20 -EvidenceDirectory <dir> | tee perf01.log`.
+   The launcher uses `curl` and `/dev/null` off Windows.
+6. Pass criteria, from the benchmark evidence, all with production limits
+   unchanged:
+   - every sweep starts on its 30 s cadence (no `backlog_limit` failure);
+   - 40,000 observations per sweep are persisted;
+   - zero unexplained 4xx or 5xx;
+   - replay after 61 s inserts nothing new;
+   - latency percentiles and container resource peaks are recorded.
+7. Copy `<dir>` and `perf01.log` into `qualification-evidence/<date>-perf01-<commit>`
+   on the owner's machine, and record the results in TEST_STRATEGY and the
+   acceptance report.
+
+Admission (`-BenchmarkDevices 50 -Admission`), recovery
+(`pwsh ./scripts/qualify_recovery.ps1`) and browser Track E can use the same
+host. Browser Track E also needs Node.js and the frontend checkout.
+
 ## Resumed 2026-12-17: still blocked on memory
 
 - Repositories unchanged since `aea0736`. The owner had removed every Docker
