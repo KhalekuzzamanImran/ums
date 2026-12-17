@@ -40,8 +40,8 @@ stages need 7–8 GiB free while keeping a 3 GiB runtime floor.
 
 | Application | Branch | Revision |
 | --- | --- | --- |
-| common-ums (backend) | `feature/refactoring` | `aea0736` and later documentation; application code unchanged since `7aea653` apart from the admission harness `67fa3a1` (test tooling) |
-| ums-platform-frontend | `main` | `4f39f92` |
+| common-ums (backend) | `feature/refactoring` | `7d63ad5`; application code unchanged since `7aea653`. Later commits are test tooling only: admission harness `67fa3a1`, recovery coverage `c0e2738`, browser Track E harness `7d63ad5` |
+| ums-platform-frontend | `main` | `8b7ce50` (adds `e2e/track-e.spec.ts`; application code unchanged since `4f39f92`) |
 | ums-license-server | `main` | `55283ef` |
 | ums-edge-collector | `main` | `9fda14d` |
 
@@ -127,7 +127,19 @@ common-ums:release-d34f240`, 307 s. It covered:
 - rollback to `d34f240` and back, ready 200 each way.
 
 The rollback image was rebuilt on 2026-12-17 after a full Docker cleanup.
-Its image ID is new; its source is the same `d34f240`.
+It is **not** the image that was qualified:
+- qualified image ID: `5bc7a32…`;
+- rebuilt image ID:
+  `sha256:423aba9266466bba7d93d6c3edb30cc70dabde4164dfc094c9e458c086a60f5a`.
+  Layers were reused from the build cache; the config is dated
+  2026-12-14T10:41:18Z.
+- Base image:
+  `ghcr.io/astral-sh/uv@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca`,
+  as pinned at `d34f240`.
+- Source: the same `d34f240`.
+
+Rollback evidence applies to the earlier image until the rollback is
+requalified with this one.
 
 ## Performance qualification
 
@@ -141,9 +153,13 @@ PERF-01.
 
 ## Backup and recovery qualification
 
-**Blocked** at the current source. Historical disposable-stack evidence at
-`72c9a2e`:
-- PITR to the exact target in 20 s for 71 MB;
+**Blocked** at the current source. A 2026-12-17 attempt was stopped at the
+3 GiB floor during the runner's dependency install; it produced no evidence.
+The driver now compares every application table by row count and content
+digest (`c0e2738`), which covers licensing and trust state, receipts and
+SNMP events. This is not yet executed.
+
+Historical evidence at `72c9a2e`: - PITR to the exact target in 20 s for 71 MB;
 - logical restore with 0 mismatches;
 - report artifacts identical.
 
@@ -155,10 +171,17 @@ production WAL target also awaits an owner decision.
 
 - Service-level four-application Track E: **Qualified** (48 s at `473ade0`).
 - Cross-process protocols: **Qualified**.
-- Browser-level Track E across all four applications: **Blocked**. Not
-  implemented or run yet: it needs a BMS device, alert rule, report
-  definition and dashboard wired to collector-originated data in a browser
-  seed.
+- Browser-level Track E across all four applications: **Implemented, not
+  executed (blocked on memory)**. Backend harness `7d63ad5`, frontend spec
+  `8b7ce50`.
+  - Configuration goes through onboarding, activation and the platform
+    commands.
+  - The license is issued by the vendor's HTTPS queue, with Modbus
+    unlicensed.
+  - Readings come only from the real collector over verified HTTPS.
+  - The production build is driven by Playwright as an operator, an
+    unauthorized member and a foreign-tenant member.
+  - Replay, revocation and entitlement withdrawal follow the browser phase.
 
 ## Remaining limitations
 

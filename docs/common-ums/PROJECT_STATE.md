@@ -33,6 +33,14 @@ Milestone B remains open.
 Resume only after the owner confirms sufficient resources (7–8 GiB free) or
 provides a dedicated qualification host. Follow HANDOFF "Resume sequence".
 
+## Checkpoint (2026-12-17)
+
+Browser Track E harness implemented (`7d63ad5`, frontend `8b7ce50`); recovery
+coverage extended (`c0e2738`). Neither is executed. Recovery, cross-Gunicorn
+admission, browser Track E and PERF-01 remain blocked on host memory: 3.1–4.7
+GiB free against needs of 2.2–2.3 GiB over the 3 GiB floor. Milestone B
+remains open. See HANDOFF.
+
 ## Checkpoint (2026-12-14, evening)
 
 Distributed workers qualified at `5767cee` (21/21 phases). Production

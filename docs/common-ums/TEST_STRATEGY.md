@@ -44,6 +44,12 @@ The latest 73-test owner run confirmed both warning fixes.
 | `qualify_production.ps1 -RollbackImage common-ums:release-d34f240` | `7aea653` | **Passed** in 307 s: schema gates, TLS, non-root Gunicorn, workers, Beat, private reports volume, backup, restart, rollback to `d34f240` and back |
 | `qualify_distributed.ps1` (earlier attempt) | `a77a55a` | Incomplete. Ten phases passed (verify, seed, registration, observability_baseline, alerts, observability_degraded, revoke_analyst_source, report_revocation_check, restore_analyst_source, maintenance), then host memory pressure stopped the run. Not acceptance |
 
+2026-12-17: `qualify_recovery.ps1` at `8c6a14b` did not complete. Free
+memory fell from 4.65 to 2.45 GiB during the runner's dependency install. The
+watchdog stopped the project's containers, and the script exited 137 and tore
+down its project. This produces no recovery evidence. The browser Track E
+harness (`7d63ad5`, `8b7ce50`) is statically validated only.
+
 Heavyweight stages ran sequentially under a host watchdog with a 3 GiB
 floor. Production deployment, PERF-01 over HTTPS, recovery and browser-level
 Track E have not run at this source.

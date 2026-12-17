@@ -10,6 +10,65 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
+## Checkpoint 2026-12-17 (afternoon): harnesses written, heavyweight stages blocked
+
+Revisions: backend `7d63ad5`, frontend `8b7ce50`, vendor `55283ef`, collector
+`9fda14d`. The owner's empty-diff `test.py` change is preserved.
+
+- Recovery and PITR were attempted at `8c6a14b` and did not complete:
+  - free memory fell from 4.65 to 2.45 GiB in about 6 s while the runner
+    installed dependencies into the `venv` volume;
+  - the watchdog and I stopped the `common-ums-recovery` containers, and the
+    script tore down its own project (exit 137);
+  - no recovery evidence exists for the current source.
+- `c0e2738` extends `scripts/recovery/driver.py`. Restores now compare a row
+  count and content digest of every application table, and record per-class
+  counts:
+  - licensing and trust, capabilities, roles and invitations;
+  - endpoints, collectors, revisions and receipts;
+  - SNMP events, alerts, work orders and reports.
+
+  The seed adds a collector, an acknowledged revision, receipts and trap
+  events. Not yet executed.
+- Browser Track E harness implemented, statically validated, not executed:
+  - backend `7d63ad5`: `tests/test_track_e_browser.py`, opt-in with
+    `UMS_QUALIFY_TRACK_E_BROWSER=1`;
+  - frontend `8b7ce50`: `e2e/track-e.spec.ts`, 6 `@live` tests and 1
+    `@withdrawn` test;
+  - ruff, pytest collection, ESLint, `tsc` and Playwright listing pass.
+  - Procedure: frontend `e2e/README.md`, section "Track E browser acceptance".
+- Rollback image `common-ums:release-d34f240`, recorded:
+  - image ID `sha256:423aba9266466bba7d93d6c3edb30cc70dabde4164dfc094c9e458c086a60f5a`;
+    config created 2026-12-14T10:41:18Z (layers reused from the build cache);
+  - base image `ghcr.io/astral-sh/uv@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca`,
+    the digest pinned in `infrastructure/docker/Dockerfile.production` at
+    `d34f240`;
+  - this is **not** the qualified image `5bc7a32…`. Requalify the rollback
+    with it before citing rollback evidence for it.
+- Chrome was not closed. Its only window ("Write project review") may hold
+  unsaved work, so owner confirmation is pending.
+
+Incremental memory per stage, over the 3 GiB floor:
+
+| Stage | Peak need | Notes |
+| --- | --- | --- |
+| Recovery and PITR | ≥ 2.3 GiB | Peak is the dependency install into a fresh volume; the restored server adds ~0.3 GiB later |
+| Cross-Gunicorn admission | ~2.2 GiB | Production stack, 4 workers |
+| Browser Track E | 1.5 GiB (build), then 1.2 GiB | Plus PostgreSQL and Redis containers (~0.3 GiB) |
+| PERF-01 | ≥ 4–5 GiB | Production stack plus 5 collector drivers; 7–8 GiB free |
+
+Free memory with no containers of this session running ranged from 3.1 to
+4.7 GiB this afternoon, so none of the stages above fits.
+
+Browser Track E prerequisites:
+- qualification PostgreSQL (`-Stage` launcher database, loopback 55432);
+- the dedicated empty Redis `redis://127.0.0.1:56379/0` (Redis 7, no
+  persistence, 64 MB);
+- `npm ci` and `npx playwright install chromium` in the frontend.
+
+Then:
+`UMS_QUALIFY_TRACK_E_BROWSER=1 EDGE_TEST_DISPOSABLE_REDIS_URL=redis://127.0.0.1:56379/0 UMS_TRACK_E_EVIDENCE=<private dir> pytest tests/test_track_e_browser.py`.
+
 ## Resumed 2026-12-17: still blocked on memory
 
 - Repositories unchanged since `aea0736`. The owner had removed every Docker

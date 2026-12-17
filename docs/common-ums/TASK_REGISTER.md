@@ -30,6 +30,9 @@
 | PROD-01R | Production deployment and distinct-release rollback at the current source | Qualified at `7aea653` | `qualify_production.ps1 -RollbackImage common-ums:release-d34f240`, 307 s, teardown 0 |
 | PERF-01R | 500-device, five-collector HTTPS sustained load | Blocked on host memory | Stack plus load needs about 7 GiB free; the host has 3.0 GiB with no containers |
 | ADM-01 | Cross-Gunicorn edge admission qualification | Harness committed (`67fa3a1`), not executed | Blocked on host memory, as PERF-01R |
+| REC-01R | Backup, restore and PITR at the current source | Blocked on host memory | 2026-12-17 attempt stopped at the 3 GiB floor during the dependency install (no evidence). `c0e2738` adds whole-table fingerprints and per-class coverage (licensing, trust, receipts, SNMP events); not executed |
+| TRK-E03 | Browser-level four-application Track E | Implemented (backend `7d63ad5`, frontend `8b7ce50`), not executed | Statically validated (ruff, collection, ESLint, tsc, Playwright listing). Needs ~1.5 GiB over the floor to build, then 1.2 GiB to run |
+| ROLLBACK-IMG | Rollback image rebuilt after Docker cleanup | Recorded, requalification pending | `sha256:423aba92…` from `d34f240`, base `uv@sha256:531f855b…`; not the qualified `5bc7a32…` |
 | QUAL-02 | PostgreSQL warning cleanup | Host-qualified | Latest run passed with warnings promoted to errors |
 | UTIL-01 | Cumulative interval calculator | Partial | Scoped, bounded counter read and explicit quality and rollover handling. Counter calculation cases passed in the owner batch. Gated cumulative, incremental, production, observed peak and interval-demand APIs and utility period widgets qualified on PostgreSQL |
 | EQUIP-01 | Equipment manifests and scoped inventory | Implemented | configuration.0003 and default-off detail API passed host PostgreSQL. Roles, trends and equipment analytics qualified at `4642582` |
