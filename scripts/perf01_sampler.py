@@ -12,9 +12,14 @@ qualification project only. Every ``--interval`` seconds it records:
 - latency and status of authenticated scoped reads over the same HTTPS proxy, which
   shows API responsiveness and request queueing while ingestion runs.
 
-Once, at ``--report-after`` seconds, it submits a private report run and records the
-time until it completes. It stops when ``--stop-file`` exists, then writes the raw
-samples and a summary (peaks, percentiles, WAL generated, storage growth).
+At each ``--report-after`` offset (seconds; several may be given, e.g. one per
+phase) it submits a private report run and records the time until it completes.
+With ``--timeline`` the offsets count from the start of load, read from the timeline
+the benchmark writes when load begins (collector setup takes minutes and is excluded),
+and each load phase is also summarized separately. Without it they count from the
+sampler's own start.
+It stops when ``--stop-file`` exists, then writes the raw samples and a summary
+(peaks, percentiles, WAL generated, storage growth).
 """
 
 import argparse
@@ -203,7 +208,7 @@ class Sampler:
         return outcome
 
     def sample(self):
-        entry = {"t": round(time.monotonic() - self.started, 1)}
+        entry = {"t": round(time.monotonic() - self.started, 1), "epoch": round(time.time(), 3)}
         for name in ("containers", "workers", "database", "redis", "host", "probes"):
             try:
                 entry[name] = getattr(self, name)()
@@ -214,22 +219,37 @@ class Sampler:
 
     def loop(self):
         self.started = time.monotonic()
-        samples, report = [], None
+        samples, reports = [], []
+        due = sorted(self.args.report_after)
+        origin = None if self.args.timeline else time.time()
         with self.args.samples.open("w", encoding="utf-8") as stream:
             while not self.args.stop_file.exists():
                 tick = time.monotonic()
                 entry = self.sample()
-                if report is None and entry["t"] >= self.args.report_after:
+                if origin is None and self.args.timeline.exists():
+                    try:
+                        windows = json.loads(self.args.timeline.read_text(encoding="utf-8"))
+                        origin = min((w["start_epoch"] for w in windows), default=None)
+                    except (OSError, ValueError, KeyError):
+                        origin = None  # read again at the next sample
+                if due and origin is not None and entry["epoch"] - origin >= due[0]:
+                    due.pop(0)
                     try:
                         report = self.report()
                     except (RuntimeError, OSError, ValueError, KeyError) as exc:
                         report = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+                    report["at_epoch"] = entry["epoch"]
                     entry["report"] = report
+                    reports.append(report)
                 samples.append(entry)
                 stream.write(json.dumps(entry) + "\n")
                 stream.flush()
                 time.sleep(max(0.0, self.args.interval - (time.monotonic() - tick)))
-        self.args.summary.write_text(json.dumps(summarize(samples, report), indent=2))
+        summary = summarize(samples, reports)
+        if self.args.timeline and self.args.timeline.exists():
+            timeline = json.loads(self.args.timeline.read_text(encoding="utf-8"))
+            summary["phases"] = summarize_phases(samples, reports, timeline)
+        self.args.summary.write_text(json.dumps(summary, indent=2))
 
 
 def _mebibytes(text):
@@ -250,7 +270,18 @@ def _percentiles(values):
     } | {"max": ordered[-1], "count": len(ordered)}
 
 
-def summarize(samples, report):
+def summarize_phases(samples, reports, timeline):
+    """Summaries restricted to each phase's wall-clock window from the benchmark timeline."""
+    phases = []
+    for window in timeline:
+        start, end = window["start_epoch"], window["end_epoch"]
+        inside = [s for s in samples if start <= s.get("epoch", -1) < end]
+        reported = [r for r in reports if start <= r.get("at_epoch", -1) < end]
+        phases.append({"phase": window["phase"], "summary": summarize(inside, reported)})
+    return phases
+
+
+def summarize(samples, reports):
     def series(*path):
         values = []
         for entry in samples:
@@ -300,7 +331,7 @@ def summarize(samples, report):
         },
         "probes_ms": {name: _percentiles(series("probes", name, "ms")) for name in ("me", "sites")},
         "probe_failures": probe_failures,
-        "report_during_ingestion": report,
+        "reports_during_ingestion": reports,
     }
     if len(databases) >= 2:
         first, last = databases[0], databases[-1]
@@ -329,7 +360,8 @@ def main():
     parser.add_argument("--tenant", required=True)
     parser.add_argument("--organization", required=True)
     parser.add_argument("--report-request", type=Path, required=True)
-    parser.add_argument("--report-after", type=float, default=300)
+    parser.add_argument("--report-after", type=float, nargs="+", default=[300])
+    parser.add_argument("--timeline", type=Path, help="Phase windows written by the benchmark.")
     parser.add_argument("--interval", type=float, default=5)
     parser.add_argument("--stop-file", type=Path, required=True)
     parser.add_argument("--samples", type=Path, required=True)

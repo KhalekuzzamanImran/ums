@@ -4,8 +4,21 @@ param(
     [string]$RollbackImage = '',
     [ValidateSet(0, 1, 50, 500)]
     [int]$BenchmarkDevices = 0,
-    [ValidateRange(1, 20)]
+    # Fixed profile: number of 30 s sweeps (60 = 30 minutes; 2880 = 24 hours, which is a
+    # separately controlled operational soak). Overload profile: normal-phase sweeps.
+    [ValidateRange(1, 2880)]
     [int]$BenchmarkSweeps = 3,
+    # Fixed: --sweeps at the reference rate. Overload: normal, then twice the offered rate,
+    # then recovery, all against the same running stack (500 devices only).
+    [ValidateSet('Fixed', 'Overload')]
+    [string]$BenchmarkProfile = 'Fixed',
+    [ValidateRange(1, 60)]
+    [int]$OverloadMinutes = 5,
+    [ValidateRange(10, 240)]
+    [int]$RecoveryMinutes = 10,
+    # Bound on waiting for the backlog after the last tick (default 10 for Overload, 1 for Fixed).
+    [ValidateRange(0, 120)]
+    [int]$DrainLimitMinutes = -1,
     [ValidatePattern('^[a-z0-9]{1,16}$')]
     [string]$Instance,
     [ValidateRange(49152, 65535)]
@@ -49,6 +62,9 @@ function Get-AvailableMemoryKiB {
     return [long]$match.Matches[0].Groups[1].Value
 }
 if ($MultiController -and -not $BenchmarkDevices) { throw 'Specify a device count for v2 load.' }
+if ($BenchmarkProfile -eq 'Overload' -and (-not $MultiController -or $BenchmarkDevices -ne 500 -or $Admission)) {
+    throw 'The Overload profile needs -MultiController -BenchmarkDevices 500 and no -Admission.'
+}
 if ($Admission -and (-not $MultiController -or $BenchmarkDevices -ne 50)) {
     throw 'Admission qualification needs -MultiController -BenchmarkDevices 50 (five collectors).'
 }
@@ -378,6 +394,8 @@ select json_build_object(
     'numeric_total_bytes', total_bytes,
     'numeric_index_bytes', index_bytes,
     'persisted_numeric_observations', (select count(*) from telemetry_numeric),
+    'persisted_state_observations', (select count(*) from telemetry_state),
+    'edge_receipts', (select count(*) from edge_edgereceipt),
     'connections', (select count(*) from pg_stat_activity where datname=current_database())
 ) from hypertable_detailed_size('telemetry_numeric')
 '@
@@ -406,12 +424,22 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
                 $samplerStop = Join-Path $work 'sampler.stop'
                 $samplerRequest = Join-Path $work 'sampler-report.json'
                 $now = [DateTimeOffset]::UtcNow
+                # Load minutes after collector setup; reports are timed from the start of load.
+                $normalSeconds = 30 * $sweeps
+                $loadMinutes = [math]::Ceiling($normalSeconds / 60)
+                $reportAfter = @([math]::Min(300, [math]::Max(30, 15 * $sweeps)))
+                if ($BenchmarkProfile -eq 'Overload') {
+                    $loadMinutes += $OverloadMinutes + $RecoveryMinutes
+                    $reportAfter = @([math]::Floor($normalSeconds / 2), ($normalSeconds + 120),
+                        ($normalSeconds + 60 * $OverloadMinutes + 120))
+                }
+                $timelinePath = Join-Path $EvidenceDirectory "timeline-$count.json"
                 @{
                     definition_id = $fixture.definition
                     output_format = 'CSV'
                     parameters = @{
                         device = $fixture.device; metric = $fixture.metric
-                        start = $now.AddMinutes(-5).ToString('o'); end = $now.AddMinutes(30).ToString('o')
+                        start = $now.AddMinutes(-5).ToString('o'); end = $now.AddMinutes(30 + $loadMinutes).ToString('o')
                     }
                 } | ConvertTo-Json -Compress | Set-Content -LiteralPath $samplerRequest -Encoding ascii
                 $samplerArguments = @('run', '--locked', 'python', 'scripts/perf01_sampler.py',
@@ -420,14 +448,21 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
                     '--port', $HttpsPort, '--login-file', "`"$loginBody`"",
                     '--tenant', $fixture.tenant, '--organization', $fixture.organization,
                     '--report-request', "`"$samplerRequest`"",
-                    '--report-after', [math]::Min(300, [math]::Max(30, 15 * $sweeps)),
+                    '--report-after') + $reportAfter + @('--timeline', "`"$timelinePath`"",
                     '--stop-file', "`"$samplerStop`"",
                     '--samples', "`"$(Join-Path $EvidenceDirectory "sampler-$count.jsonl")`"",
                     '--summary', "`"$(Join-Path $EvidenceDirectory "sampler-$count-summary.json")`"")
                 $sampler = Start-Process -FilePath 'uv' -ArgumentList $samplerArguments -PassThru -NoNewWindow `
                     -RedirectStandardOutput (Join-Path $work 'sampler.out') -RedirectStandardError (Join-Path $work 'sampler.err')
             }
-            $samples = @(uv run --locked python $benchmarkScript --collectors $credentialPath --certificate $certificate --port $HttpsPort --devices $count --sweeps $sweeps)
+            $profileArguments = @()
+            if ($MultiController) {
+                $profileArguments = @('--profile', $BenchmarkProfile.ToLowerInvariant(),
+                    '--overload-minutes', $OverloadMinutes, '--recovery-minutes', $RecoveryMinutes,
+                    '--timeline', $timelinePath)
+                if ($DrainLimitMinutes -ge 0) { $profileArguments += @('--drain-limit-minutes', $DrainLimitMinutes) }
+            }
+            $samples = @(uv run --locked python $benchmarkScript --collectors $credentialPath --certificate $certificate --port $HttpsPort --devices $count --sweeps $sweeps @profileArguments)
             $loadExit = $LASTEXITCODE
             if ($sampler) {
                 New-Item -ItemType File -Force -Path $samplerStop | Out-Null
@@ -437,19 +472,45 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
                     throw "The PERF-01 sampler wrote no summary: $(Get-Content -Raw -LiteralPath (Join-Path $work 'sampler.err'))"
                 }
             }
+            $parsed = @($samples | ForEach-Object { ConvertFrom-Json -InputObject $_ })
+            $afterLoad = @{ resources = (& $stats); database = (& $dbSample); queues = (& $queueSample) }
+            $reconciliation = $null
+            $final = @($parsed | Where-Object { $_.PSObject.Properties.Name -contains 'reconciliation' }) | Select-Object -Last 1
+            if ($final) {
+                # End-to-end reconciliation: rows the database gained must equal the observations
+                # the receipts report as inserted, and the wrong-token batch must have no receipt.
+                $gained = ($afterLoad.database.persisted_numeric_observations + $afterLoad.database.persisted_state_observations) -
+                    ($beforeLoad.database.persisted_numeric_observations + $beforeLoad.database.persisted_state_observations)
+                $unauthorizedId = [string]$final.unauthorized_batch_id
+                if ($unauthorizedId -notmatch '^[0-9a-f-]{36}$') { throw 'Malformed unauthorized batch identifier.' }
+                $unauthorizedReceipts = [int]((Invoke-Compose @('exec', '-T', 'db', 'psql', '-U', 'ums', '-d', 'ums', '-Atc',
+                    "select count(*) from edge_edgereceipt where batch_id = '$unauthorizedId'")) -join '')
+                $reconciliation = [ordered]@{
+                    benchmark = $final.reconciliation
+                    database_rows_gained = $gained
+                    receipts_report_inserted = $final.reconciliation.persisted
+                    unauthorized_batch_receipts = $unauthorizedReceipts
+                    matches = ($gained -eq $final.reconciliation.persisted -and $unauthorizedReceipts -eq 0)
+                }
+            }
             $results['https_benchmark']["devices_$count"] = @{
+                profile = if ($MultiController) { $BenchmarkProfile } else { 'single-collector' }
+                reconciliation = $reconciliation
                 gunicorn = @{ workers = $WebConcurrency; threads = $GunicornThreads }
                 production_memory_limits = ($BenchmarkDevices -eq 500)
                 sampler = if ($sampler) { Get-Content -Raw -LiteralPath $summaryPath | ConvertFrom-Json } else { $null }
                 before = $beforeLoad
-                samples = @($samples | ForEach-Object { ConvertFrom-Json -InputObject $_ })
-                after = @{ resources = (& $stats); database = (& $dbSample); queues = (& $queueSample) }
+                samples = $parsed
+                after = $afterLoad
                 exit_code = $loadExit
             }
             New-Item -ItemType Directory -Force -Path $EvidenceDirectory | Out-Null
             $results['https_benchmark'] | ConvertTo-Json -Depth 10 |
                 Set-Content -LiteralPath (Join-Path $EvidenceDirectory 'https-benchmark.json') -Encoding utf8
             if ($loadExit -ne 0) { throw "The $count-device HTTPS benchmark failed." }
+            if ($reconciliation -and -not $reconciliation.matches) {
+                throw "Database reconciliation failed: gained $($reconciliation.database_rows_gained), receipts inserted $($reconciliation.receipts_report_inserted), wrong-token receipts $($reconciliation.unauthorized_batch_receipts)."
+            }
         }
         Remove-Item -LiteralPath $credentialPath
 
