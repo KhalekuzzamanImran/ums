@@ -27,6 +27,18 @@ garbage collection. Workers now close their own connections unconditionally.
 The batch promotes paginator, resource and unraisable warnings to errors.
 The latest 73-test owner run confirmed both warning fixes.
 
+## 2026-12-20 harness validation (no stack started)
+
+| Check | Source | Result |
+| --- | --- | --- |
+| `tests/test_perf01_harness.py` | `3fcfd4b` | 16 passed (9.4 s): schedule, backward-compatible CLI, phase windows and workload arithmetic, reconciliation, retry accounting, receipt mismatch, criteria, simulated quota or overload with retries, response lost after commit, `backlog_limit` abort, replay, wrong-token refusal, sampler phase summaries |
+| ruff check and format | `3fcfd4b` | Clean (backend and changed scripts) |
+| PowerShell parse and parameter validation | `3fcfd4b` | 0 parse errors; 7 invalid combinations refused before any start |
+| Linux helpers (`preflight.sh`, `watchdog.sh`, `collect-evidence.sh`, `pull-locked-images.sh`) | transfer package | `bash -n`; watchdog fail-closed, healthy and breach paths; evidence secret refusal and packaging |
+
+None of this is runtime qualification. The live sampler, Linux paths, Stage D
+profile and recovery catalog comparison have not executed.
+
 ## 2026-12-17 qualification (current source)
 
 Run under a 3 GiB host-memory watchdog; Docker VM page cache dropped every

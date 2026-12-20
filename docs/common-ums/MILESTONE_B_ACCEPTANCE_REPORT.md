@@ -5,7 +5,7 @@ closure. One mandatory stage remains open: PERF-01, the 500-device
 production-HTTPS performance workload. Until it passes, this report cannot
 support formal acceptance. Every other stage below has passing evidence.
 
-Prepared 2026-12-17. Updated the same day after the remaining harnesses
+Prepared 2026-12-17; harness completed 2026-12-20 (`3fcfd4b`), still unexecuted. Updated the same day after the remaining harnesses
 were executed, and again after the final PERF-01 preflight. That preflight
 failed and PERF-01 was not run, so this report is **not** submitted for
 formal acceptance. Evidence detail is in ACCEPTANCE_MATRIX.md, TEST_STRATEGY.md,
@@ -270,12 +270,25 @@ Final preflight on 2026-12-17 at 18:09–18:17:
   before load.
 - Evidence: `qualification-evidence/2026-12-17-perf01-preflight/`.
 
-Prepared for the dedicated host (`204e663`):
-- Run A: the production default, 4 workers × 2 threads, production memory
-  limits.
-- Run B: a 4 × 5 comparison.
-- Each run records every measurement listed in HANDOFF.
-- The pass criteria are the existing ones.
+Prepared for the dedicated host (`3fcfd4b`; RUNBOOK in the transfer package):
+
+| Stage | Purpose |
+| --- | --- |
+| A | 50-device smoke (Linux paths and sampler) |
+| B | 500 devices, 20 sweeps, production default 4 × 2 |
+| C | Same workload at 4 × 5, for the comparison |
+| D | One continuous run: 30 minutes normal (2,400,000 observations), 5 minutes at 2× (800,000 distinct observations, 2,666.67/s), at least 10 minutes recovery plus a bounded drain |
+| E | Admission on Linux |
+| F | Recovery with the catalog comparison |
+
+Stage D criteria:
+- The normal phase keeps the existing mandatory criteria.
+- Proposed criteria, awaiting owner approval: backpressure observed,
+  backlog drained, zero pending, exact reconciliation (receipts, offered,
+  database rows), and wrong-token refusal.
+- The client buffers in memory. It does not qualify the collector's
+  durable buffer (EDGE-C07, separate). A 24-hour soak is supported but not
+  authorized.
 
 Other notes:
 - The 1,673 obs/s workstation figure is service mode and does not satisfy
@@ -383,6 +396,10 @@ warnings. They were not changed.
 - The constraint, index and sequence comparison is implemented but not
   executed.
 - Linux execution of the launchers is not qualified.
+- The Stage D overload and recovery criteria beyond the existing PERF-01
+  criteria await owner approval.
+- Image identities used by the 2026-12-14 runs were not recorded. Those of
+  2026-12-17 are locked in `infrastructure/qualification/image-lock.json`.
 - Recovery evidence is small-scale; production-sized restore rate has not
   been measured.
 - Selective protocol removal is proven across processes, not in the browser.

@@ -10,6 +10,68 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
+## Checkpoint 2026-12-20: PERF-01 harness complete for Linux; transfer package v2
+
+Backend `3fcfd4b` (harness) plus a docs commit. Frontend `cffe9af`, vendor
+`55283ef` and collector `9fda14d` are unchanged. The first transfer package
+(`qualification-transfer/2026-12-20-common-ums-41785f0`) is preserved. The
+new package and its RUNBOOK are in `qualification-transfer/` under the final
+backend revision.
+
+**Harness (`3fcfd4b`)**, lightweight validation only; nothing is qualified:
+- `-BenchmarkSweeps` up to 2880.
+- `-BenchmarkProfile Overload`: normal → 2× → recovery → bounded drain, in
+  one continuous run on one stack.
+- Retry with stable batch IDs.
+- Observation reconciliation, both in the client and against the database.
+- Per-phase reports.
+- Sampler reports timed from the start of load. Previously its single
+  report ran during collector setup.
+- `infrastructure/qualification/image-lock.json`.
+
+**Stage D definition** (approved 2026-12-20):
+
+| Phase | Duration | Offered | Rate |
+| --- | --- | --- | --- |
+| Normal (the 30-minute continuous sustained run) | 60 sweeps × 30 s | 2,400,000 | 1,333.33/s |
+| Overload: distinct sweeps every 15 s from the same 500 devices | 5 min (20 ticks) | 800,000 | 2,666.67/s |
+| Recovery | ≥ 10 min (20 sweeps), then a drain bounded at 10 min | 800,000 | 1,333.33/s |
+
+Each tick is 80 batches of 500 observations. The total offered is 4,000,000
+unique observations.
+
+At the documented reference-run limits (per collector 60 requests and 24,000
+observations per minute; per tenant 120,000 observations per minute;
+concurrency 2), overload offers 32,000 per collector and 160,000 per tenant
+each minute. Admission therefore returns 429 until the next minute.
+Theoretical estimate, assuming the server keeps up:
+- admitted during overload: about 2,000/s;
+- backlog at the end of overload: about 200,000;
+- drain at the 8,000/min-per-collector headroom: about 5 minutes.
+
+**Criteria:**
+- Existing and mandatory, unchanged: the normal phase passes every PERF-01
+  criterion (≤ 30 s per sweep; zero 429, 503 or other errors; no
+  `backlog_limit`). Replay returns identical receipts and duplicate-only
+  fresh copies. The private report succeeds; teardown 0.
+- **Proposed, for owner approval** (the harness already enforces them as
+  failures):
+  - the overload phase produces at least one 429 or 503;
+  - overload and recovery have no unexpected status and no refused batch;
+  - the backlog clears within the recovery phase plus the drain limit;
+  - final pending is 0;
+  - reconciliation is exact: receipts inserted = offered unique = database
+    rows gained;
+  - the wrong-token batch is refused and has no receipt.
+- Missed intervals in overload and recovery are reported but are not
+  gating.
+
+**Engineering qualification, not an operational soak.** The client is
+synthetic and buffers in memory. It does not qualify the independent
+collector's durable buffer, which is EDGE-C07 (accelerated, qualified
+separately). A 24-hour soak (`-BenchmarkSweeps 2880`) is supported but is
+not authorized.
+
 ## Checkpoint 2026-12-17 (night): PERF-01 preflight failed; Linux procedure ready
 
 Backend `204e663` (frontend `cffe9af`, vendor `55283ef` and collector
@@ -134,7 +196,7 @@ Browser Track E prerequisites:
 Then:
 `UMS_QUALIFY_TRACK_E_BROWSER=1 EDGE_TEST_DISPOSABLE_REDIS_URL=redis://127.0.0.1:56379/0 UMS_TRACK_E_EVIDENCE=<private dir> pytest tests/test_track_e_browser.py`.
 
-### PERF-01 on a dedicated Linux host (procedure for `204e663`)
+### PERF-01 on a dedicated Linux host (procedure for `204e663`; superseded by the transfer-package RUNBOOK for `3fcfd4b`+)
 
 PERF-01 stays open until this produces passing evidence. The Linux code paths
 of the launchers have never run, so Linux compatibility is **not qualified**

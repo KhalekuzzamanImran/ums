@@ -199,7 +199,7 @@ Gates 3 and 4 have not started.
 | Collector task registration | `CELERY_IMPORTS` in `config/settings/base.py` | `tests/test_celery_registration.py`; run 8 | Qualified |
 | QUAL-04 migration and upgrade | `configuration.0005`; `tests/test_onboarding_migration.py` | `-Stage migration-upgrade` (`72c9a2e`) | Qualified; reversal drops onboarding evidence |
 | QUAL-05 backup and recovery | `scripts/qualify_recovery.ps1`, `compose.recovery.yml`, `scripts/recovery/driver.py` | Recovery run 1 (`72c9a2e`); current source `cd845e6` on 2026-12-17 (121 tables, 22 classes, PITR RTO 14.31 s) | Qualified on the disposable stack (isolated scale). Constraint, index and sequence comparison added in `204e663`, not yet executed |
-| PERF-01 ingestion performance | Set-based latest upsert in `apps/telemetry/services/ingestion.py`; `backend/benchmarks/test_reference_workload.py` | `-Stage ingestion` (17 passed); `-Stage performance` at 50 and 500 devices | Measured; full regression pending |
+| PERF-01 ingestion performance | Set-based latest upsert in `apps/telemetry/services/ingestion.py`; `backend/benchmarks/test_reference_workload.py`; production HTTPS harness `scripts/benchmark_multicontroller_https.py`, `scripts/perf01_sampler.py`, `qualify_production.ps1` profiles (`3fcfd4b`, unit-tested in `tests/test_perf01_harness.py`, not executed) | `-Stage ingestion` (17 passed); `-Stage performance` at 50 and 500 devices | Measured; full regression pending |
 
 The multi-controller working tree adds v2 BACnet admission in
 `apps/edge/admission.py` and grouped ingestion in `apps/edge/services.py`.

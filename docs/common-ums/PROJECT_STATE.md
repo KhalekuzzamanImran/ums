@@ -5,7 +5,21 @@ owner's commit includes the qualified Timescale history, utility period APIs,
 private report progress and the integration documentation. The Git index in
 this execution environment is read-only.
 
-## Current checkpoint (2026-12-17, night)
+## Current checkpoint (2026-12-20)
+
+The PERF-01 harness is complete for Linux execution (`3fcfd4b`):
+- a 30-minute continuous sustained run, and runs of up to 2880 sweeps;
+- a 500-device overload (2×) and recovery profile on one running stack;
+- reconciliation of every offered observation against receipts and the
+  database;
+- per-phase measurements;
+- a qualification image digest lock.
+
+Validation so far is unit tests and static checks only. A new verified
+transfer package is prepared; the 41785f0 package is preserved. PERF-01 and
+Milestone B remain open until the Linux runs pass. See HANDOFF.
+
+## Checkpoint (2026-12-17, night)
 
 PERF-01 preflights failed (5.98 GiB free against 7–8 GiB), and a 50-device
 smoke run was stopped by the launcher guard before load. No PERF-01
