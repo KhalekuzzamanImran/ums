@@ -1,0 +1,11 @@
+{% extends "console/base.html" %}{% block title %}Customers{% endblock %}
+{% block content %}
+<h1>Customers</h1>
+<form class="toolbar" method="get"><input name="q" value="{{ q }}" placeholder="Search name or email" aria-label="Search customers"><button class="secondary">Search</button>
+{% if perms.licensing.add_customer %}<a class="button" href="{% url 'console:customer_create' %}">New customer</a>{% endif %}</form>
+<table><thead><tr><th>Name</th><th>Contact</th><th>Status</th></tr></thead><tbody>
+{% for c in page %}<tr><td><a href="{% url 'console:customer' c.pk %}">{{ c.name }}</a></td><td>{{ c.contact_email }}</td>
+<td><span class="badge {{ c.active|yesno:'on,off' }}">{{ c.active|yesno:"Active,Inactive" }}</span></td></tr>
+{% empty %}<tr><td colspan="3" class="muted">No customers.</td></tr>{% endfor %}</tbody></table>
+{% include "console/_pager.html" %}
+{% endblock %}

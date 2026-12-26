@@ -1,0 +1,7 @@
+{% extends "console/base.html" %}{% block title %}Review request{% endblock %}
+{% block content %}
+<h1>Review online {{ queued.operation }} request</h1>
+<div class="card"><div>Customer: {{ queued.installation.customer.name }} · Installation: <a href="{% url 'console:installation' queued.installation.pk %}">{{ queued.installation }}</a></div>
+<div>Status: <span class="badge {{ queued.status }}">{{ queued.status }}</span> · Submitted {{ queued.created_at|date:"Y-m-d H:i" }} UTC</div><pre>{{ queued.raw }}</pre></div>
+{% if queued.status == "PENDING" %}<form method="post" class="card">{% csrf_token %}{% include "console/_form.html" %}<button>Submit decision</button></form>{% endif %}
+{% endblock %}

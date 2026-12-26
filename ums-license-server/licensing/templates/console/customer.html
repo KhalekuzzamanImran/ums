@@ -1,0 +1,12 @@
+{% extends "console/base.html" %}{% block title %}{{ customer.name }}{% endblock %}
+{% block content %}
+<h1>{{ customer.name }} <span class="badge {{ customer.active|yesno:'on,off' }}">{{ customer.active|yesno:"Active,Inactive" }}</span></h1>
+<div class="card"><div>Contact: {{ customer.contact_email|default:"—" }}</div>{% if customer.notes %}<p>{{ customer.notes|linebreaksbr }}</p>{% endif %}
+{% if perms.licensing.change_customer %}<a href="{% url 'console:customer_edit' customer.pk %}">Edit</a>{% endif %}</div>
+<h2>Installations</h2>
+{% if perms.licensing.add_installation %}<p><a class="button" href="{% url 'console:installation_create' customer.pk %}">Register installation</a></p>{% endif %}
+<table><thead><tr><th>Label</th><th>Installation ID</th><th>Tenant ID</th><th>Status</th></tr></thead><tbody>
+{% for i in installations %}<tr><td><a href="{% url 'console:installation' i.pk %}">{{ i.label|default:"(unlabelled)" }}</a></td><td><code>{{ i.installation_id }}</code></td><td><code>{{ i.tenant_id }}</code></td>
+<td><span class="badge {{ i.active|yesno:'on,off' }}">{{ i.active|yesno:"Active,Inactive" }}</span></td></tr>
+{% empty %}<tr><td colspan="4" class="muted">No installations.</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

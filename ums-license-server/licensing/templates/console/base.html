@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Vendor licensing{% endblock %} · UMS vendor console</title>
+<style>
+:root{--fg:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f8fafc;--accent:#2563eb;--bad:#b91c1c;--ok:#15803d}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,sans-serif;color:var(--fg);background:var(--bg)}
+header{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:center;padding:.6rem 1.25rem;background:#fff;border-bottom:1px solid var(--line)}
+header strong{margin-right:1rem}header nav{display:flex;flex-wrap:wrap;gap:.75rem}header .who{margin-left:auto;color:var(--muted)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+main{max-width:1200px;margin:0 auto;padding:1.25rem}
+h1{font-size:1.35rem;margin:.25rem 0 1rem}h2{font-size:1.05rem;margin:1.5rem 0 .5rem}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line)}
+th,td{text-align:left;padding:.45rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;color:var(--muted);font-size:12px;text-transform:uppercase}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:1rem;margin-bottom:1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.75rem}
+.stat b{display:block;font-size:1.6rem}.muted{color:var(--muted)}
+.badge{display:inline-block;padding:0 .45rem;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+.CURRENT,.ISSUED,.on{color:var(--ok);border-color:#bbf7d0}.EXPIRED,.REJECTED,.DENIED,.CONFLICT,.off{color:var(--bad);border-color:#fecaca}
+form.inline{display:inline}button,.button{font:inherit;padding:.35rem .8rem;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
+button.secondary{background:#fff;color:var(--accent)}button.danger{background:#fff;color:var(--bad);border-color:var(--bad)}
+input,select,textarea{font:inherit;padding:.35rem;border:1px solid #cbd5e1;border-radius:6px;max-width:100%}textarea{width:100%;font-family:ui-monospace,monospace}
+.field{margin-bottom:.75rem}.field label{display:block;font-weight:600}.helptext{color:var(--muted);font-size:12px}
+.errorlist{color:var(--bad);padding-left:1rem}.messages{list-style:none;padding:0}.messages li{padding:.5rem;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px}
+pre,code{font-family:ui-monospace,monospace;font-size:12px}pre{background:#0f172a;color:#e2e8f0;padding:.75rem;border-radius:6px;overflow:auto}
+.toolbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;margin-bottom:.75rem}
+@media (max-width:700px){th:nth-child(n+4),td:nth-child(n+4){display:none}}
+</style>
+</head>
+<body>
+{% if user.is_authenticated %}
+<header>
+  <strong>UMS vendor console</strong>
+  <nav aria-label="Console">
+    <a href="{% url 'console:home' %}">Overview</a>
+    {% if perms.licensing.view_customer %}<a href="{% url 'console:customers' %}">Customers</a>{% endif %}
+    {% if perms.licensing.view_productmodule %}<a href="{% url 'console:catalog' %}">Catalog</a>{% endif %}
+    {% if perms.licensing.view_entitlementplan %}<a href="{% url 'console:plans' %}">Plans</a>{% endif %}
+    {% if perms.licensing.view_issuance %}<a href="{% url 'console:licenses' %}">Licenses</a>{% endif %}
+    {% if perms.licensing.sign_license %}<a href="{% url 'console:activate' %}">Activate / renew</a>{% endif %}
+    {% if perms.licensing.view_onlineactivationrequest %}<a href="{% url 'console:online' %}">Online requests</a>{% endif %}
+    {% if perms.licensing.view_activationrecord %}<a href="{% url 'console:activations' %}">Activation history</a>{% endif %}
+    {% if perms.licensing.view_signingkey %}<a href="{% url 'console:keys' %}">Signing keys</a>{% endif %}
+    {% if perms.licensing.view_apicredential %}<a href="{% url 'console:credentials' %}">API credentials</a>{% endif %}
+    {% if perms.licensing.view_auditevent %}<a href="{% url 'console:audit' %}">Audit</a>{% endif %}
+  </nav>
+  <span class="who">{{ user.get_username }}
+    <form class="inline" method="post" action="{% url 'console:logout' %}">{% csrf_token %}<button class="secondary">Sign out</button></form>
+  </span>
+</header>
+{% endif %}
+<main>
+{% if messages %}<ul class="messages">{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{% extends "console/base.html" %}{% block title %}Overview{% endblock %}
+{% block content %}
+<h1>Overview</h1>
+<div class="grid">
+<div class="card stat"><span class="muted">Active customers</span><b>{{ counts.customers }}</b></div>
+<div class="card stat"><span class="muted">Active installations</span><b>{{ counts.installations }}</b></div>
+<div class="card stat"><span class="muted">Active plans</span><b>{{ counts.plans }}</b></div>
+<div class="card stat"><span class="muted">Licenses issued</span><b>{{ counts.issued }}</b></div>
+<div class="card stat"><span class="muted">Pending online requests</span><b>{{ counts.pending }}</b></div>
+</div>
+{% if perms.licensing.view_signingkey %}
+<h2>Signer</h2>
+<div class="card">{% if signer %}Mounted key <code>{{ signer.key_id }}</code>, fingerprint <code>{{ signer.fingerprint }}</code>.
+{% else %}<span class="badge off">Unavailable</span> No signing key is mounted; issuance answers 503 until one is.{% endif %}</div>
+{% endif %}
+{% if perms.licensing.view_issuance %}
+<h2>Current licenses expiring within 30 days</h2>
+{% if expiring %}<table><thead><tr><th>Customer</th><th>Installation</th><th>Sequence</th><th>Expires (UTC)</th></tr></thead><tbody>
+{% for i in expiring %}<tr><td>{{ i.installation.customer.name }}</td><td><a href="{% url 'console:installation' i.installation.pk %}">{{ i.installation }}</a></td>
+<td><a href="{% url 'console:license' i.pk %}">{{ i.sequence }}</a></td><td>{{ i.expires|date:"Y-m-d H:i" }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="muted">None.</p>{% endif %}
+{% endif %}
+{% endblock %}

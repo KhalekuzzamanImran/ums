@@ -1,0 +1,6 @@
+{% extends "console/base.html" %}{% block title %}Activate or renew{% endblock %}
+{% block content %}
+<h1>Offline activation and renewal</h1>
+<p class="muted">The request's operation (<code>activate</code> or <code>renew</code>) and last sequence must match vendor history. Resubmitting this form returns the same document.</p>
+<form method="post" class="card">{% csrf_token %}{% include "console/_form.html" %}<button>Issue signed response</button></form>
+{% endblock %}

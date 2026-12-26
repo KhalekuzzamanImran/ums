@@ -1,0 +1,33 @@
+{% extends "console/base.html" %}{% block title %}Installation{% endblock %}
+{% block content %}
+<h1>{{ installation }} <span class="badge {{ installation.active|yesno:'on,off' }}">{{ installation.active|yesno:"Active,Inactive" }}</span></h1>
+<div class="card">
+<div>Customer: <a href="{% url 'console:customer' installation.customer.pk %}">{{ installation.customer.name }}</a></div>
+<div>Installation ID: <code>{{ installation.installation_id }}</code></div><div>Tenant ID: <code>{{ installation.tenant_id }}</code></div>
+{% if perms.licensing.change_installation %}<a href="{% url 'console:installation_edit' installation.pk %}">Edit</a>{% endif %}
+</div>
+{% if issuances is not None %}
+<h2>License history</h2>
+<table><thead><tr><th>Sequence</th><th>State</th><th>Plan</th><th>Expires (UTC)</th><th>Key</th><th>Operator</th><th>Issued</th></tr></thead><tbody>
+{% for i in issuances %}<tr><td><a href="{% url 'console:license' i.pk %}">{{ i.sequence }}</a></td><td><span class="badge {{ i.state }}">{{ i.state }}</span></td><td>{{ i.plan.name }}</td>
+<td>{{ i.expires|date:"Y-m-d H:i" }}</td><td><code>{{ i.key_id }}</code></td><td>{{ i.operator }}</td><td>{{ i.created_at|date:"Y-m-d H:i" }}</td></tr>
+{% empty %}<tr><td colspan="7" class="muted">No licenses issued.</td></tr>{% endfor %}</tbody></table>
+{% endif %}
+<h2>Activation attempts</h2>
+<table><thead><tr><th>When</th><th>Operation</th><th>Outcome</th><th>Operator</th></tr></thead><tbody>
+{% for a in activations %}<tr><td>{{ a.created_at|date:"Y-m-d H:i" }}</td><td>{{ a.operation }}</td><td><span class="badge {{ a.outcome }}">{{ a.outcome }}</span></td><td>{{ a.operator }}</td></tr>
+{% empty %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}</tbody></table>
+<h2>Online requests</h2>
+<table><thead><tr><th>Submitted</th><th>Operation</th><th>Status</th></tr></thead><tbody>
+{% for r in online %}<tr><td>{{ r.created_at|date:"Y-m-d H:i" }}</td><td>{{ r.operation }}</td><td><span class="badge {{ r.status }}">{{ r.status }}</span></td></tr>
+{% empty %}<tr><td colspan="3" class="muted">None.</td></tr>{% endfor %}</tbody></table>
+<h2>Installation credentials</h2>
+<p class="muted">Used by the installation to submit online activation requests for vendor review.</p>
+<table><thead><tr><th>Created</th><th>By</th><th>Last used</th><th>Status</th></tr></thead><tbody>
+{% for c in credentials %}<tr><td>{{ c.created_at|date:"Y-m-d H:i" }}</td><td>{{ c.created_by }}</td><td>{{ c.last_used_at|date:"Y-m-d H:i"|default:"—" }}</td>
+<td>{% if c.active %}<span class="badge on">Active</span>{% if perms.licensing.change_installationcredential %}
+<form class="inline" method="post" action="{% url 'console:installation_credential_revoke' c.pk %}">{% csrf_token %}<button class="danger">Revoke</button></form>{% endif %}
+{% else %}<span class="badge off">Revoked</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}</tbody></table>
+{% if perms.licensing.add_installationcredential %}<form method="post" action="{% url 'console:installation_credential' installation.pk %}" style="margin-top:.5rem">{% csrf_token %}<button class="secondary">Create installation credential</button></form>{% endif %}
+{% endblock %}
