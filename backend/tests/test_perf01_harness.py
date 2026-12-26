@@ -6,6 +6,7 @@ reconciliation of ``scripts/benchmark_multicontroller_https.py``, the phase summ
 enforces a quota and loses responses after committing.
 """
 
+import json
 import sys
 import threading
 import time
@@ -147,6 +148,7 @@ def test_evaluate_applies_existing_and_overload_criteria():
         "missed_intervals": 0,
         "http_429": 0,
         "http_503": 0,
+        "admission_quota_429": 0,
         "refused_batches": 0,
         "unexpected": [],
         "drain_seconds": None,
@@ -164,13 +166,13 @@ def test_evaluate_applies_existing_and_overload_criteria():
     failures = bench.evaluate(
         "overload", {"normal": clean, "overload": clean, "recovery": clean}, reconciled, replay
     )
-    assert "overload: backpressure was not triggered" in failures
+    assert "overload: admission quota backpressure was not demonstrated" in failures
     assert "recovery: backlog did not drain within the drain limit" in failures
     passing = bench.evaluate(
         "overload",
         {
             "normal": clean,
-            "overload": {**clean, "http_429": 12},
+            "overload": {**clean, "http_429": 12, "admission_quota_429": 12},
             "recovery": {**clean, "drain_seconds": 180.0},
         },
         reconciled,
@@ -186,15 +188,34 @@ def test_evaluate_applies_existing_and_overload_criteria():
 # ----------------------------------------------------------------------- simulation
 
 
-class FakeServer:
-    """Idempotent receipts per batch id, duplicate detection per observation, a quota
-    per collector per window, and responses lost after commit for chosen batches."""
+def envelope(status, detail):
+    return json.dumps(
+        {"error": {"status_code": status, "details": {"detail": detail}, "request_id": None}}
+    ).encode()
 
-    def __init__(self, quota=None, window=1.0, lose=(), stall=0.0):
+
+THROTTLED = "Request was throttled. Expected available in {} seconds."
+UNAVAILABLE = "Ingestion admission is temporarily unavailable. Expected available in 2 seconds."
+
+
+class FakeServer:
+    """Follows the real admission contract on a short window: fixed wall-clock windows
+    counted per collector and tenant at admission time (retries included), a 429 envelope
+    whose Retry-After points at the end of the window, idempotent receipts per batch id,
+    duplicate detection per observation, and responses lost after commit for chosen
+    batches. ``fault`` makes it answer as a failing proxy or failing admission store."""
+
+    def __init__(self, quota=None, window=2, lose=(), stall=0.0, fault=None):
         self.lock = threading.Lock()
         self.receipts, self.seen, self.used = {}, set(), {}
         self.quota, self.window, self.lose, self.stall = quota, window, set(lose), stall
+        self.fault = fault
         self.calls = 0
+        self.limits = (10**6, quota or 10**9, 10**9)
+
+    def answer(self, status, body, content_type="application/json", retry_after=None):
+        shape = bench.describe_response(status, content_type, body)
+        return status, retry_after, None, shape
 
     def deliver(self, collector, payload):
         if self.stall:
@@ -202,17 +223,23 @@ class FakeServer:
         with self.lock:
             self.calls += 1
             if collector["token"] != "good":  # noqa: S105 - synthetic fake-server token
-                return 403, None, None
+                return self.answer(403, envelope(403, "Invalid collector credential."))
+            if self.fault == "proxy":
+                html = b"<html><center><h1>503 Service Temporarily Unavailable</h1></center></html>"
+                return self.answer(503, html, "text/html")
+            if self.fault == "store":
+                return self.answer(503, envelope(503, UNAVAILABLE), retry_after=2.0)
             batch_id = payload["batch_id"]
-            if batch_id in self.receipts:
-                return 200, None, self.receipts[batch_id]
             count = bench.observation_count(payload)
             if self.quota is not None:
-                window = int(time.monotonic() / self.window)
-                key = (collector["id"], window)
+                seconds = int(time.time())
+                key = (collector["id"], seconds // self.window)
                 if self.used.get(key, 0) + count > self.quota:
-                    return 429, 0.01, None
+                    wait = self.window - seconds % self.window
+                    return self.answer(429, envelope(429, THROTTLED.format(wait)), retry_after=wait)
                 self.used[key] = self.used.get(key, 0) + count
+            if batch_id in self.receipts:
+                return 200, None, self.receipts[batch_id], None
             observations = [
                 (o["point_id"], o["observed_at"])
                 for g in payload["groups"]
@@ -225,7 +252,7 @@ class FakeServer:
             if batch_id in self.lose:
                 self.lose.discard(batch_id)
                 raise ConnectionResetError("response lost after commit")
-            return 200, None, result
+            return 200, None, result, None
 
 
 def simulate(server, ticks, collectors=2, strict=frozenset({"normal"}), drain=20.0):
@@ -245,6 +272,7 @@ def simulate(server, ticks, collectors=2, strict=frozenset({"normal"}), drain=20
         drain_limit=drain,
         emit=events.append,
     )
+    bench.attribute(ledger.attempts, server.limits, window=server.window)
     return ledger, outcome, events
 
 
@@ -258,17 +286,19 @@ def compressed(profile_counts, step):
 
 
 def test_overload_retries_with_stable_ids_and_reconciles_without_loss():
-    server = FakeServer(quota=160, window=1.0)  # two 80-observation batches per window
-    ticks = compressed([("normal", 2, 2), ("overload", 6, 1), ("recovery", 3, 2)], step=0.25)
+    server = FakeServer(quota=480, window=2)  # 240/s per collector: normal 160/s, overload 320/s
+    # Some 2 s window always holds >= 8 ticks (640 observations; quota 480) at any alignment.
+    ticks = compressed([("normal", 2, 2), ("overload", 16, 1), ("recovery", 3, 2)], step=0.25)
     ledger, outcome, events = simulate(server, ticks)
     result = ledger.reconcile()
     assert outcome["aborted"] is None and events == []
     assert result["pending"] == 0 and result["reconciled"]
-    assert result["persisted"] == result["offered_unique"] == 11 * 2 * 80
+    assert result["persisted"] == result["offered_unique"] == 21 * 2 * 80
     assert result["duplicates_in_receipts"] == 0
     assert result["retry_attempts"] > 0
     overload = bench.phase_report(ledger, ticks, "overload")
     assert overload["http_429"] > 0 and overload["unexpected"] == []
+    assert overload["admission_quota_429"] == overload["http_429"]
     assert outcome["drain_seconds"] is not None
 
 
@@ -288,7 +318,8 @@ def test_a_response_lost_after_commit_is_retried_without_double_counting(monkeyp
     assert result["reconciled"] and result["pending"] == 0
     assert result["persisted"] == 3 * 2 * 80
     assert result["retry_attempts"] == 1
-    assert bench.phase_report(ledger, ticks, "normal")["unexpected"] == ["ConnectionResetError"]
+    unexpected = bench.phase_report(ledger, ticks, "normal")["unexpected"]
+    assert unexpected == ["transport:ConnectionResetError"]
 
 
 def test_a_backed_up_normal_sweep_aborts_with_backlog_limit():

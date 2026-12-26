@@ -84,6 +84,25 @@ function New-Secret {
     return $buffer
 }
 
+function Invoke-EventsCanary {
+    param([string]$Moment)
+    # A short-lived container labelled with the project proves the docker events stream is
+    # capturing at this moment. The analyzer requires the start and end canaries.
+    & docker run --rm --name "$project-events-canary-$Moment" --network none --entrypoint true `
+        --label "com.docker.compose.project=$project" --label 'common-ums.qualification=events-canary' `
+        'redis:7-alpine' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "The docker events canary ($Moment) could not run." }
+}
+
+function Save-ContainerInspection {
+    param([string]$Path)
+    $ids = @(Invoke-Compose @('ps', '-aq') | Where-Object { $_ })
+    if ($ids.Count -eq 0) { throw 'No project containers to inspect.' }
+    $inspected = & docker inspect @ids
+    if ($LASTEXITCODE -ne 0) { throw 'docker inspect failed.' }
+    ($inspected -join "`n") | Set-Content -LiteralPath $Path -Encoding utf8
+}
+
 function Invoke-Https {
     param([string]$Path, [string[]]$Extra = @())
     $output = & $curl -sS --connect-timeout 3 --max-time 30 --cacert $certificate @connect -o - -w "`n%{http_code}" @Extra "$https$Path"
@@ -119,6 +138,7 @@ $work = Join-Path ([IO.Path]::GetTempPath()) "common-ums-production-work.$([Guid
 $script:envFile = Join-Path $work 'ums.env'
 $certificate = Join-Path $work 'tls/fullchain.pem'
 $ownsProject = $false
+$eventsProcess = $null
 try {
     $existing = @(& docker ps -aq --filter "label=com.docker.compose.project=$project")
     if ($LASTEXITCODE -ne 0) { throw 'Could not verify qualification project ownership.' }
@@ -456,11 +476,30 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
                     -RedirectStandardOutput (Join-Path $work 'sampler.out') -RedirectStandardError (Join-Path $work 'sampler.err')
             }
             $profileArguments = @()
+            $eventsProcess = $null
             if ($MultiController) {
+                # The limits match EDGE_INGESTION_* above for every non-admission run; the
+                # benchmark attributes each 429 against them.
                 $profileArguments = @('--profile', $BenchmarkProfile.ToLowerInvariant(),
                     '--overload-minutes', $OverloadMinutes, '--recovery-minutes', $RecoveryMinutes,
-                    '--timeline', $timelinePath)
+                    '--timeline', $timelinePath, '--admission-limits', '60,24000,120000',
+                    '--attempts-log', (Join-Path $EvidenceDirectory "attempts-$count.jsonl"))
                 if ($DrainLimitMinutes -ge 0) { $profileArguments += @('--drain-limit-minutes', $DrainLimitMinutes) }
+                # Infrastructure evidence for the whole load window, captured before cleanup.
+                # Stage E's deliberate faults run in admission mode and never reach this block.
+                $infraRaw = Join-Path $work "infrastructure-$count"
+                New-Item -ItemType Directory -Force -Path $infraRaw | Out-Null
+                $eventsArguments = @('events', '--format', '"{{json .}}"', '--filter', 'type=container',
+                    '--filter', "label=com.docker.compose.project=$project")
+                foreach ($kind in 'oom', 'die', 'kill', 'stop', 'start', 'restart', 'health_status') {
+                    $eventsArguments += @('--filter', "event=$kind")
+                }
+                $eventsProcess = Start-Process -FilePath 'docker' -ArgumentList $eventsArguments -PassThru -NoNewWindow `
+                    -RedirectStandardOutput (Join-Path $infraRaw 'events.jsonl') -RedirectStandardError (Join-Path $infraRaw 'events.err')
+                Start-Sleep -Seconds 2
+                Invoke-EventsCanary 'start'
+                $loadStarted = [DateTimeOffset]::UtcNow
+                Save-ContainerInspection (Join-Path $infraRaw 'inspect-before.json')
             }
             $samples = @(uv run --locked python $benchmarkScript --collectors $credentialPath --certificate $certificate --port $HttpsPort --devices $count --sweeps $sweeps @profileArguments)
             $loadExit = $LASTEXITCODE
@@ -471,6 +510,32 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
                 if (-not (Test-Path -LiteralPath $summaryPath)) {
                     throw "The PERF-01 sampler wrote no summary: $(Get-Content -Raw -LiteralPath (Join-Path $work 'sampler.err'))"
                 }
+            }
+            $infrastructure = $null
+            $infraExit = 0
+            if ($eventsProcess) {
+                Invoke-EventsCanary 'end'
+                Start-Sleep -Seconds 2
+                $eventsAlive = -not $eventsProcess.HasExited
+                if ($eventsAlive) { Stop-Process -Id $eventsProcess.Id -Force }
+                Save-ContainerInspection (Join-Path $infraRaw 'inspect-after.json')
+                $since = $loadStarted.AddSeconds(-5).ToString('o')
+                foreach ($service in 'api', 'db', 'redis', 'proxy') {
+                    $serviceLog = Invoke-Compose @('logs', '--no-color', '--timestamps', '--since', $since, $service) -AllowFailure
+                    if ($LASTEXITCODE -eq 0) {
+                        ($serviceLog -join "`n") | Set-Content -LiteralPath (Join-Path $infraRaw "$service.log") -Encoding utf8
+                    }
+                }
+                $readyAfter = (Invoke-Https '/health/ready/').Status
+                $infraJson = Join-Path $EvidenceDirectory "infrastructure-$count.json"
+                uv run --locked python scripts/perf01_infrastructure.py --raw $infraRaw `
+                    --samples (Join-Path $EvidenceDirectory "sampler-$count.jsonl") --workers $WebConcurrency `
+                    --ready-status $readyAfter --events-alive $(if ($eventsAlive) { 'true' } else { 'false' }) `
+                    --logs-out (Join-Path $EvidenceDirectory "infrastructure-$count") --output $infraJson | Out-Null
+                $infraExit = $LASTEXITCODE
+                $infrastructure = if (Test-Path -LiteralPath $infraJson) {
+                    Get-Content -Raw -LiteralPath $infraJson | ConvertFrom-Json
+                } else { 'no infrastructure evidence written' }
             }
             $parsed = @($samples | ForEach-Object { ConvertFrom-Json -InputObject $_ })
             $afterLoad = @{ resources = (& $stats); database = (& $dbSample); queues = (& $queueSample) }
@@ -496,6 +561,7 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
             $results['https_benchmark']["devices_$count"] = @{
                 profile = if ($MultiController) { $BenchmarkProfile } else { 'single-collector' }
                 reconciliation = $reconciliation
+                infrastructure = $infrastructure
                 gunicorn = @{ workers = $WebConcurrency; threads = $GunicornThreads }
                 production_memory_limits = ($BenchmarkDevices -eq 500)
                 sampler = if ($sampler) { Get-Content -Raw -LiteralPath $summaryPath | ConvertFrom-Json } else { $null }
@@ -508,6 +574,12 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
             $results['https_benchmark'] | ConvertTo-Json -Depth 10 |
                 Set-Content -LiteralPath (Join-Path $EvidenceDirectory 'https-benchmark.json') -Encoding utf8
             if ($loadExit -ne 0) { throw "The $count-device HTTPS benchmark failed." }
+            if ($infraExit -eq 3) {
+                throw "Infrastructure evidence is incomplete; the run cannot qualify (see infrastructure-$count.json)."
+            }
+            if ($infraExit -ne 0) {
+                throw "Infrastructure failure during the load window (see infrastructure-$count.json)."
+            }
             if ($reconciliation -and -not $reconciliation.matches) {
                 throw "Database reconciliation failed: gained $($reconciliation.database_rows_gained), receipts inserted $($reconciliation.receipts_report_inserted), wrong-token receipts $($reconciliation.unauthorized_batch_receipts)."
             }
@@ -686,6 +758,9 @@ print(json.dumps({queue: broker.llen(queue) for queue in queues}))
     }
     throw
 } finally {
+    if ($eventsProcess -and -not $eventsProcess.HasExited) {
+        Stop-Process -Id $eventsProcess.Id -Force -ErrorAction SilentlyContinue  # never leave docker events running
+    }
     $teardownExit = 0
     if ($ownsProject) {
         & docker compose -p $project -f $composeFile --env-file $script:envFile --profile migrate --profile backup down -v --remove-orphans

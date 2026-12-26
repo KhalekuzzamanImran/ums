@@ -38,6 +38,22 @@ INTERVAL = 30.0  # collection interval in seconds; every tick's acknowledgment d
 OVERLOAD_INTERVAL = 15.0  # two distinct sweeps per collection interval: twice the rate
 BATCH_LIMIT = 500
 
+# Response attribution. The batch endpoint answers 429 (DRF ``Throttled``) and 503
+# (``EdgeAdmissionUnavailable``) inside the API error envelope
+# {"error": {"status_code": N, "details": {"detail": "..."}, "request_id": ...}}. The DRF
+# handler does not serialize the error code, so the detail text, envelope and Retry-After
+# are the structured markers. Response bodies are never stored, only their description.
+THROTTLED_DETAIL = "Request was throttled."
+UNAVAILABLE_DETAIL = "Ingestion admission is temporarily unavailable."
+UNAVAILABLE_RETRY_AFTER = 2  # EdgeAdmissionUnavailable(wait=2)
+REFERENCE_LIMITS = (60, 24_000, 120_000)  # requests, collector and tenant observations/min
+ADMISSION_WINDOW = 60  # apps/edge/admission.py: fixed wall-clock minute (Redis TIME)
+LEASE_SECONDS = 120.0  # apps/edge/admission.py LEASE_MS
+CLOCK_TOLERANCE = 0.5  # loopback client and Redis share the host kernel clock
+EXPECTED_CLASSES = {
+    "accepted", "admission_quota", "admission_concurrency", "admission_unavailable_expected",
+}  # fmt: skip
+
 
 def batches(configurations, timestamp):
     groups = []
@@ -136,7 +152,7 @@ class Ledger:
 
     batches: dict = field(default_factory=dict)
     open: dict = field(default_factory=dict)  # unsettled batches only
-    attempts: list = field(default_factory=list)  # (phase, tick, status, milliseconds)
+    attempts: list = field(default_factory=list)  # one dict per delivery attempt
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def offer(self, batch):
@@ -146,11 +162,20 @@ class Ledger:
             self.batches[batch.batch_id] = batch
             self.open[batch.batch_id] = batch
 
-    def attempt(self, batch_id, status, milliseconds):
+    def attempt(self, batch_id, status, milliseconds, *, started=None, ended=None,
+                retry_after=None, shape=None, receipt=False):  # fmt: skip
+        """Record one attempt. Times are wall-clock epochs; ``shape`` describes the response."""
+        ended = time.time() if ended is None else ended
+        started = ended - milliseconds / 1000 if started is None else started
         with self.lock:
             batch = self.batches[batch_id]
             batch.attempts += 1
-            self.attempts.append((batch.phase, batch.tick, status, milliseconds))
+            self.attempts.append({
+                "batch_id": batch_id, "phase": batch.phase, "tick": batch.tick,
+                "collector": batch.collector, "observations": batch.observations,
+                "status": status, "t0": started, "t1": ended, "ms": milliseconds,
+                "retry_after": retry_after, "shape": shape, "receipt": receipt,
+            })  # fmt: skip
 
     def acknowledge(self, batch_id, receipt, now):
         with self.lock:
@@ -208,6 +233,129 @@ class Ledger:
         }
 
 
+def describe_response(status, content_type, body):
+    """Body-free description of a response: content type, size and envelope markers."""
+    media = (content_type or "").split(";")[0].strip().lower()[:60]
+    shape = {"content_type": media, "bytes": len(body or b""), "envelope": False, "detail": None}
+    if media != "application/json":
+        return shape
+    try:
+        data = json.loads(body)
+    except (ValueError, UnicodeDecodeError):
+        return shape
+    error = data.get("error") if isinstance(data, dict) else None
+    if not isinstance(error, dict) or error.get("status_code") != status:
+        return shape
+    details = error.get("details")
+    detail = details.get("detail") if isinstance(details, dict) else None
+    if not isinstance(detail, str):
+        return shape
+    shape["envelope"] = True
+    if detail.startswith(THROTTLED_DETAIL):
+        shape["detail"] = "throttled"
+    elif detail.startswith(UNAVAILABLE_DETAIL):
+        shape["detail"] = "admission_unavailable"
+    else:
+        shape["detail"] = "other"
+    return shape
+
+
+def _candidate_windows(attempt, window):
+    low = math.floor((attempt["t0"] - CLOCK_TOLERANCE) / window)
+    high = math.floor((attempt["t1"] + CLOCK_TOLERANCE) / window)
+    return range(low, high + 1)
+
+
+def _boundary_consistent(attempt, index, window):
+    """Admission returns Retry-After = window - (Redis seconds mod window)."""
+    wait = attempt["retry_after"]
+    if wait is None or wait != int(wait) or not 1 <= wait <= window:
+        return False
+    first = math.floor(attempt["t0"] - CLOCK_TOLERANCE)
+    last = math.floor(attempt["t1"] + CLOCK_TOLERANCE)
+    return any(
+        second // window == index and window - second % window == wait
+        for second in range(first, last + 1)
+    )
+
+
+def attribute(attempts, limits=REFERENCE_LIMITS, *, window=ADMISSION_WINDOW,
+              unavailable_expected=False):  # fmt: skip
+    """Classify every attempt in place (``attempt["class"]``) and return the counts.
+
+    A 429 is admission quota backpressure only when its Retry-After points at the end of
+    the admission window it was decided in, and an upper bound of what that window had
+    already admitted (every non-429 attempt that may have been admitted in it before the
+    429 was answered) plus this batch exceeds a configured limit. A 429 with Retry-After 1
+    is admission concurrency only if this collector abandoned an attempt within the lease
+    time, since one sender per collector never overlaps its own requests otherwise. Any
+    other 429 (for example the anonymous-source throttle) is unattributed. A 503 is
+    expected only in an explicitly approved scenario; none exists for PERF-01, because
+    EdgeAdmissionUnavailable also covers Redis, database and lease failures.
+    """
+    requests_limit, collector_limit, tenant_limit = limits
+    buckets = {}
+    for attempt in attempts:
+        if attempt["status"] != 429:
+            for index in _candidate_windows(attempt, window):
+                buckets.setdefault(index, []).append(attempt)
+    counts = {}
+    for attempt in attempts:
+        attempt["class"] = _classify(
+            attempt, attempts, buckets, limits=(requests_limit, collector_limit, tenant_limit),
+            window=window, unavailable_expected=unavailable_expected,
+        )  # fmt: skip
+        counts[attempt["class"]] = counts.get(attempt["class"], 0) + 1
+    return counts
+
+
+def _classify(attempt, attempts, buckets, *, limits, window, unavailable_expected):
+    status, shape = attempt["status"], attempt.get("shape")
+    if isinstance(status, str):
+        return f"transport:{status}"
+    if status == 200:
+        return "accepted" if attempt.get("receipt") else "http_200_without_receipt"
+    if status not in (429, 503):
+        return f"http_{status}"
+    if shape is None:
+        return f"unattributed_{status}:missing_response_evidence"
+    if status == 503:
+        if (shape["envelope"] and shape["detail"] == "admission_unavailable"
+                and attempt["retry_after"] == UNAVAILABLE_RETRY_AFTER):  # fmt: skip
+            if unavailable_expected:
+                return "admission_unavailable_expected"
+            return "admission_unavailable_unapproved"
+        return "proxy_or_unknown_503"
+    if not (shape["envelope"] and shape["detail"] == "throttled"):
+        return "malformed_429"
+    for index in _candidate_windows(attempt, window):
+        if _boundary_consistent(attempt, index, window) and _quota_reached(
+            attempt, buckets.get(index, ()), limits
+        ):
+            return "admission_quota"
+    if attempt["retry_after"] == 1 and any(
+        other["collector"] == attempt["collector"]
+        and (isinstance(other["status"], str) or other["status"] == 503)
+        and attempt["t0"] - LEASE_SECONDS <= other["t0"] < attempt["t0"]
+        for other in attempts
+    ):
+        return "admission_concurrency"
+    return "throttle_unattributed"
+
+
+def _quota_reached(attempt, admitted, limits):
+    requests_limit, collector_limit, tenant_limit = limits
+    deadline = attempt["t1"] + CLOCK_TOLERANCE
+    earlier = [a for a in admitted if a["t0"] < deadline and a is not attempt]
+    own = [a for a in earlier if a["collector"] == attempt["collector"]]
+    volume = attempt["observations"]
+    return (
+        len(own) + 1 > requests_limit
+        or sum(a["observations"] for a in own) + volume > collector_limit
+        or sum(a["observations"] for a in earlier) + volume > tenant_limit
+    )
+
+
 def percentiles(values):
     ordered = sorted(values)
     if not ordered:
@@ -227,11 +375,16 @@ def phase_report(ledger, ticks, phase, *, drain_seconds=None, max_backlog=0):
     indexes = {t.index for t in members}
     with ledger.lock:
         rows = [b for b in ledger.batches.values() if b.tick in indexes]
-        attempts = [(a[0], a[2], a[3]) for a in ledger.attempts if a[0] == phase]
+        if any("class" not in a for a in ledger.attempts):
+            raise ValueError("Attribute the attempts before reporting.")
+        attempts = [a for a in ledger.attempts if a["phase"] == phase]
     offered = sum(b.observations for b in rows)
     accepted = sum(b.receipt.get("inserted", 0) for b in rows if b.receipt)
     duration = max(end - start, 1e-9)
-    statuses = [status for _, status, _ in attempts]
+    statuses = [a["status"] for a in attempts]
+    classes = {}
+    for attempt in attempts:
+        classes[attempt["class"]] = classes.get(attempt["class"], 0) + 1
     grouped = {}
     for batch in rows:
         grouped.setdefault(batch.tick, []).append(batch)
@@ -252,13 +405,15 @@ def phase_report(ledger, ticks, phase, *, drain_seconds=None, max_backlog=0):
         "retried_batches": sum(1 for b in rows if b.attempts > 1),
         "http_429": statuses.count(429),
         "http_503": statuses.count(503),
-        "unexpected": sorted({str(s) for s in statuses if s not in (200, 429, 503)}),
+        "admission_quota_429": classes.get("admission_quota", 0),
+        "attribution": dict(sorted(classes.items())),
+        "unexpected": sorted(c for c in classes if c not in EXPECTED_CLASSES),
         "refused_batches": sum(1 for b in rows if b.terminal),
         "pending_observations": sum(b.observations for b in rows if b.done is None),
         "missed_intervals": missed,
         "max_backlog_observations": max_backlog,
         "drain_seconds": drain_seconds,
-        "request_ms": percentiles([ms for _, s, ms in attempts if s == 200]),
+        "request_ms": percentiles([a["ms"] for a in attempts if a["status"] == 200]),
         "ack_ms": percentiles(
             [(b.done - b.enqueued) * 1000 for b in rows if b.receipt and b.done is not None]
         ),
@@ -286,8 +441,10 @@ def evaluate(profile, reports, reconciliation, replay):
             failures.append(f"normal: unexpected={normal['unexpected']}")
     if profile == "overload":
         overload, recovery = reports.get("overload"), reports.get("recovery")
-        if not overload or not (overload["http_429"] or overload["http_503"]):
-            failures.append("overload: backpressure was not triggered")
+        if not overload or not overload["admission_quota_429"]:
+            # Only quota-attributed 429s count: a 503 or an unattributed 429 cannot show
+            # that the intended admission limits enforced backpressure.
+            failures.append("overload: admission quota backpressure was not demonstrated")
         for name, report in (("overload", overload), ("recovery", recovery)):
             if report and (report["unexpected"] or report["refused_batches"]):
                 failures.append(
@@ -312,7 +469,7 @@ def evaluate(profile, reports, reconciliation, replay):
 
 
 def post_batch(context, port, collector, payload, timeout=30):
-    """One delivery attempt: (status, retry_after_seconds, receipt_or_None)."""
+    """One delivery attempt: (status, retry_after_seconds, receipt_or_None, shape)."""
     connection = LoopbackHTTPSConnection("localhost", port, context=context, timeout=timeout)
     try:
         connection.request(
@@ -326,7 +483,12 @@ def post_batch(context, port, collector, payload, timeout=30):
         body = response.read(512_001)
         retry_after = response.getheader("Retry-After")
         receipt = json.loads(body) if response.status == 200 and body else None
-        return response.status, float(retry_after) if retry_after else None, receipt
+        shape = describe_response(response.status, response.getheader("Content-Type"), body)
+        try:
+            wait = float(retry_after) if retry_after else None
+        except ValueError:
+            wait = None
+        return response.status, wait, receipt, shape
     finally:
         connection.close()
 
@@ -366,13 +528,19 @@ class Sender(threading.Thread):
 
     def attempt(self, batch, payload):
         """Return None when the batch is settled, otherwise seconds to wait before retrying."""
-        started = time.monotonic()
+        started, epoch = time.monotonic(), time.time()
         try:
-            status, retry_after, receipt = self.deliver(self.collector, payload)
+            result = self.deliver(self.collector, payload)
         except (OSError, ValueError) as exc:
-            self.ledger.attempt(batch.batch_id, type(exc).__name__, _ms(started))
+            self.ledger.attempt(batch.batch_id, type(exc).__name__, _ms(started),
+                                started=epoch, ended=time.time())  # fmt: skip
             return 2.0  # transport failure: the server may have committed; retry the same id
-        self.ledger.attempt(batch.batch_id, status, _ms(started))
+        status, retry_after, receipt = result[:3]
+        shape = result[3] if len(result) > 3 else None
+        self.ledger.attempt(
+            batch.batch_id, status, _ms(started), started=epoch, ended=time.time(),
+            retry_after=retry_after, shape=shape, receipt=status == 200 and receipt is not None,
+        )  # fmt: skip
         if status == 200 and receipt is not None:
             self.ledger.acknowledge(batch.batch_id, receipt, time.monotonic())
             return None
@@ -501,7 +669,7 @@ def replay_check(deliver, last_payloads, originals):
 def _deliver_until_settled(deliver, collector, payload, attempts=20):
     for _ in range(attempts):
         try:
-            status, retry_after, receipt = deliver(collector, payload)
+            status, retry_after, receipt = deliver(collector, payload)[:3]
         except (OSError, ValueError):
             time.sleep(2)
             continue
@@ -519,7 +687,7 @@ def unauthorized_check(deliver, collector, configs, clock, captured):
     payload = next(batches(configs, stamp))
     wrong = {**collector, "token": hashlib.sha256(collector["token"].encode()).hexdigest()}
     try:
-        status, _, _ = deliver(wrong, payload)
+        status = deliver(wrong, payload)[0]
     except (OSError, ValueError) as exc:
         status = type(exc).__name__
     return {"batch_id": payload["batch_id"], "status": status, "refused": status in (401, 403)}
@@ -544,7 +712,23 @@ def build_parser():
         "(default 10 for overload, 1 for fixed).",
     )  # fmt: skip
     parser.add_argument("--timeline", type=Path, help="Write phase wall-clock windows here.")
+    parser.add_argument(
+        "--admission-limits", type=_limits, default=REFERENCE_LIMITS,
+        metavar="REQUESTS,COLLECTOR,TENANT",
+        help="The per-minute limits the stack runs with (default: reference-run limits).",
+    )  # fmt: skip
+    parser.add_argument(
+        "--attempts-log", type=Path,
+        help="Write every non-accepted attempt and its attribution (JSON lines) here.",
+    )  # fmt: skip
     return parser
+
+
+def _limits(text):
+    values = tuple(int(part) for part in text.split(","))
+    if len(values) != 3 or min(values) < 1:
+        raise argparse.ArgumentTypeError("expected three positive integers")
+    return values
 
 
 def main():
@@ -637,11 +821,23 @@ def main():
         strict_phases={"normal"}, drain_limit=drain_limit, emit=emit, on_start=write_timeline,
     )  # fmt: skip
 
+    attribution = attribute(ledger.attempts, args.admission_limits)
+    if args.attempts_log:
+        with args.attempts_log.open("w", encoding="utf-8") as stream:
+            for attempt in ledger.attempts:
+                if attempt["class"] != "accepted":
+                    stream.write(json.dumps({
+                        key: attempt[key] for key in (
+                            "batch_id", "phase", "tick", "collector", "observations",
+                            "status", "class", "t0", "t1", "ms", "retry_after", "shape",
+                        )
+                    }, default=str) + "\n")  # fmt: skip
+
     by_tick, statuses_by_tick = {}, {}
     for batch in ledger.batches.values():
         by_tick.setdefault(batch.tick, []).append(batch)
-    for _, tick_index, status, _ in ledger.attempts:
-        statuses_by_tick.setdefault(tick_index, []).append(status)
+    for attempt in ledger.attempts:
+        statuses_by_tick.setdefault(attempt["tick"], []).append(attempt["status"])
     missed = 0
     for tick in ticks:
         rows = by_tick.get(tick.index, [])
@@ -699,6 +895,8 @@ def main():
         failures.append(f"wrong-token batch was not refused: {unauthorized['status']}")
     emit({
         "profile": args.profile,
+        "admission_limits": list(args.admission_limits),
+        "attribution": dict(sorted(attribution.items())),
         "reconciliation": reconciliation,
         "unauthorized_batch_id": unauthorized["batch_id"],
         "failures": failures,
