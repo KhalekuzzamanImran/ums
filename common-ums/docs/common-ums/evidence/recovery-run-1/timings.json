@@ -1,0 +1,17 @@
+﻿{
+    "driver_verify":  9.24,
+    "driver_seed":  48.97,
+    "logical_backup":  1.93,
+    "base_backup":  4.18,
+    "driver_archive_reports":  5.95,
+    "driver_mark_target":  12.25,
+    "pitr_replay_and_promote":  6.87,
+    "driver_verify_pitr":  13.27,
+    "pitr_rto_seconds":  20.15,
+    "pg_restore_exit_code":  0,
+    "logical_restore":  10.37,
+    "driver_verify_logical":  14.89,
+    "driver_restore_reports":  10.81,
+    "database_sizes":  "common_ums_recovery=71 MB, common_ums_recovery_logical=64 MB",
+    "archived_segments":  "11"
+}

@@ -1,0 +1,98 @@
+{
+    "commit":  "78354d2",
+    "working_tree_modified":  true,
+    "build_seconds":  4.6,
+    "image_size_mb":  512,
+    "image_user":  "ums",
+    "image_cmd":  "[\"gunicorn\",\"config.wsgi:application\",\"--config\",\"config/gunicorn.py\"]",
+    "schema_gate_empty_database":  {
+                                       "schema_check":  "exited exit=1",
+                                       "api":  "created exit=0"
+                                   },
+    "migration_plan_lines":  472,
+    "migrate_seconds":  48.6,
+    "stack_start_seconds":  22.2,
+    "ready":  {
+                  "body":  "{\"status\": \"ready\", \"checks\": {\"database\": true, \"cache\": true}}",
+                  "status":  200
+              },
+    "version":  "{\"version\": \"qualification\", \"commit\": \"78354d2\"}",
+    "http_redirect":  "301 https://127.0.0.1/health/live/",
+    "tls_1_1_refused":  true,
+    "tls_1_3":  "200",
+    "hsts":  true,
+    "static_served":  200,
+    "reports_not_served":  404,
+    "api":  {
+                "unauthenticated_me":  401,
+                "onboarding_reapply":  200,
+                "me":  200,
+                "login":  200,
+                "onboarding_apply":  201,
+                "sites_returned":  1,
+                "sites_read":  200
+            },
+    "api_uid":  "10001",
+    "api_pid1":  "/opt/venv/bin/python /opt/venv/bin/gunicorn config.wsgi:application --config config/gunicorn.py ",
+    "workers_responding":  4,
+    "collector_registers_modbus":  true,
+    "collector_registers_snmp":  true,
+    "beat_dispatching":  true,
+    "scheduler_tasks_succeeded":  40,
+    "published_ports":  {
+                            "db":  "{\"5432/tcp\":null}",
+                            "redis":  "{\"6379/tcp\":null}",
+                            "api":  "{\"8000/tcp\":null}",
+                            "proxy":  "{\"443/tcp\":[{\"HostIp\":\"127.0.0.1\",\"HostPort\":\"58443\"}],\"80/tcp\":[{\"HostIp\":\"127.0.0.1\",\"HostPort\":\"58080\"}]}"
+                        },
+    "data_network_internal":  "true",
+    "limits":  {
+                   "api":  "805306368 cpus=2000000000",
+                   "beat":  "268435456 cpus=0",
+                   "db":  "1073741824 cpus=0",
+                   "operations-worker":  "536870912 cpus=0",
+                   "collector-worker":  "536870912 cpus=0",
+                   "redis":  "536870912 cpus=0"
+               },
+    "api_json_log_lines":  2,
+    "reports_volume_owner":  "10001:10001 755",
+    "secrets_absent_from_image":  true,
+    "backup_files":  [
+                         "ums-20261203T102310Z.dump 605068"
+                     ],
+    "tenants_before_after_db_restart":  "1/1",
+    "stop_operations-worker":  "3.1s exited exit=0",
+    "stop_api":  "2.6s exited exit=0",
+    "workers_after_restart":  4,
+    "application_rollback":  [
+                                 {
+                                     "id":  "sha256:125a76e5363ad2079ce94800ba0230530604613c40a48d1cba657a5fc9d3f0e9",
+                                     "ready":  200,
+                                     "image":  "common-ums:qual-rollback-72c9a2e"
+                                 },
+                                 {
+                                     "id":  "sha256:ad76be66a6560add47fd8a9cbbd45f43b28c43d82da7b6205ea769dabee94883",
+                                     "ready":  200,
+                                     "image":  "common-ums:qual-78354d2"
+                                 }
+                             ],
+    "schema_gate_reversed_migration":  {
+                                           "schema_check":  "exited exit=1",
+                                           "api":  "created exit=0"
+                                       },
+    "ready_after_remigration":  200,
+    "stats":  [
+                  "common-ums-production-qual-api-1 0.05% 147.4MiB / 768MiB",
+                  "common-ums-production-qual-collector-worker-1 0.33% 473.9MiB / 512MiB",
+                  "common-ums-production-qual-operations-worker-1 0.27% 283.6MiB / 512MiB",
+                  "common-ums-production-qual-proxy-1 0.00% 7.379MiB / 7.449GiB",
+                  "common-ums-production-qual-scheduler-worker-1 4.53% 173.8MiB / 512MiB",
+                  "common-ums-production-qual-beat-1 1.00% 84.47MiB / 256MiB",
+                  "common-ums-production-qual-telemetry-worker-1 0.40% 260.9MiB / 512MiB",
+                  "common-ums-production-qual-db-1 19.64% 38.44MiB / 1GiB",
+                  "common-ums-production-qual-redis-1 1.38% 4.977MiB / 512MiB"
+              ],
+    "total_seconds":  340.8,
+    "teardown_exit_code":  0,
+    "rollback_source":  "72c9a2e"
+}

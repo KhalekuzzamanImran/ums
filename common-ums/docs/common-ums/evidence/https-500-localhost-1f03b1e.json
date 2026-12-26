@@ -1,0 +1,398 @@
+{
+    "source":  "1f03b1e479596ce49ed79bc1db3838a3f55d4e3a",
+    "client":  "Windows localhost address fallback",
+    "workload_exit_code":  0,
+    "harness_exit_code":  1,
+    "harness_failure":  "Private report request returned 401 after the benchmark",
+    "results":  {
+                    "devices_1":  {
+                                      "exit_code":  0,
+                                      "before":  {
+                                                     "database":  {
+                                                                      "database_bytes":  37631667,
+                                                                      "numeric_total_bytes":  49152,
+                                                                      "numeric_index_bytes":  49152,
+                                                                      "connections":  4
+                                                                  },
+                                                     "resources":  [
+                                                                       "common-ums-production-qual-operations-worker-1 2.91% 277.8MiB / 512MiB",
+                                                                       "common-ums-production-qual-collector-worker-1 0.40% 475.2MiB / 512MiB",
+                                                                       "common-ums-production-qual-proxy-1 0.00% 8.32MiB / 7.449GiB",
+                                                                       "common-ums-production-qual-beat-1 0.94% 84.39MiB / 256MiB",
+                                                                       "common-ums-production-qual-telemetry-worker-1 0.45% 261.3MiB / 512MiB",
+                                                                       "common-ums-production-qual-scheduler-worker-1 2.27% 160.4MiB / 512MiB",
+                                                                       "common-ums-production-qual-api-1 0.04% 165.4MiB / 768MiB",
+                                                                       "common-ums-production-qual-db-1 6.65% 89MiB / 1GiB",
+                                                                       "common-ums-production-qual-redis-1 0.97% 5.777MiB / 512MiB"
+                                                                   ],
+                                                     "queues":  {
+                                                                    "scheduler":  0,
+                                                                    "collector.modbus":  0,
+                                                                    "collector.snmp":  0,
+                                                                    "collector.mqtt":  0,
+                                                                    "telemetry":  0,
+                                                                    "operations":  0,
+                                                                    "notifications":  0,
+                                                                    "business":  0,
+                                                                    "reports":  0
+                                                                }
+                                                 },
+                                      "samples":  [
+                                                      {
+                                                          "sweep":  1,
+                                                          "observed_at":  "2026-12-03T12:13:18.100541+00:00",
+                                                          "seconds":  2.305,
+                                                          "inserted":  80,
+                                                          "observations_per_second":  34.7,
+                                                          "successful_requests":  1,
+                                                          "failed_requests":  0,
+                                                          "ack_ms":  {
+                                                                         "p50":  2305.11,
+                                                                         "p95":  2305.11,
+                                                                         "p99":  2305.11
+                                                                     }
+                                                      },
+                                                      {
+                                                          "replay_receipts_matched":  1,
+                                                          "deduplicated_batches":  1
+                                                      }
+                                                  ],
+                                      "after":  {
+                                                    "database":  {
+                                                                     "database_bytes":  38114995,
+                                                                     "numeric_total_bytes":  196608,
+                                                                     "numeric_index_bytes":  147456,
+                                                                     "connections":  5
+                                                                 },
+                                                    "resources":  [
+                                                                      "common-ums-production-qual-operations-worker-1 0.26% 277.3MiB / 512MiB",
+                                                                      "common-ums-production-qual-collector-worker-1 0.30% 475MiB / 512MiB",
+                                                                      "common-ums-production-qual-proxy-1 0.00% 8.363MiB / 7.449GiB",
+                                                                      "common-ums-production-qual-beat-1 0.92% 84.65MiB / 256MiB",
+                                                                      "common-ums-production-qual-telemetry-worker-1 0.33% 261.3MiB / 512MiB",
+                                                                      "common-ums-production-qual-scheduler-worker-1 1.93% 160.7MiB / 512MiB",
+                                                                      "common-ums-production-qual-api-1 0.04% 167.9MiB / 768MiB",
+                                                                      "common-ums-production-qual-db-1 5.76% 93.22MiB / 1GiB",
+                                                                      "common-ums-production-qual-redis-1 0.84% 5.293MiB / 512MiB"
+                                                                  ],
+                                                    "queues":  {
+                                                                   "scheduler":  0,
+                                                                   "collector.modbus":  0,
+                                                                   "collector.snmp":  0,
+                                                                   "collector.mqtt":  0,
+                                                                   "telemetry":  0,
+                                                                   "operations":  0,
+                                                                   "notifications":  0,
+                                                                   "business":  0,
+                                                                   "reports":  0
+                                                               }
+                                                }
+                                  },
+                    "devices_50":  {
+                                       "exit_code":  0,
+                                       "before":  {
+                                                      "database":  {
+                                                                       "database_bytes":  38114995,
+                                                                       "numeric_total_bytes":  196608,
+                                                                       "numeric_index_bytes":  147456,
+                                                                       "connections":  4
+                                                                   },
+                                                      "resources":  [
+                                                                        "common-ums-production-qual-operations-worker-1 0.06% 277.1MiB / 512MiB",
+                                                                        "common-ums-production-qual-collector-worker-1 0.14% 474.7MiB / 512MiB",
+                                                                        "common-ums-production-qual-proxy-1 0.00% 8.363MiB / 7.449GiB",
+                                                                        "common-ums-production-qual-beat-1 0.87% 84.41MiB / 256MiB",
+                                                                        "common-ums-production-qual-telemetry-worker-1 0.12% 261MiB / 512MiB",
+                                                                        "common-ums-production-qual-scheduler-worker-1 1.89% 160MiB / 512MiB",
+                                                                        "common-ums-production-qual-api-1 0.03% 167.9MiB / 768MiB",
+                                                                        "common-ums-production-qual-db-1 12.78% 93.33MiB / 1GiB",
+                                                                        "common-ums-production-qual-redis-1 6.49% 5.754MiB / 512MiB"
+                                                                    ],
+                                                      "queues":  {
+                                                                     "scheduler":  0,
+                                                                     "collector.modbus":  0,
+                                                                     "collector.snmp":  0,
+                                                                     "collector.mqtt":  0,
+                                                                     "telemetry":  0,
+                                                                     "operations":  0,
+                                                                     "notifications":  0,
+                                                                     "business":  0,
+                                                                     "reports":  0
+                                                                 }
+                                                  },
+                                       "samples":  [
+                                                       {
+                                                           "sweep":  1,
+                                                           "observed_at":  "2026-12-03T12:14:05.100724+00:00",
+                                                           "seconds":  15.8,
+                                                           "inserted":  4000,
+                                                           "observations_per_second":  253.17,
+                                                           "successful_requests":  50,
+                                                           "failed_requests":  0,
+                                                           "ack_ms":  {
+                                                                          "p50":  2272.61,
+                                                                          "p95":  2497.99,
+                                                                          "p99":  2640.54
+                                                                      }
+                                                       },
+                                                       {
+                                                           "sweep":  2,
+                                                           "observed_at":  "2026-12-03T12:14:35.102985+00:00",
+                                                           "seconds":  15.673,
+                                                           "inserted":  4000,
+                                                           "observations_per_second":  255.22,
+                                                           "successful_requests":  50,
+                                                           "failed_requests":  0,
+                                                           "ack_ms":  {
+                                                                          "p50":  2215.58,
+                                                                          "p95":  2726.29,
+                                                                          "p99":  2728.04
+                                                                      }
+                                                       },
+                                                       {
+                                                           "sweep":  3,
+                                                           "observed_at":  "2026-12-03T12:15:05.105778+00:00",
+                                                           "seconds":  15.477,
+                                                           "inserted":  4000,
+                                                           "observations_per_second":  258.46,
+                                                           "successful_requests":  50,
+                                                           "failed_requests":  0,
+                                                           "ack_ms":  {
+                                                                          "p50":  2249.44,
+                                                                          "p95":  2535.22,
+                                                                          "p99":  2615.16
+                                                                      }
+                                                       },
+                                                       {
+                                                           "sweep":  4,
+                                                           "observed_at":  "2026-12-03T12:15:35.112727+00:00",
+                                                           "seconds":  15.499,
+                                                           "inserted":  4000,
+                                                           "observations_per_second":  258.08,
+                                                           "successful_requests":  50,
+                                                           "failed_requests":  0,
+                                                           "ack_ms":  {
+                                                                          "p50":  2251.05,
+                                                                          "p95":  2632.59,
+                                                                          "p99":  2670.09
+                                                                      }
+                                                       },
+                                                       {
+                                                           "sweep":  5,
+                                                           "observed_at":  "2026-12-03T12:16:05.115552+00:00",
+                                                           "seconds":  15.47,
+                                                           "inserted":  4000,
+                                                           "observations_per_second":  258.57,
+                                                           "successful_requests":  50,
+                                                           "failed_requests":  0,
+                                                           "ack_ms":  {
+                                                                          "p50":  2209.22,
+                                                                          "p95":  2392.23,
+                                                                          "p99":  2523.93
+                                                                      }
+                                                       },
+                                                       {
+                                                           "sweep":  6,
+                                                           "observed_at":  "2026-12-03T12:16:35.117851+00:00",
+                                                           "seconds":  15.217,
+                                                           "inserted":  4000,
+                                                           "observations_per_second":  262.86,
+                                                           "successful_requests":  50,
+                                                           "failed_requests":  0,
+                                                           "ack_ms":  {
+                                                                          "p50":  2184.8,
+                                                                          "p95":  2439.47,
+                                                                          "p99":  2532.14
+                                                                      }
+                                                       },
+                                                       {
+                                                           "replay_receipts_matched":  50,
+                                                           "deduplicated_batches":  50
+                                                       }
+                                                   ],
+                                       "after":  {
+                                                     "database":  {
+                                                                      "database_bytes":  51426995,
+                                                                      "numeric_total_bytes":  11419648,
+                                                                      "numeric_index_bytes":  6168576,
+                                                                      "connections":  7
+                                                                  },
+                                                     "resources":  [
+                                                                       "common-ums-production-qual-operations-worker-1 0.29% 282.9MiB / 512MiB",
+                                                                       "common-ums-production-qual-collector-worker-1 0.12% 475.3MiB / 512MiB",
+                                                                       "common-ums-production-qual-proxy-1 0.00% 9.051MiB / 7.449GiB",
+                                                                       "common-ums-production-qual-beat-1 0.90% 84.61MiB / 256MiB",
+                                                                       "common-ums-production-qual-telemetry-worker-1 0.23% 261.3MiB / 512MiB",
+                                                                       "common-ums-production-qual-scheduler-worker-1 1.95% 161.6MiB / 512MiB",
+                                                                       "common-ums-production-qual-api-1 0.05% 177MiB / 768MiB",
+                                                                       "common-ums-production-qual-db-1 8.77% 115.1MiB / 1GiB",
+                                                                       "common-ums-production-qual-redis-1 0.76% 5.551MiB / 512MiB"
+                                                                   ],
+                                                     "queues":  {
+                                                                    "scheduler":  0,
+                                                                    "collector.modbus":  0,
+                                                                    "collector.snmp":  0,
+                                                                    "collector.mqtt":  0,
+                                                                    "telemetry":  0,
+                                                                    "operations":  0,
+                                                                    "notifications":  0,
+                                                                    "business":  0,
+                                                                    "reports":  0
+                                                                }
+                                                 }
+                                   },
+                    "devices_500":  {
+                                        "exit_code":  0,
+                                        "before":  {
+                                                       "database":  {
+                                                                        "database_bytes":  51426995,
+                                                                        "numeric_total_bytes":  11419648,
+                                                                        "numeric_index_bytes":  6168576,
+                                                                        "connections":  6
+                                                                    },
+                                                       "resources":  [
+                                                                         "common-ums-production-qual-operations-worker-1 0.07% 282.6MiB / 512MiB",
+                                                                         "common-ums-production-qual-collector-worker-1 0.44% 475.3MiB / 512MiB",
+                                                                         "common-ums-production-qual-proxy-1 0.00% 9.047MiB / 7.449GiB",
+                                                                         "common-ums-production-qual-beat-1 0.89% 84.86MiB / 256MiB",
+                                                                         "common-ums-production-qual-telemetry-worker-1 0.36% 261MiB / 512MiB",
+                                                                         "common-ums-production-qual-scheduler-worker-1 4.61% 160.8MiB / 512MiB",
+                                                                         "common-ums-production-qual-api-1 0.04% 176.8MiB / 768MiB",
+                                                                         "common-ums-production-qual-db-1 12.05% 115.2MiB / 1GiB",
+                                                                         "common-ums-production-qual-redis-1 0.96% 5.566MiB / 512MiB"
+                                                                     ],
+                                                       "queues":  {
+                                                                      "scheduler":  0,
+                                                                      "collector.modbus":  0,
+                                                                      "collector.snmp":  0,
+                                                                      "collector.mqtt":  0,
+                                                                      "telemetry":  0,
+                                                                      "operations":  0,
+                                                                      "notifications":  0,
+                                                                      "business":  0,
+                                                                      "reports":  0
+                                                                  }
+                                                   },
+                                        "samples":  [
+                                                        {
+                                                            "sweep":  1,
+                                                            "observed_at":  "2026-12-03T12:21:58.101122+00:00",
+                                                            "seconds":  139.875,
+                                                            "inserted":  40000,
+                                                            "observations_per_second":  285.97,
+                                                            "successful_requests":  500,
+                                                            "failed_requests":  0,
+                                                            "ack_ms":  {
+                                                                           "p50":  2198.93,
+                                                                           "p95":  2350.1,
+                                                                           "p99":  2500.46
+                                                                       }
+                                                        },
+                                                        {
+                                                            "sweep":  2,
+                                                            "observed_at":  "2026-12-03T12:24:18.001269+00:00",
+                                                            "seconds":  139.336,
+                                                            "inserted":  40000,
+                                                            "observations_per_second":  287.08,
+                                                            "successful_requests":  500,
+                                                            "failed_requests":  0,
+                                                            "ack_ms":  {
+                                                                           "p50":  2194.22,
+                                                                           "p95":  2358.02,
+                                                                           "p99":  2664.07
+                                                                       }
+                                                        },
+                                                        {
+                                                            "sweep":  3,
+                                                            "observed_at":  "2026-12-03T12:26:37.370616+00:00",
+                                                            "seconds":  139.163,
+                                                            "inserted":  40000,
+                                                            "observations_per_second":  287.43,
+                                                            "successful_requests":  500,
+                                                            "failed_requests":  0,
+                                                            "ack_ms":  {
+                                                                           "p50":  2186.98,
+                                                                           "p95":  2345.2,
+                                                                           "p99":  2518.08
+                                                                       }
+                                                        },
+                                                        {
+                                                            "sweep":  4,
+                                                            "observed_at":  "2026-12-03T12:28:56.559865+00:00",
+                                                            "seconds":  138.73,
+                                                            "inserted":  40000,
+                                                            "observations_per_second":  288.33,
+                                                            "successful_requests":  500,
+                                                            "failed_requests":  0,
+                                                            "ack_ms":  {
+                                                                           "p50":  2180.67,
+                                                                           "p95":  2302.78,
+                                                                           "p99":  2445.07
+                                                                       }
+                                                        },
+                                                        {
+                                                            "sweep":  5,
+                                                            "observed_at":  "2026-12-03T12:31:15.339639+00:00",
+                                                            "seconds":  138.892,
+                                                            "inserted":  40000,
+                                                            "observations_per_second":  287.99,
+                                                            "successful_requests":  500,
+                                                            "failed_requests":  0,
+                                                            "ack_ms":  {
+                                                                           "p50":  2186.81,
+                                                                           "p95":  2294.84,
+                                                                           "p99":  2380.79
+                                                                       }
+                                                        },
+                                                        {
+                                                            "sweep":  6,
+                                                            "observed_at":  "2026-12-03T12:33:34.263324+00:00",
+                                                            "seconds":  138.622,
+                                                            "inserted":  40000,
+                                                            "observations_per_second":  288.55,
+                                                            "successful_requests":  500,
+                                                            "failed_requests":  0,
+                                                            "ack_ms":  {
+                                                                           "p50":  2189.52,
+                                                                           "p95":  2303.08,
+                                                                           "p99":  2372.36
+                                                                       }
+                                                        },
+                                                        {
+                                                            "replay_receipts_matched":  500,
+                                                            "deduplicated_batches":  500
+                                                        }
+                                                    ],
+                                        "after":  {
+                                                      "database":  {
+                                                                       "database_bytes":  176830131,
+                                                                       "numeric_total_bytes":  123674624,
+                                                                       "numeric_index_bytes":  66682880,
+                                                                       "connections":  7
+                                                                   },
+                                                      "resources":  [
+                                                                        "common-ums-production-qual-operations-worker-1 0.41% 285.3MiB / 512MiB",
+                                                                        "common-ums-production-qual-collector-worker-1 0.52% 475.1MiB / 512MiB",
+                                                                        "common-ums-production-qual-proxy-1 0.00% 9.602MiB / 7.449GiB",
+                                                                        "common-ums-production-qual-beat-1 1.02% 85.82MiB / 256MiB",
+                                                                        "common-ums-production-qual-telemetry-worker-1 0.45% 261.1MiB / 512MiB",
+                                                                        "common-ums-production-qual-scheduler-worker-1 2.62% 160.9MiB / 512MiB",
+                                                                        "common-ums-production-qual-api-1 0.03% 177.8MiB / 768MiB",
+                                                                        "common-ums-production-qual-db-1 7.15% 243.8MiB / 1GiB",
+                                                                        "common-ums-production-qual-redis-1 6.62% 6.664MiB / 512MiB"
+                                                                    ],
+                                                      "queues":  {
+                                                                     "scheduler":  0,
+                                                                     "collector.modbus":  0,
+                                                                     "collector.snmp":  0,
+                                                                     "collector.mqtt":  0,
+                                                                     "telemetry":  0,
+                                                                     "operations":  0,
+                                                                     "notifications":  0,
+                                                                     "business":  0,
+                                                                     "reports":  0
+                                                                 }
+                                                  }
+                                    }
+                }
+}

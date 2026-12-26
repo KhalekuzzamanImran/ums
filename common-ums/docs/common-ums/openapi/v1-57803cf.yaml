@@ -1,0 +1,3320 @@
+openapi: 3.0.3
+info:
+  title: Debonair Utility Management API
+  version: 1.0.0
+  description: Multi-tenant utility/DCIM telemetry platform
+paths:
+  /api/v1/analytics/devices/{device_id}/consumption/:
+    get:
+      operationId: v1_analytics_devices_consumption_retrieve
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: end
+        schema:
+          type: string
+          format: date-time
+        required: true
+      - in: query
+        name: metric
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: start
+        schema:
+          type: string
+          format: date-time
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityPeriodResult'
+          description: ''
+  /api/v1/analytics/devices/{device_id}/interval-demand/:
+    get:
+      operationId: v1_analytics_devices_interval_demand_retrieve
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: end
+        schema:
+          type: string
+          format: date-time
+        required: true
+      - in: query
+        name: metric
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: start
+        schema:
+          type: string
+          format: date-time
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityPeriodResult'
+          description: ''
+  /api/v1/analytics/devices/{device_id}/peak-demand/:
+    get:
+      operationId: v1_analytics_devices_peak_demand_retrieve
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: end
+        schema:
+          type: string
+          format: date-time
+        required: true
+      - in: query
+        name: metric
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: start
+        schema:
+          type: string
+          format: date-time
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityPeriodResult'
+          description: ''
+  /api/v1/analytics/devices/{device_id}/production/:
+    get:
+      operationId: v1_analytics_devices_production_retrieve
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: end
+        schema:
+          type: string
+          format: date-time
+        required: true
+      - in: query
+        name: metric
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: start
+        schema:
+          type: string
+          format: date-time
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityPeriodResult'
+          description: ''
+  /api/v1/auth/login/:
+    post:
+      operationId: v1_auth_login_create
+      description: |-
+        Takes a set of user credentials and returns an access and refresh JSON web
+        token pair to prove the authentication of those credentials.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/v1/auth/logout/:
+    post:
+      operationId: v1_auth_logout_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/auth/me/:
+    get:
+      operationId: v1_auth_me_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+          description: ''
+  /api/v1/auth/refresh/:
+    post:
+      operationId: v1_auth_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/v1/bms/devices/{device_id}/{series}/:
+    get:
+      operationId: v1_bms_devices_retrieve
+      parameters:
+      - in: path
+        name: device_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: end
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 100
+      - in: query
+        name: metric
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: series
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: start
+        schema:
+          type: string
+          format: date-time
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetryResult'
+          description: ''
+  /api/v1/capabilities/tenants/{tenant_id}/:
+    put:
+      operationId: v1_capabilities_tenants_update
+      parameters:
+      - in: path
+        name: tenant_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CapabilityConfigurationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CapabilityConfigurationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CapabilityConfigurationRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapabilityConfiguration'
+          description: ''
+  /api/v1/catalog/device-models/:
+    get:
+      operationId: v1_catalog_device_models_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDeviceModelList'
+          description: ''
+  /api/v1/catalog/device-models/{public_id}/:
+    get:
+      operationId: v1_catalog_device_models_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceModel'
+          description: ''
+  /api/v1/catalog/device-types/:
+    get:
+      operationId: v1_catalog_device_types_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDeviceTypeList'
+          description: ''
+  /api/v1/catalog/device-types/{public_id}/:
+    get:
+      operationId: v1_catalog_device_types_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceType'
+          description: ''
+  /api/v1/catalog/manufacturers/:
+    get:
+      operationId: v1_catalog_manufacturers_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedManufacturerList'
+          description: ''
+  /api/v1/catalog/manufacturers/{public_id}/:
+    get:
+      operationId: v1_catalog_manufacturers_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Manufacturer'
+          description: ''
+  /api/v1/catalog/protocol-capabilities/:
+    get:
+      operationId: v1_catalog_protocol_capabilities_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedProtocolCapabilityList'
+          description: ''
+  /api/v1/catalog/protocol-capabilities/{public_id}/:
+    get:
+      operationId: v1_catalog_protocol_capabilities_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProtocolCapability'
+          description: ''
+  /api/v1/catalog/units/:
+    get:
+      operationId: v1_catalog_units_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedUnitList'
+          description: ''
+  /api/v1/catalog/units/{public_id}/:
+    get:
+      operationId: v1_catalog_units_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Unit'
+          description: ''
+  /api/v1/catalog/utilities/:
+    get:
+      operationId: v1_catalog_utilities_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedUtilityList'
+          description: ''
+  /api/v1/catalog/utilities/{public_id}/:
+    get:
+      operationId: v1_catalog_utilities_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Utility'
+          description: ''
+  /api/v1/devices/:
+    get:
+      operationId: v1_devices_list
+      parameters:
+      - in: query
+        name: device_model__device_type__public_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: device_model__manufacturer__public_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - in: query
+        name: location__public_id
+        schema:
+          type: string
+          format: uuid
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: site__public_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - MAINTENANCE
+          - RETIRED
+          - UNKNOWN
+        description: |-
+          * `UNKNOWN` - Unknown
+          * `ACTIVE` - Active
+          * `MAINTENANCE` - Maintenance
+          * `RETIRED` - Retired
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDeviceReadList'
+          description: ''
+    post:
+      operationId: v1_devices_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceWriteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceWriteRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceWrite'
+          description: ''
+  /api/v1/devices/{public_id}/:
+    get:
+      operationId: v1_devices_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRead'
+          description: ''
+    put:
+      operationId: v1_devices_update
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceWriteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceWriteRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceWrite'
+          description: ''
+    patch:
+      operationId: v1_devices_partial_update
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceWriteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceWriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceWriteRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceWrite'
+          description: ''
+    delete:
+      operationId: v1_devices_destroy
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/edge/v1/{collector_id}/acknowledgment/:
+    post:
+      operationId: v1_edge_v1_acknowledgment_create
+      parameters:
+      - in: header
+        name: Authorization
+        schema:
+          type: string
+        description: Collector credential in the form Edge <token>. HTTPS required.
+        required: true
+      - in: path
+        name: collector_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevisionInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
+  /api/v1/edge/v1/{collector_id}/batches/:
+    post:
+      operationId: v1_edge_v1_batches_create
+      parameters:
+      - in: header
+        name: Authorization
+        schema:
+          type: string
+        description: Collector credential in the form Edge <token>. HTTPS required.
+        required: true
+      - in: path
+        name: collector_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchInputRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchReceipt'
+          description: ''
+  /api/v1/edge/v1/{collector_id}/configuration/:
+    get:
+      operationId: v1_edge_v1_configuration_retrieve
+      parameters:
+      - in: header
+        name: Authorization
+        schema:
+          type: string
+        description: Collector credential in the form Edge <token>. HTTPS required.
+        required: true
+      - in: path
+        name: collector_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EdgeConfigurationContract'
+          description: ''
+  /api/v1/edge/v1/{collector_id}/heartbeat/:
+    post:
+      operationId: v1_edge_v1_heartbeat_create
+      parameters:
+      - in: header
+        name: Authorization
+        schema:
+          type: string
+        description: Collector credential in the form Edge <token>. HTTPS required.
+        required: true
+      - in: path
+        name: collector_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
+  /api/v1/licenses/tenants/{tenant_id}/status/:
+    get:
+      operationId: v1_licenses_tenants_status_retrieve
+      parameters:
+      - in: path
+        name: tenant_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LicenseStatus'
+          description: ''
+  /api/v1/locations/:
+    get:
+      operationId: v1_locations_list
+      parameters:
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: site__public_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedLocationList'
+          description: ''
+    post:
+      operationId: v1_locations_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LocationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LocationRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Location'
+          description: ''
+  /api/v1/locations/{public_id}/:
+    get:
+      operationId: v1_locations_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Location'
+          description: ''
+    put:
+      operationId: v1_locations_update
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LocationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LocationRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Location'
+          description: ''
+    patch:
+      operationId: v1_locations_partial_update
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedLocationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedLocationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedLocationRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Location'
+          description: ''
+    delete:
+      operationId: v1_locations_destroy
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/organization-units/:
+    get:
+      operationId: v1_organization_units_list
+      parameters:
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: type
+        schema:
+          type: string
+          enum:
+          - CONCERN
+          - GROUP
+        description: |-
+          * `GROUP` - Group
+          * `CONCERN` - Concern
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrganizationUnitList'
+          description: ''
+    post:
+      operationId: v1_organization_units_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationUnitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OrganizationUnitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OrganizationUnitRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationUnit'
+          description: ''
+  /api/v1/organization-units/{public_id}/:
+    get:
+      operationId: v1_organization_units_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationUnit'
+          description: ''
+    put:
+      operationId: v1_organization_units_update
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationUnitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OrganizationUnitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OrganizationUnitRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationUnit'
+          description: ''
+    patch:
+      operationId: v1_organization_units_partial_update
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedOrganizationUnitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedOrganizationUnitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedOrganizationUnitRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationUnit'
+          description: ''
+    delete:
+      operationId: v1_organization_units_destroy
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/organizations/:
+    get:
+      operationId: v1_organizations_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrganizationList'
+          description: ''
+  /api/v1/organizations/{public_id}/:
+    get:
+      operationId: v1_organizations_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+          description: ''
+  /api/v1/reports/artifacts/{artifact_id}/:
+    get:
+      operationId: v1_reports_artifacts_retrieve
+      parameters:
+      - in: path
+        name: artifact_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/reports/runs/:
+    post:
+      operationId: v1_reports_runs_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReportRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReportRequestRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportReceipt'
+          description: ''
+  /api/v1/reports/runs/{run_id}/:
+    get:
+      operationId: v1_reports_runs_retrieve
+      parameters:
+      - in: path
+        name: run_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportRunProgress'
+          description: ''
+  /api/v1/sites/:
+    get:
+      operationId: v1_sites_list
+      parameters:
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSiteList'
+          description: ''
+    post:
+      operationId: v1_sites_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SiteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SiteRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Site'
+          description: ''
+  /api/v1/sites/{public_id}/:
+    get:
+      operationId: v1_sites_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Site'
+          description: ''
+    put:
+      operationId: v1_sites_update
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SiteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SiteRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Site'
+          description: ''
+    patch:
+      operationId: v1_sites_partial_update
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedSiteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedSiteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedSiteRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Site'
+          description: ''
+    delete:
+      operationId: v1_sites_destroy
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/workspace/dashboards/:
+    get:
+      operationId: v1_workspace_dashboards_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceDashboards'
+          description: ''
+  /api/v1/workspace/dashboards/{dashboard}/widgets/{widget}/:
+    get:
+      operationId: v1_workspace_dashboards_widgets_retrieve
+      parameters:
+      - in: path
+        name: dashboard
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: end
+        schema:
+          type: string
+          format: date-time
+        description: For utility widgets.
+      - in: query
+        name: start
+        schema:
+          type: string
+          format: date-time
+        description: For utility widgets.
+      - in: path
+        name: widget
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceWidgetData'
+          description: ''
+  /api/v1/workspace/navigation/:
+    get:
+      operationId: v1_workspace_navigation_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceNavigation'
+          description: ''
+  /api/v1/workspace/options/:
+    get:
+      operationId: v1_workspace_options_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceOptions'
+          description: ''
+components:
+  schemas:
+    BatchInputRequest:
+      type: object
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+        batch_id:
+          type: string
+          format: uuid
+        observations:
+          type: array
+          items:
+            $ref: '#/components/schemas/EdgeObservationContractRequest'
+          maxItems: 500
+          minItems: 1
+      required:
+      - batch_id
+      - observations
+      - revision
+    BatchReceipt:
+      type: object
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+        accepted:
+          type: integer
+        inserted:
+          type: integer
+        duplicates:
+          type: integer
+        rejected:
+          type: integer
+      required:
+      - accepted
+      - batch_id
+      - duplicates
+      - inserted
+      - rejected
+    CapabilityConfiguration:
+      type: object
+      properties:
+        modules:
+          type: array
+          items:
+            type: string
+            maxLength: 100
+          maxItems: 256
+        features:
+          type: array
+          items:
+            type: string
+            maxLength: 100
+          maxItems: 512
+      required:
+      - features
+      - modules
+    CapabilityConfigurationRequest:
+      type: object
+      properties:
+        modules:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+          maxItems: 256
+        features:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+          maxItems: 512
+      required:
+      - features
+      - modules
+    CurrentUser:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        first_name:
+          type: string
+          readOnly: true
+        last_name:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+          title: Active
+          description: Designates whether this user should be treated as active. Unselect
+            this instead of deleting accounts.
+      required:
+      - email
+      - first_name
+      - is_active
+      - last_name
+      - public_id
+    DeviceModel:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        manufacturer:
+          type: integer
+        manufacturer_name:
+          type: string
+          readOnly: true
+        device_type:
+          type: integer
+        device_type_name:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          maxLength: 200
+        model_number:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+        metadata: {}
+        is_active:
+          type: boolean
+      required:
+      - device_type
+      - device_type_name
+      - manufacturer
+      - manufacturer_name
+      - model_number
+      - name
+      - public_id
+    DeviceRead:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 80
+        name:
+          type: string
+          maxLength: 200
+        hostname:
+          type: string
+          maxLength: 255
+        serial_number:
+          type: string
+          maxLength: 150
+        asset_tag:
+          type: string
+          maxLength: 150
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        is_active:
+          type: boolean
+        site:
+          type: integer
+        site_name:
+          type: string
+          readOnly: true
+        location:
+          type: integer
+          nullable: true
+        location_name:
+          type: string
+          readOnly: true
+        device_model:
+          type: integer
+        model_name:
+          type: string
+          readOnly: true
+        installed_at:
+          type: string
+          format: date
+          nullable: true
+        last_seen_at:
+          type: string
+          format: date-time
+          nullable: true
+        metadata: {}
+      required:
+      - code
+      - device_model
+      - location_name
+      - model_name
+      - name
+      - public_id
+      - site
+      - site_name
+    DeviceType:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 50
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+      - public_id
+    DeviceWrite:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 80
+        name:
+          type: string
+          maxLength: 200
+        hostname:
+          type: string
+          maxLength: 255
+        serial_number:
+          type: string
+          maxLength: 150
+        asset_tag:
+          type: string
+          maxLength: 150
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        is_active:
+          type: boolean
+        installed_at:
+          type: string
+          format: date
+          nullable: true
+        metadata: {}
+      required:
+      - code
+      - name
+    DeviceWriteRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 80
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        hostname:
+          type: string
+          maxLength: 255
+        serial_number:
+          type: string
+          maxLength: 150
+        asset_tag:
+          type: string
+          maxLength: 150
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        is_active:
+          type: boolean
+        site_id:
+          type: string
+          format: uuid
+          writeOnly: true
+        location_id:
+          type: string
+          format: uuid
+          writeOnly: true
+          nullable: true
+        device_model_id:
+          type: string
+          format: uuid
+          writeOnly: true
+        installed_at:
+          type: string
+          format: date
+          nullable: true
+        metadata: {}
+      required:
+      - code
+      - device_model_id
+      - name
+      - site_id
+    EdgeConfigurationContract:
+      type: object
+      properties:
+        revision:
+          type: integer
+        version:
+          type: integer
+        controller_id:
+          type: string
+          format: uuid
+        device_location_id:
+          type: integer
+          nullable: true
+        ownership:
+          $ref: '#/components/schemas/EdgeOwnershipContract'
+        assignment_id:
+          type: string
+          format: uuid
+        host:
+          type: string
+        port:
+          type: integer
+        instance:
+          type: integer
+        network:
+          type: integer
+        timeout_ms:
+          type: integer
+        interval_seconds:
+          type: integer
+        retries:
+          type: integer
+        bulk_read:
+          type: boolean
+        read_only:
+          type: boolean
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/EdgePointContract'
+      required:
+      - bulk_read
+      - controller_id
+      - device_location_id
+      - host
+      - instance
+      - interval_seconds
+      - network
+      - points
+      - port
+      - read_only
+      - retries
+      - revision
+      - timeout_ms
+      - version
+    EdgeObservationContractRequest:
+      type: object
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        observed_at:
+          type: string
+          format: date-time
+        quality:
+          $ref: '#/components/schemas/QualityEnum'
+        value:
+          oneOf:
+          - type: number
+          - type: string
+      required:
+      - observed_at
+      - point_id
+      - quality
+      - value
+    EdgeOwnershipContract:
+      type: object
+      properties:
+        tenant:
+          type: string
+          format: uuid
+        organization:
+          type: string
+          format: uuid
+        site:
+          type: string
+          format: uuid
+        device:
+          type: string
+          format: uuid
+        location:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - device
+      - location
+      - organization
+      - site
+      - tenant
+    EdgePointContract:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        metric_id:
+          type: integer
+        object_type:
+          type: integer
+        object_instance:
+          type: integer
+        property_identifier:
+          type: integer
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        scale:
+          type: string
+        offset:
+          type: string
+      required:
+      - id
+      - kind
+      - metric_id
+      - name
+      - object_instance
+      - object_type
+      - offset
+      - property_identifier
+      - scale
+    KindEnum:
+      enum:
+      - NUMERIC
+      - STATE
+      type: string
+      description: |-
+        * `NUMERIC` - NUMERIC
+        * `STATE` - STATE
+    LicenseStateEnum:
+      enum:
+      - VALID
+      - GRACE
+      - EXPIRED
+      - UNAVAILABLE
+      - INVALID
+      - REVOKED
+      type: string
+      description: |-
+        * `VALID` - VALID
+        * `GRACE` - GRACE
+        * `EXPIRED` - EXPIRED
+        * `UNAVAILABLE` - UNAVAILABLE
+        * `INVALID` - INVALID
+        * `REVOKED` - REVOKED
+    LicenseStatus:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          format: uuid
+        license_state:
+          $ref: '#/components/schemas/LicenseStateEnum'
+        vendor_connectivity:
+          $ref: '#/components/schemas/VendorConnectivityEnum'
+      required:
+      - license_state
+      - tenant_id
+      - vendor_connectivity
+    Location:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        site:
+          type: string
+          format: uuid
+          readOnly: true
+        parent_location:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 50
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        location_type:
+          type: string
+          maxLength: 50
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+      - parent_location
+      - public_id
+      - site
+    LocationRequest:
+      type: object
+      properties:
+        site_id:
+          type: string
+          format: uuid
+          writeOnly: true
+        parent_location_id:
+          type: string
+          format: uuid
+          writeOnly: true
+          nullable: true
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        location_type:
+          type: string
+          maxLength: 50
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+      - site_id
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          writeOnly: true
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - email
+      - password
+    LogoutRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+      required:
+      - refresh
+    Manufacturer:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 50
+        name:
+          type: string
+          maxLength: 150
+        website:
+          type: string
+          format: uri
+          maxLength: 200
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+      - public_id
+    Organization:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 50
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        timezone:
+          type: string
+          maxLength: 64
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+      - public_id
+    OrganizationUnit:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        parent:
+          type: string
+          format: uuid
+          readOnly: true
+        type:
+          $ref: '#/components/schemas/TypeEnum'
+        code:
+          type: string
+          maxLength: 50
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+      - parent
+      - public_id
+      - type
+    OrganizationUnitRequest:
+      type: object
+      properties:
+        parent_unit_id:
+          type: string
+          format: uuid
+          writeOnly: true
+          nullable: true
+        type:
+          $ref: '#/components/schemas/TypeEnum'
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+      - type
+    OutputFormatEnum:
+      enum:
+      - CSV
+      - XLSX
+      - PDF
+      type: string
+      description: |-
+        * `CSV` - CSV
+        * `XLSX` - XLSX
+        * `PDF` - PDF
+    PaginatedDeviceModelList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceModel'
+    PaginatedDeviceReadList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceRead'
+    PaginatedDeviceTypeList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceType'
+    PaginatedLocationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Location'
+    PaginatedManufacturerList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Manufacturer'
+    PaginatedOrganizationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organization'
+    PaginatedOrganizationUnitList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizationUnit'
+    PaginatedProtocolCapabilityList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProtocolCapability'
+    PaginatedSiteList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Site'
+    PaginatedUnitList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Unit'
+    PaginatedUtilityList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Utility'
+    PatchedDeviceWriteRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 80
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        hostname:
+          type: string
+          maxLength: 255
+        serial_number:
+          type: string
+          maxLength: 150
+        asset_tag:
+          type: string
+          maxLength: 150
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        is_active:
+          type: boolean
+        site_id:
+          type: string
+          format: uuid
+          writeOnly: true
+        location_id:
+          type: string
+          format: uuid
+          writeOnly: true
+          nullable: true
+        device_model_id:
+          type: string
+          format: uuid
+          writeOnly: true
+        installed_at:
+          type: string
+          format: date
+          nullable: true
+        metadata: {}
+    PatchedLocationRequest:
+      type: object
+      properties:
+        site_id:
+          type: string
+          format: uuid
+          writeOnly: true
+        parent_location_id:
+          type: string
+          format: uuid
+          writeOnly: true
+          nullable: true
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        location_type:
+          type: string
+          maxLength: 50
+        is_active:
+          type: boolean
+    PatchedOrganizationUnitRequest:
+      type: object
+      properties:
+        parent_unit_id:
+          type: string
+          format: uuid
+          writeOnly: true
+          nullable: true
+        type:
+          $ref: '#/components/schemas/TypeEnum'
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        is_active:
+          type: boolean
+    PatchedSiteRequest:
+      type: object
+      properties:
+        concern_id:
+          type: string
+          format: uuid
+          writeOnly: true
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        address:
+          type: string
+        latitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        longitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        is_active:
+          type: boolean
+    ProtocolCapability:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        device_model:
+          type: integer
+        protocol:
+          $ref: '#/components/schemas/ProtocolEnum'
+        can_poll:
+          type: boolean
+        can_subscribe:
+          type: boolean
+        can_receive_events:
+          type: boolean
+        metadata: {}
+        is_active:
+          type: boolean
+      required:
+      - device_model
+      - protocol
+      - public_id
+    ProtocolEnum:
+      enum:
+      - SNMP
+      - MODBUS_TCP
+      - MQTT
+      - BACNET_IP
+      type: string
+      description: |-
+        * `SNMP` - SNMP
+        * `MODBUS_TCP` - Modbus TCP
+        * `MQTT` - MQTT
+        * `BACNET_IP` - BACnet/IP
+    QualityEnum:
+      enum:
+      - GOOD
+      - UNCERTAIN
+      - BAD
+      - STALE
+      - TIMEOUT
+      - COMMUNICATION_ERROR
+      - PARSE_ERROR
+      - OUT_OF_RANGE
+      - DEVICE_ERROR
+      type: string
+      description: |-
+        * `GOOD` - GOOD
+        * `UNCERTAIN` - UNCERTAIN
+        * `BAD` - BAD
+        * `STALE` - STALE
+        * `TIMEOUT` - TIMEOUT
+        * `COMMUNICATION_ERROR` - COMMUNICATION_ERROR
+        * `PARSE_ERROR` - PARSE_ERROR
+        * `OUT_OF_RANGE` - OUT_OF_RANGE
+        * `DEVICE_ERROR` - DEVICE_ERROR
+    ReportReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+      required:
+      - id
+    ReportRequestRequest:
+      type: object
+      properties:
+        definition_id:
+          type: string
+          format: uuid
+        output_format:
+          type: string
+          minLength: 1
+          maxLength: 10
+        parameters:
+          type: object
+          additionalProperties: {}
+      required:
+      - definition_id
+      - output_format
+      - parameters
+    ReportRunProgress:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        run_state:
+          $ref: '#/components/schemas/RunStateEnum'
+        output_format:
+          $ref: '#/components/schemas/OutputFormatEnum'
+        artifact_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - artifact_id
+      - id
+      - output_format
+      - run_state
+    RevisionInputRequest:
+      type: object
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+      required:
+      - revision
+    RunStateEnum:
+      enum:
+      - PENDING
+      - QUEUED
+      - RUNNING
+      - SUCCEEDED
+      - FAILED
+      - CANCELLED
+      type: string
+      description: |-
+        * `PENDING` - PENDING
+        * `QUEUED` - QUEUED
+        * `RUNNING` - RUNNING
+        * `SUCCEEDED` - SUCCEEDED
+        * `FAILED` - FAILED
+        * `CANCELLED` - CANCELLED
+    Site:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        concern:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 50
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        timezone:
+          type: string
+          maxLength: 64
+        address:
+          type: string
+        latitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        longitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        is_active:
+          type: boolean
+      required:
+      - code
+      - concern
+      - name
+      - public_id
+    SiteRequest:
+      type: object
+      properties:
+        concern_id:
+          type: string
+          format: uuid
+          writeOnly: true
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        address:
+          type: string
+        latitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        longitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        is_active:
+          type: boolean
+      required:
+      - code
+      - concern_id
+      - name
+    StatusEnum:
+      enum:
+      - UNKNOWN
+      - ACTIVE
+      - MAINTENANCE
+      - RETIRED
+      type: string
+      description: |-
+        * `UNKNOWN` - Unknown
+        * `ACTIVE` - Active
+        * `MAINTENANCE` - Maintenance
+        * `RETIRED` - Retired
+    TelemetryReading:
+      type: object
+      properties:
+        metric:
+          type: string
+          format: uuid
+        value:
+          oneOf:
+          - type: number
+          - type: string
+          readOnly: true
+        observed_at:
+          type: string
+          format: date-time
+        quality:
+          $ref: '#/components/schemas/QualityEnum'
+        unit:
+          type: string
+          nullable: true
+        age_seconds:
+          type: integer
+          minimum: 0
+      required:
+      - age_seconds
+      - metric
+      - observed_at
+      - quality
+      - unit
+      - value
+    TelemetryResult:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TelemetryReading'
+        truncated:
+          type: boolean
+      required:
+      - results
+      - truncated
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+    TokenRefreshRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+      required:
+      - refresh
+    TypeEnum:
+      enum:
+      - GROUP
+      - CONCERN
+      type: string
+      description: |-
+        * `GROUP` - Group
+        * `CONCERN` - Concern
+    Unit:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 100
+        symbol:
+          type: string
+          maxLength: 30
+        dimension:
+          type: string
+          maxLength: 50
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+      - public_id
+      - symbol
+    Utility:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          maxLength: 50
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+        is_active:
+          type: boolean
+      required:
+      - code
+      - name
+      - public_id
+    UtilityPeriodResult:
+      type: object
+      properties:
+        device:
+          type: string
+          format: uuid
+        metric:
+          type: string
+          format: uuid
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        quantity:
+          type: string
+          nullable: true
+          description: Decimal amount in the returned unit.
+        unit:
+          type: string
+        completeness:
+          type: string
+        rollovers:
+          type: integer
+          minimum: 0
+      required:
+      - completeness
+      - device
+      - end
+      - metric
+      - quantity
+      - rollovers
+      - start
+      - unit
+    VendorConnectivityEnum:
+      enum:
+      - UNCONFIGURED
+      - UNKNOWN
+      type: string
+      description: |-
+        * `UNCONFIGURED` - UNCONFIGURED
+        * `UNKNOWN` - UNKNOWN
+    WorkspaceChoice:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - name
+      - public_id
+    WorkspaceChoiceList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceChoice'
+        truncated:
+          type: boolean
+      required:
+      - results
+      - truncated
+    WorkspaceDashboard:
+      type: object
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        widgets:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceWidgetDefinition'
+      required:
+      - code
+      - label
+      - widgets
+    WorkspaceDashboards:
+      type: object
+      properties:
+        dashboards:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceDashboard'
+      required:
+      - dashboards
+    WorkspaceNavigation:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceNavigationItem'
+      required:
+      - items
+    WorkspaceNavigationItem:
+      type: object
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        icon:
+          type: string
+        route:
+          type: string
+          nullable: true
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceNavigationItem'
+      required:
+      - children
+      - code
+      - icon
+      - label
+      - route
+    WorkspaceOptions:
+      type: object
+      properties:
+        units:
+          $ref: '#/components/schemas/WorkspaceChoiceList'
+        sites:
+          $ref: '#/components/schemas/WorkspaceChoiceList'
+        locations:
+          $ref: '#/components/schemas/WorkspaceChoiceList'
+      required:
+      - locations
+      - sites
+      - units
+    WorkspaceWidgetData:
+      oneOf:
+      - $ref: '#/components/schemas/TelemetryResult'
+      - $ref: '#/components/schemas/UtilityPeriodResult'
+    WorkspaceWidgetDefinition:
+      type: object
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        kind:
+          type: string
+        device:
+          type: string
+          format: uuid
+        metric:
+          type: string
+          format: uuid
+        x:
+          type: integer
+          minimum: 0
+        y:
+          type: integer
+          minimum: 0
+        width:
+          type: integer
+          maximum: 12
+          minimum: 1
+        height:
+          type: integer
+          maximum: 100
+          minimum: 1
+      required:
+      - code
+      - device
+      - height
+      - kind
+      - label
+      - metric
+      - width
+      - x
+      - y
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

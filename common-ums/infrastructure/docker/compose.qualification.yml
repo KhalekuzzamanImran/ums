@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: timescale/timescaledb:2.32.1-pg17
+    environment:
+      POSTGRES_DB: common_ums_qualification
+      POSTGRES_USER: common_ums_qualification
+      POSTGRES_PASSWORD: ${COMMON_UMS_QUALIFICATION_DB_PASSWORD:?Set a disposable password}
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U common_ums_qualification -d common_ums_qualification"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

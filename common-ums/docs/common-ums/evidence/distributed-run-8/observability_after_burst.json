@@ -1,0 +1,98 @@
+﻿{
+  "phase": "observability_after_burst",
+  "recorded_at": "2026-12-01T05:21:47.336932+00:00",
+  "queue_depths": {
+    "scheduler": 0,
+    "operations": 0,
+    "notifications": 0,
+    "business": 0,
+    "reports": 0,
+    "telemetry": 0
+  },
+  "workers": {
+    "worker-a@d853b7910192": {
+      "pool": 1,
+      "total": {
+        "apps.scheduler.tasks.dispatch_due_schedules": 315,
+        "apps.alerts.tasks.dispatch_measurement_monitors": 18,
+        "apps.notifications.tasks.route_recent_occurrences": 59,
+        "apps.alerts.tasks.dispatch_derived_indicator_alerts": 22,
+        "apps.notifications.tasks.dispatch_pending": 54,
+        "apps.reports.tasks.dispatch_due_reports": 1,
+        "apps.scheduler.tasks.recover_stale_runs": 8,
+        "apps.maintenance.tasks.dispatch_due_maintenance": 21,
+        "apps.business.tasks.calculate_indicator": 13,
+        "apps.business.tasks.calculate_emissions": 11,
+        "apps.reports.tasks.generate_report": 6,
+        "apps.alerts.tasks.evaluate_numeric_rule": 97
+      },
+      "uptime": 613
+    },
+    "worker-b@176aa3b24621": {
+      "pool": 1,
+      "total": {
+        "apps.scheduler.tasks.dispatch_due_schedules": 346,
+        "apps.notifications.tasks.route_recent_occurrences": 74,
+        "apps.notifications.tasks.dispatch_pending": 77,
+        "apps.alerts.tasks.dispatch_measurement_monitors": 26,
+        "apps.alerts.tasks.dispatch_derived_indicator_alerts": 25,
+        "apps.scheduler.tasks.recover_stale_runs": 4,
+        "apps.maintenance.tasks.dispatch_due_maintenance": 17,
+        "apps.alerts.tasks.evaluate_numeric_rule": 108,
+        "apps.reports.tasks.dispatch_due_reports": 10,
+        "apps.reports.tasks.generate_report": 8,
+        "apps.business.tasks.calculate_indicator": 12,
+        "apps.business.tasks.calculate_emissions": 13
+      },
+      "uptime": 760
+    },
+    "modbus@1bd99a0780f1": {
+      "pool": 1,
+      "total": {
+        "collectors.modbus.execute_poll_run": 2
+      },
+      "uptime": 758
+    }
+  },
+  "reserved": {
+    "worker-a@d853b7910192": 0,
+    "worker-b@176aa3b24621": 0,
+    "modbus@1bd99a0780f1": 0
+  },
+  "active": {
+    "worker-b@176aa3b24621": 0,
+    "worker-a@d853b7910192": 0,
+    "modbus@1bd99a0780f1": 0
+  },
+  "active_queues": {
+    "modbus@1bd99a0780f1": [
+      "collector.modbus"
+    ],
+    "worker-b@176aa3b24621": [
+      "business",
+      "notifications",
+      "operations",
+      "reports",
+      "scheduler",
+      "telemetry"
+    ],
+    "worker-a@d853b7910192": [
+      "business",
+      "notifications",
+      "operations",
+      "reports",
+      "scheduler",
+      "telemetry"
+    ]
+  },
+  "registered_tasks": {
+    "worker-b@176aa3b24621": 17,
+    "modbus@1bd99a0780f1": 17,
+    "worker-a@d853b7910192": 17
+  },
+  "workers_responding": [
+    "modbus@1bd99a0780f1",
+    "worker-a@d853b7910192",
+    "worker-b@176aa3b24621"
+  ]
+}

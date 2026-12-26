@@ -1,0 +1,15 @@
+﻿{
+  "phase": "mark_target",
+  "recorded_at": "2026-12-01T05:43:23.655487+00:00",
+  "telemetry_rows_b": 726,
+  "telemetry_rows_c": 126,
+  "target_time": "2026-12-01 05:43:19.449714+00:00",
+  "archiver": {
+    "closed_segment": "00000001000000000000000A",
+    "archive_seconds_after_switch": 1.0,
+    "last_archived_wal": "00000001000000000000000A",
+    "archived_count": 11,
+    "failed_count": 0,
+    "archive_timeout": "1min"
+  }
+}

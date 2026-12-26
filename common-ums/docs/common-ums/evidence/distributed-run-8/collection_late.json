@@ -1,0 +1,27 @@
+﻿{
+  "phase": "collection_late",
+  "recorded_at": "2026-12-01T05:16:40.788855+00:00",
+  "activation_status": 1,
+  "blocked_attempt_seconds": 1.52,
+  "watchdog_expired_runs": 1,
+  "late_run_status": "FAILED",
+  "late_run_error": "STALE_RUN",
+  "late_attempt_status": "FAILED",
+  "rows_from_late_result": 0,
+  "late_batches": 0,
+  "next_success_seconds": 22.02,
+  "next_poll_batches": [
+    [
+      2,
+      2,
+      0
+    ]
+  ],
+  "next_poll_values": [
+    7.0,
+    55.0
+  ],
+  "rows_from_next_poll": 2,
+  "ownership_matches": true,
+  "collection_after_deactivation": 0
+}

@@ -1,0 +1,16 @@
+.git
+.gitlab
+.env
+.env.*
+!.env.example
+.venv
+.venv-windows
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+htmlcov
+coverage.xml
+media
+staticfiles

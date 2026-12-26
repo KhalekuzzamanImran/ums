@@ -1,0 +1,39 @@
+{
+  "purpose": "Qualification-only image lock. Production Compose files keep their existing tags; this file records the exact images used by the 2026-12-17 workstation qualification runs so a qualification host can run the same bytes.",
+  "recorded": "2026-12-20",
+  "source": "docker image inspect on the owner's workstation (Docker Engine 29.9.2, containerd image store). The image ID equals the registry index digest.",
+  "applies_to_runs": "2026-12-17 recovery (cd845e6), admission (ecb5ee8), production rollback (ecb5ee8), browser Track E (7ae8d02), and the PERF-01 preflight. Images were pulled after the owner's full Docker cleanup (recorded in HANDOFF, section 'Resumed 2026-12-17') and were not re-pulled before these runs. Identities used by the 2026-12-14 runs were not recorded.",
+  "verified_platform": "linux/amd64 only. Other architectures in the index were not inspected; use an x86-64 host.",
+  "images": [
+    {
+      "tag": "timescale/timescaledb:2.32.1-pg17",
+      "digest": "sha256:2f5e6969faa5cd7f4b075d65f124e30dc50d456b7b807e5c1acd9d51ba7df51c",
+      "created": "2026-11-19T19:08:01.654577632Z",
+      "used_by": ["infrastructure/production/compose.production.yml", "infrastructure/docker/compose.recovery.yml", "infrastructure/docker/compose.qualification.yml"]
+    },
+    {
+      "tag": "redis:7-alpine",
+      "digest": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+      "created": "2026-11-09T20:09:32.419853068Z",
+      "used_by": ["infrastructure/production/compose.production.yml", "Track E disposable Redis"]
+    },
+    {
+      "tag": "nginx:1.27-alpine",
+      "digest": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+      "created": "2025-04-16T14:50:31Z",
+      "used_by": ["infrastructure/production/compose.production.yml"]
+    },
+    {
+      "tag": "eclipse-mosquitto:2.0",
+      "digest": "sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9",
+      "created": "2026-11-17T18:04:01.023203818Z",
+      "used_by": ["ums-edge-collector broker tests", "backend tests/test_track_e_protocols.py"]
+    },
+    {
+      "tag": "ghcr.io/astral-sh/uv (pinned by digest in Dockerfile.production)",
+      "digest": "sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca",
+      "created": "2026-02-04T21:30:05.890384076Z",
+      "used_by": ["infrastructure/docker/Dockerfile.production", "infrastructure/docker/compose.recovery.yml"]
+    }
+  ]
+}

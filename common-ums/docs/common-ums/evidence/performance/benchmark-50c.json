@@ -1,0 +1,116 @@
+{
+  "history_backfill": {
+    "rows": 201600,
+    "seconds": 7.69
+  },
+  "host": {
+    "cpus_visible": 8,
+    "machine": "x86_64",
+    "python": "3.13.11"
+  },
+  "onboarding_seconds": 20.21,
+  "parameters": {
+    "devices": 50,
+    "history_days": 7,
+    "history_devices": 10,
+    "measurements": 80,
+    "mode": "processes",
+    "observations_per_sweep": 4000,
+    "query_repeats": 30,
+    "reference_rate_per_second": 1333.3,
+    "storage": "timescale",
+    "sweeps": 10,
+    "workers": 8
+  },
+  "queries": {
+    "consumption_1_day": {
+      "count": 30,
+      "max_ms": 314.49,
+      "p50_ms": 199.62,
+      "p95_ms": 304.33,
+      "p99_ms": 313.79,
+      "statuses": [
+        200
+      ]
+    },
+    "consumption_7_days": {
+      "count": 30,
+      "max_ms": 386.23,
+      "p50_ms": 211.75,
+      "p95_ms": 346.83,
+      "p99_ms": 380.4,
+      "statuses": [
+        200
+      ]
+    },
+    "dashboard_listing": {
+      "count": 30,
+      "max_ms": 198.3,
+      "p50_ms": 93.15,
+      "p95_ms": 166.56,
+      "p99_ms": 193.15,
+      "statuses": [
+        200
+      ]
+    },
+    "dashboard_widget_1_day": {
+      "count": 30,
+      "max_ms": 421.72,
+      "p50_ms": 291.7,
+      "p95_ms": 385.32,
+      "p99_ms": 412.12,
+      "statuses": [
+        200
+      ]
+    },
+    "latest_freshness": {
+      "count": 30,
+      "max_ms": 1736.1,
+      "p50_ms": 106.75,
+      "p95_ms": 205.54,
+      "p99_ms": 1296.88,
+      "statuses": [
+        200
+      ]
+    }
+  },
+  "replay_duplicate_sweep": {
+    "duplicates": 4000,
+    "errors": 0,
+    "inserted": 0,
+    "seconds": 3.726
+  },
+  "runner_max_rss_mb": 161.3,
+  "storage_after_load": {
+    "database_bytes": 129570483,
+    "rows": 241600,
+    "telemetry_numeric_total_bytes": 106012672
+  },
+  "sustained_ingestion": {
+    "client_cpu_seconds": 275.2,
+    "errors": {},
+    "observations_inserted": 40000,
+    "observations_per_second": 610.1,
+    "per_poll_acknowledgment": {
+      "count": 500,
+      "max_ms": 6804.44,
+      "p50_ms": 530.36,
+      "p95_ms": 4292.22,
+      "p99_ms": 5549.84
+    },
+    "reference_rate_ratio": 0.458,
+    "sweep_seconds": [
+      11.559,
+      9.658,
+      9.893,
+      8.593,
+      5.264,
+      4.703,
+      3.948,
+      3.947,
+      3.948,
+      4.045
+    ],
+    "sweeps_within_interval": 10
+  }
+}

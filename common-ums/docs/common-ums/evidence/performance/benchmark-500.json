@@ -1,0 +1,112 @@
+{
+  "history_backfill": {
+    "rows": 201600,
+    "seconds": 10.48
+  },
+  "host": {
+    "cpus_visible": 8,
+    "machine": "x86_64",
+    "python": "3.13.11"
+  },
+  "onboarding_seconds": 51.77,
+  "parameters": {
+    "devices": 500,
+    "history_days": 7,
+    "history_devices": 10,
+    "measurements": 80,
+    "mode": "processes",
+    "observations_per_sweep": 40000,
+    "query_repeats": 30,
+    "reference_rate_per_second": 1333.3,
+    "storage": "timescale",
+    "sweeps": 6,
+    "workers": 8
+  },
+  "queries": {
+    "consumption_1_day": {
+      "count": 30,
+      "max_ms": 530.1,
+      "p50_ms": 209.87,
+      "p95_ms": 380.92,
+      "p99_ms": 487.2,
+      "statuses": [
+        200
+      ]
+    },
+    "consumption_7_days": {
+      "count": 30,
+      "max_ms": 499.12,
+      "p50_ms": 275.12,
+      "p95_ms": 480.46,
+      "p99_ms": 494.85,
+      "statuses": [
+        200
+      ]
+    },
+    "dashboard_listing": {
+      "count": 30,
+      "max_ms": 186.76,
+      "p50_ms": 95.14,
+      "p95_ms": 152.98,
+      "p99_ms": 177.6,
+      "statuses": [
+        200
+      ]
+    },
+    "dashboard_widget_1_day": {
+      "count": 30,
+      "max_ms": 505.87,
+      "p50_ms": 293.98,
+      "p95_ms": 468.01,
+      "p99_ms": 502.97,
+      "statuses": [
+        200
+      ]
+    },
+    "latest_freshness": {
+      "count": 30,
+      "max_ms": 1277.16,
+      "p50_ms": 97.78,
+      "p95_ms": 172.63,
+      "p99_ms": 965.02,
+      "statuses": [
+        200
+      ]
+    }
+  },
+  "replay_duplicate_sweep": {
+    "duplicates": 40000,
+    "errors": 0,
+    "inserted": 0,
+    "seconds": 19.428
+  },
+  "runner_max_rss_mb": 160.9,
+  "storage_after_load": {
+    "database_bytes": 237319859,
+    "rows": 441600,
+    "telemetry_numeric_total_bytes": 200499200
+  },
+  "sustained_ingestion": {
+    "client_cpu_seconds": 437.12,
+    "errors": {},
+    "observations_inserted": 240000,
+    "observations_per_second": 1673.2,
+    "per_poll_acknowledgment": {
+      "count": 3000,
+      "max_ms": 2128.34,
+      "p50_ms": 340.82,
+      "p95_ms": 643.28,
+      "p99_ms": 834.47
+    },
+    "reference_rate_ratio": 1.255,
+    "sweep_seconds": [
+      25.842,
+      22.819,
+      24.903,
+      24.246,
+      23.504,
+      22.128
+    ],
+    "sweeps_within_interval": 6
+  }
+}

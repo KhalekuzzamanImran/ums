@@ -1,0 +1,30 @@
+﻿{
+  "phase": "registration",
+  "recorded_at": "2026-12-01T05:09:06.723736+00:00",
+  "workers": [
+    "worker-a@d853b7910192",
+    "worker-b@176aa3b24621"
+  ],
+  "collector_workers": [
+    "modbus@1bd99a0780f1"
+  ],
+  "queues": [
+    "scheduler",
+    "operations",
+    "notifications",
+    "business",
+    "reports",
+    "telemetry"
+  ],
+  "collector_queues": [
+    "collector.modbus"
+  ],
+  "checked_tasks": [
+    "apps.alerts.tasks.evaluate_numeric_rule",
+    "apps.maintenance.tasks.dispatch_due_maintenance",
+    "apps.notifications.tasks.dispatch_pending",
+    "apps.notifications.tasks.route_recent_occurrences",
+    "apps.reports.tasks.dispatch_due_reports",
+    "apps.reports.tasks.generate_report"
+  ]
+}

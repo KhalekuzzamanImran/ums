@@ -1,0 +1,127 @@
+services:
+  db:
+    image: timescale/timescaledb:latest-pg17
+    environment:
+      POSTGRES_DB: debonair
+      POSTGRES_USER: debonair
+      POSTGRES_PASSWORD: debonair
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U debonair -d debonair"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    env_file: .env
+    working_dir: /app/backend
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      schema-check:
+        condition: service_completed_successfully
+
+  schema-check:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    env_file: .env
+    working_dir: /app/backend
+    command: ["python", "manage.py", "migrate", "--check"]
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  celery-beat:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    env_file: .env
+    working_dir: /app/backend
+    command: ["celery", "-A", "config", "beat", "-l", "INFO"]
+    volumes:
+      - .:/app
+    depends_on: [api, redis]
+
+  scheduler-worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    env_file: .env
+    working_dir: /app/backend
+    command: ["celery", "-A", "config", "worker", "-Q", "scheduler", "--concurrency=2", "-l", "INFO"]
+    volumes:
+      - .:/app
+    depends_on: [api, redis]
+
+  snmp-worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    env_file: .env
+    working_dir: /app/backend
+    command: ["celery", "-A", "config", "worker", "-Q", "collector.snmp", "--concurrency=8", "-l", "INFO"]
+    volumes:
+      - .:/app
+    depends_on: [api, redis]
+
+  modbus-worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    env_file: .env
+    working_dir: /app/backend
+    command: ["celery", "-A", "config", "worker", "-Q", "collector.modbus", "--concurrency=4", "-l", "INFO"]
+    volumes:
+      - .:/app
+    depends_on: [api, redis]
+
+  telemetry-worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    env_file: .env
+    working_dir: /app/backend
+    command: ["celery", "-A", "config", "worker", "-Q", "telemetry", "--concurrency=4", "-l", "INFO"]
+    volumes:
+      - .:/app
+    depends_on: [api, redis]
+
+  operations-worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    env_file: .env
+    working_dir: /app/backend
+    command: ["celery", "-A", "config", "worker", "-Q", "operations,notifications,business,reports", "--concurrency=4", "-l", "INFO"]
+    volumes:
+      - .:/app
+    depends_on: [api, redis]
+
+volumes:
+  db_data:
+  redis_data:

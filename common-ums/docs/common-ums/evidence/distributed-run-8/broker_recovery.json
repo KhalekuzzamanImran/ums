@@ -1,0 +1,11 @@
+﻿{
+  "phase": "broker_recovery",
+  "recorded_at": "2026-12-01T05:19:47.110809+00:00",
+  "reconnected_workers": [
+    "modbus@1bd99a0780f1",
+    "worker-a@d853b7910192",
+    "worker-b@176aa3b24621"
+  ],
+  "reconnect_seconds": 5.48,
+  "durable_run_recovery_seconds": 8.04
+}
