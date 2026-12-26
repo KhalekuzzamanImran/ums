@@ -1,0 +1,11 @@
+﻿{
+  "phase": "report_crash",
+  "recorded_at": "2026-12-14T10:29:19.640334+00:00",
+  "killed_worker": "worker-a@27acda4d990d",
+  "recovery_seconds_after_release": 2.01,
+  "run_status": "SUCCEEDED",
+  "runs_for_slot": 1,
+  "artifacts": 1,
+  "recovery_mechanism": "dispatcher re-offers QUEUED runs; killed transaction rolled back",
+  "released_monotonic": 12031.895766899
+}

@@ -1,0 +1,227 @@
+﻿{
+    "commit":  "cd845e6",
+    "working_tree_modified":  true,
+    "build_seconds":  3.2,
+    "image_size_mb":  514.4,
+    "image_user":  "ums",
+    "image_cmd":  "[\"gunicorn\",\"config.wsgi:application\",\"--config\",\"config/gunicorn.py\"]",
+    "schema_gate_empty_database":  {
+                                       "schema_check":  "exited exit=1",
+                                       "api":  "created exit=0"
+                                   },
+    "migration_plan_lines":  487,
+    "migrate_seconds":  25.3,
+    "stack_start_seconds":  14.1,
+    "ready":  {
+                  "body":  "{\"status\": \"ready\", \"checks\": {\"database\": true, \"cache\": true}}",
+                  "status":  200
+              },
+    "version":  "{\"version\": \"qualification\", \"commit\": \"cd845e6\"}",
+    "http_redirect":  "301 https://127.0.0.1/health/live/",
+    "tls_1_1_refused":  true,
+    "tls_1_3":  "200",
+    "hsts":  true,
+    "static_served":  200,
+    "reports_not_served":  404,
+    "api":  {
+                "unauthenticated_me":  401,
+                "onboarding_reapply":  200,
+                "me":  200,
+                "login":  200,
+                "onboarding_apply":  201,
+                "sites_returned":  1,
+                "sites_read":  200
+            },
+    "edge_admission":  {
+                           "limits":  {
+                                          "requests_per_minute":  12,
+                                          "collector_observations":  600,
+                                          "tenant_observations":  1000,
+                                          "concurrency":  4
+                                      },
+                           "request_rate":  {
+                                                "accepted":  12,
+                                                "limited":  18,
+                                                "probes":  [
+                                                               "448df0fa28f34f5c9da35debbabe5a25",
+                                                               "923119296770439dab1107e86c81df4f",
+                                                               "cc9dce58e18a46338d5b7fefe1a1e9c2",
+                                                               "02b602b0748a4d7491b0521bfd5a01b2",
+                                                               "dc2a930d900746bf8cc4c69903f9f6cc",
+                                                               "5083ceb00f5341199ab443f6e0e85336",
+                                                               "dbf825478d974736823221e8f0086b5b",
+                                                               "35e915e569064d8ea96209ffd2e5fec6",
+                                                               "36d1045ef83b4699bc9a33179a6c6fc1",
+                                                               "0d42413f8dae4d64bf14489bb11f4537",
+                                                               "d62c6ad454d74aaa9b142f75f3266779",
+                                                               "62a3576cdd73498e83fee295887b11c5",
+                                                               "0955c4e422fb4897ae972ffc6fcd51f5",
+                                                               "91194460fb7646829a370e51662f7e6e",
+                                                               "a0dad9223109431392ba032e662e329a",
+                                                               "e59d8ea2ff49478aae0663afe47586cc",
+                                                               "15a831070f414658ac6db6b3255acfc3",
+                                                               "ad2681990e0c4f5e966548e9501070a7",
+                                                               "3808838b3f724d498a11edc96725a4b1",
+                                                               "634aa089278b46ef93a79656421ef66c",
+                                                               "bc22df391efe4e3790c74c880f72de6c",
+                                                               "3aabb9c5f6584880ab1a7617ef73fd6b",
+                                                               "173f82b6164d44609e18f63183a45bfc",
+                                                               "8430548276094c199136eaffcea2b9de",
+                                                               "faf04a99057646f991349b9ac48eee0c",
+                                                               "5a8bc78be259403a9cabd581b12ecd35",
+                                                               "ec7f07faabee4f54988af0ea1a98a2a4",
+                                                               "70b5f5765fda4c12a0f6f9a803d54864",
+                                                               "b67ac17d6436419b94e7e3c6d89a475b",
+                                                               "fc625f774eed45f48b11d0f329629dac"
+                                                           ],
+                                                "accepted_probes":  [
+                                                                        "448df0fa28f34f5c9da35debbabe5a25",
+                                                                        "923119296770439dab1107e86c81df4f",
+                                                                        "cc9dce58e18a46338d5b7fefe1a1e9c2",
+                                                                        "02b602b0748a4d7491b0521bfd5a01b2",
+                                                                        "dc2a930d900746bf8cc4c69903f9f6cc",
+                                                                        "5083ceb00f5341199ab443f6e0e85336",
+                                                                        "dbf825478d974736823221e8f0086b5b",
+                                                                        "35e915e569064d8ea96209ffd2e5fec6",
+                                                                        "36d1045ef83b4699bc9a33179a6c6fc1",
+                                                                        "0d42413f8dae4d64bf14489bb11f4537",
+                                                                        "d62c6ad454d74aaa9b142f75f3266779",
+                                                                        "62a3576cdd73498e83fee295887b11c5"
+                                                                    ],
+                                                "seconds":  29.5,
+                                                "accepting_processes":  3
+                                            },
+                           "observation_rate":  {
+                                                    "statuses":  [
+                                                                     200,
+                                                                     200,
+                                                                     200,
+                                                                     200,
+                                                                     429
+                                                                 ],
+                                                    "single_after_quota":  429,
+                                                    "seconds":  57.1
+                                                },
+                           "tenant_quota":  {
+                                                "first":  [
+                                                              200,
+                                                              200,
+                                                              200,
+                                                              200
+                                                          ],
+                                                "second":  [
+                                                               200,
+                                                               200
+                                                           ],
+                                                "over_tenant":  429,
+                                                "exactly_at_limit":  200,
+                                                "beyond_limit":  429,
+                                                "seconds":  60.8
+                                            },
+                           "leases_and_commit_boundary":  {
+                                                              "concurrency_limited":  429,
+                                                              "retry_after":  "1",
+                                                              "expired_lease_statuses":  {
+                                                                                             "b1":  503,
+                                                                                             "b2":  503,
+                                                                                             "b3":  503,
+                                                                                             "b4":  503
+                                                                                         },
+                                                              "inflight_after_late_releases":  1,
+                                                              "replacement_status":  200,
+                                                              "replay_status":  200,
+                                                              "duplicate_receipt":  {
+                                                                                        "accepted":  1,
+                                                                                        "batch_id":  "47a92286-943b-421e-a7fa-c349428437e7",
+                                                                                        "inserted":  1,
+                                                                                        "rejected":  0,
+                                                                                        "duplicates":  0
+                                                                                    },
+                                                              "conflicting_reuse_status":  409,
+                                                              "seconds":  76.5
+                                                          },
+                           "worker_termination":  {
+                                                      "workers":  4,
+                                                      "killed_pid":  8,
+                                                      "client_status":  502,
+                                                      "orphaned_leases":  1,
+                                                      "retry_status":  200,
+                                                      "orphan_expired_after_seconds":  117.8,
+                                                      "seconds":  175.7
+                                                  },
+                           "redis_outage":  {
+                                                "new_request_during_outage":  503,
+                                                "retry_after":  "2",
+                                                "held_request_at_commit":  503,
+                                                "after_recovery":  [
+                                                                       200,
+                                                                       200
+                                                                   ],
+                                                "seconds":  71.4
+                                            },
+                           "unauthorized":  {
+                                                "wrong_token":  403,
+                                                "other_collector_path":  403,
+                                                "foreign_assignment":  409,
+                                                "seconds":  4.4
+                                            },
+                           "processes":  {
+                                             "8":  41,
+                                             "10":  24,
+                                             "9":  10,
+                                             "229":  4
+                                         },
+                           "passed":  true,
+                           "total_seconds":  476.6
+                       },
+    "api_uid":  "10001",
+    "api_pid1":  "/opt/venv/bin/python /opt/venv/bin/gunicorn config.wsgi:application --config config/gunicorn.py ",
+    "workers_responding":  4,
+    "collector_registers_modbus":  true,
+    "collector_registers_snmp":  true,
+    "beat_dispatching":  true,
+    "scheduler_tasks_succeeded":  513,
+    "published_ports":  {
+                            "db":  "{\"5432/tcp\":null}",
+                            "redis":  "{\"6379/tcp\":null}",
+                            "api":  "{\"8000/tcp\":null}",
+                            "proxy":  "{\"443/tcp\":[{\"HostIp\":\"127.0.0.1\",\"HostPort\":\"58443\"}],\"80/tcp\":[{\"HostIp\":\"127.0.0.1\",\"HostPort\":\"58080\"}]}"
+                        },
+    "data_network_internal":  "true",
+    "limits":  {
+                   "api":  "805306368 cpus=2000000000",
+                   "beat":  "268435456 cpus=0",
+                   "db":  "1073741824 cpus=0",
+                   "operations-worker":  "536870912 cpus=0",
+                   "collector-worker":  "536870912 cpus=0",
+                   "redis":  "536870912 cpus=0"
+               },
+    "api_json_log_lines":  7,
+    "reports_volume_owner":  "10001:10001 755",
+    "secrets_absent_from_image":  true,
+    "backup_files":  [
+                         "ums-20261217T110802Z.dump 1056005"
+                     ],
+    "tenants_before_after_db_restart":  "2/2",
+    "stop_operations-worker":  "2.2s exited exit=0",
+    "stop_api":  "2.4s exited exit=0",
+    "workers_after_restart":  4,
+    "application_rollback":  "not run",
+    "schema_gate_reversed_migration":  {
+                                           "schema_check":  "exited exit=1",
+                                           "api":  "created exit=0"
+                                       },
+    "ready_after_remigration":  200,
+    "stats":  [
+                  "common-ums-production-qual-api-1 0.05% 277MiB / 768MiB",
+                  "common-ums-production-qual-operations-worker-1 0.34% 287.9MiB / 512MiB",
+                  "common-ums-production-qual-collector-worker-1 0.20% 470.6MiB / 512MiB",
+                  "common-ums-production-qual-proxy-1 0.00% 9.93MiB / 7.449GiB",
+                  "common-ums-production-qual-scheduler-worker-1 2.51% 186.4MiB / 512MiB",
+                  "common-ums-production-qual-beat-1 1.05% 89.42MiB / 256MiB",
+                  "common-ums-production-qual-telemetry-worker-1 0.10% 267MiB / 512MiB",
+                  "common-ums-production-qual-db-1 11.84% 54.65MiB / 1GiB",
+                  "common-ums-production-qual-redis-1 0.71% 8.227MiB / 512MiB"
+              ],
+    "total_seconds":  687.7
+}

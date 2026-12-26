@@ -1,0 +1,85 @@
+﻿Scenario request_rate passed in 43.2s
+Scenario observation_rate passed in 57.3s
+Scenario tenant_quota passed in 61.0s
+Scenario leases_and_commit_boundary FAILED: Concurrency limit not enforced across workers: {"status": "connection:TimeoutError", "retry": null}
+{"passed": false, "processes": {"10": 42, "11": 17, "8": 5, "9": 2}}
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:21:02 +0000] "POST /api/v1/edge/v2/b50ae346-ec6b-4bfe-a9ed-cda6769a95b8/batches/?probe=de05eaa202be46f58f072ffa97349fc8 HTTP/1.1" 429 161 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:21:02 +0000] "POST /api/v1/edge/v2/b50ae346-ec6b-4bfe-a9ed-cda6769a95b8/batches/?probe=a6fed1336e18479fb9e1142f4654ce65 HTTP/1.1" 429 161 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:21:02 +0000] "POST /api/v1/edge/v2/b50ae346-ec6b-4bfe-a9ed-cda6769a95b8/batches/?probe=b5019379293a402eb55fcecc0f341e8a HTTP/1.1" 429 161 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:21:02 +0000] "POST /api/v1/edge/v2/b50ae346-ec6b-4bfe-a9ed-cda6769a95b8/batches/?probe=b70fb1bd772644f2b470d0623c590738 HTTP/1.1" 429 161 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:21:02 +0000] "POST /api/v1/edge/v2/b50ae346-ec6b-4bfe-a9ed-cda6769a95b8/batches/?probe=cd8fa518e18e40c9a80adb7cb056c8f9 HTTP/1.1" 429 161 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:21:02 +0000] "POST /api/v1/edge/v2/b50ae346-ec6b-4bfe-a9ed-cda6769a95b8/batches/?probe=0bd6e14220874ec2a6acade237883792 HTTP/1.1" 429 161 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:21:02 +0000] "POST /api/v1/edge/v2/b50ae346-ec6b-4bfe-a9ed-cda6769a95b8/batches/?probe=b20e9f36cd80480c86b045613ed379cc HTTP/1.1" 200 105 "-" "-" "-"
+proxy-1  | 2026/12/17 08:22:01 [warn] 23#23: *120 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000001, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/?probe=d36ae880652941f0a837d97b396361ba HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:22:01 +0000] "POST /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/?probe=d36ae880652941f0a837d97b396361ba HTTP/1.1" 200 109 "-" "-" "-"
+proxy-1  | 2026/12/17 08:22:01 [warn] 23#23: *122 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000002, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/?probe=524424e45b204e4498d582b500270501 HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:22:01 +0000] "POST /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/?probe=524424e45b204e4498d582b500270501 HTTP/1.1" 200 109 "-" "-" "-"
+proxy-1  | 2026/12/17 08:22:01 [warn] 23#23: *124 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000003, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/?probe=40a9b7b4e9874a9cb4a874c2f64a6f52 HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:22:01 +0000] "POST /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/?probe=40a9b7b4e9874a9cb4a874c2f64a6f52 HTTP/1.1" 200 109 "-" "-" "-"
+proxy-1  | 2026/12/17 08:22:01 [warn] 23#23: *126 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000004, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/?probe=a8d9c4b6dffc4e1aac8172630200200c HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:22:02 +0000] "POST /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/?probe=a8d9c4b6dffc4e1aac8172630200200c HTTP/1.1" 200 109 "-" "-" "-"
+proxy-1  | 2026/12/17 08:22:02 [warn] 23#23: *128 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000005, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/?probe=799addeb1b854ad58e2f890b72ae0d74 HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:22:02 +0000] "POST /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/?probe=799addeb1b854ad58e2f890b72ae0d74 HTTP/1.1" 429 161 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:22:02 +0000] "POST /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/?probe=942a0930f48b430dbfff4edd532b149a HTTP/1.1" 429 161 "-" "-" "-"
+proxy-1  | 2026/12/17 08:23:01 [warn] 23#23: *132 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000006, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/?probe=f96b2cec55ef45b290966b70400899d9 HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:23:01 +0000] "POST /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/?probe=f96b2cec55ef45b290966b70400899d9 HTTP/1.1" 200 109 "-" "-" "-"
+proxy-1  | 2026/12/17 08:23:01 [warn] 23#23: *134 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000007, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/?probe=a55e31953b104cb4aaeb8c859c3f8765 HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:23:01 +0000] "POST /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/?probe=a55e31953b104cb4aaeb8c859c3f8765 HTTP/1.1" 200 109 "-" "-" "-"
+proxy-1  | 2026/12/17 08:23:01 [warn] 23#23: *136 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000008, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/?probe=6aebfb2e41064e81ae48f29126ed5f91 HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:23:02 +0000] "POST /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/?probe=6aebfb2e41064e81ae48f29126ed5f91 HTTP/1.1" 200 109 "-" "-" "-"
+proxy-1  | 2026/12/17 08:23:02 [warn] 23#23: *138 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000009, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/?probe=bddebb0b60804d938a6a53fe08b3d32d HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:23:02 +0000] "POST /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/?probe=bddebb0b60804d938a6a53fe08b3d32d HTTP/1.1" 200 109 "-" "-" "-"
+proxy-1  | 2026/12/17 08:23:02 [warn] 23#23: *140 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000010, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/?probe=b2bcd5f7844044659b2ecbddc768015e HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:23:02 +0000] "POST /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/?probe=b2bcd5f7844044659b2ecbddc768015e HTTP/1.1" 200 109 "-" "-" "-"
+proxy-1  | 2026/12/17 08:23:02 [warn] 23#23: *142 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000011, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/?probe=61701aac55854fa2abddc2988971b02d HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:23:03 +0000] "POST /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/?probe=61701aac55854fa2abddc2988971b02d HTTP/1.1" 200 109 "-" "-" "-"
+proxy-1  | 2026/12/17 08:23:03 [warn] 25#25: *144 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000012, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/?probe=aed4da2f71a148b2b801aa66b905b6d6 HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:23:03 +0000] "POST /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/?probe=aed4da2f71a148b2b801aa66b905b6d6 HTTP/1.1" 429 161 "-" "-" "-"
+proxy-1  | 2026/12/17 08:23:03 [warn] 25#25: *146 a client request body is buffered to a temporary file /var/cache/nginx/client_temp/0000000013, client: 172.20.0.1, server: _, request: "POST /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/?probe=44717cc4042343369b45ac3c01742c52 HTTP/1.1", host: "localhost:58443"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:23:03 +0000] "POST /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/?probe=44717cc4042343369b45ac3c01742c52 HTTP/1.1" 200 109 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:23:03 +0000] "POST /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/?probe=8fb62e074d394f1f92f0ba378a08d4f2 HTTP/1.1" 429 161 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:25:00 +0000] "POST /api/v1/edge/v2/23b70304-2641-479a-aaa8-fc225242212a/batches/?probe=2d590d7dd1594db7b0f7d85e4edd8e82 HTTP/1.1" 499 0 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:25:00 +0000] "POST /api/v1/edge/v2/23b70304-2641-479a-aaa8-fc225242212a/batches/?probe=252ab73dffa2482485f05f74db7cc9e9 HTTP/1.1" 499 0 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:25:00 +0000] "POST /api/v1/edge/v2/23b70304-2641-479a-aaa8-fc225242212a/batches/?probe=6c2db118455e4cbfb3458352adbacb9d HTTP/1.1" 499 0 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:25:00 +0000] "POST /api/v1/edge/v2/23b70304-2641-479a-aaa8-fc225242212a/batches/?probe=c03257ac17bf4846805b94571a88294a HTTP/1.1" 499 0 "-" "-" "-"
+proxy-1  | 172.20.0.1 - - [17/Dec/2026:08:25:00 +0000] "POST /api/v1/edge/v2/23b70304-2641-479a-aaa8-fc225242212a/batches/?probe=0b9172e0b8fe4f47b6ee33ebae0d05a9 HTTP/1.1" 499 0 "-" "-" "-"
+api-1    | <11> 200 /health/ready/ 
+api-1    | <10> 200 /health/ready/ 
+api-1    | <10> 200 /health/ready/ 
+api-1    | <10> 200 /health/ready/ 
+api-1    | <10> 200 /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/ probe=d36ae880652941f0a837d97b396361ba
+api-1    | <11> 200 /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/ probe=524424e45b204e4498d582b500270501
+api-1    | <11> 200 /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/ probe=40a9b7b4e9874a9cb4a874c2f64a6f52
+api-1    | <10> 200 /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/ probe=a8d9c4b6dffc4e1aac8172630200200c
+api-1    | {"timestamp": "2026-12-17T08:22:02.204671+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/"}
+api-1    | <11> 429 /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/ probe=799addeb1b854ad58e2f890b72ae0d74
+api-1    | {"timestamp": "2026-12-17T08:22:02.243668+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/"}
+api-1    | <10> 429 /api/v1/edge/v2/38bda154-db45-4c72-b523-da409cd0411a/batches/ probe=942a0930f48b430dbfff4edd532b149a
+api-1    | <10> 200 /health/ready/ 
+api-1    | <11> 200 /health/ready/ 
+api-1    | <10> 200 /health/ready/ 
+api-1    | <11> 200 /health/ready/ 
+api-1    | <10> 200 /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/ probe=f96b2cec55ef45b290966b70400899d9
+api-1    | <10> 200 /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/ probe=a55e31953b104cb4aaeb8c859c3f8765
+api-1    | <11> 200 /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/ probe=6aebfb2e41064e81ae48f29126ed5f91
+api-1    | <10> 200 /api/v1/edge/v2/780fe95b-7714-4978-baf9-fe4ce4e1ca1c/batches/ probe=bddebb0b60804d938a6a53fe08b3d32d
+api-1    | <11> 200 /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/ probe=b2bcd5f7844044659b2ecbddc768015e
+api-1    | <10> 200 /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/ probe=61701aac55854fa2abddc2988971b02d
+api-1    | {"timestamp": "2026-12-17T08:23:03.081285+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/"}
+api-1    | <11> 429 /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/ probe=aed4da2f71a148b2b801aa66b905b6d6
+api-1    | <10> 200 /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/ probe=44717cc4042343369b45ac3c01742c52
+api-1    | {"timestamp": "2026-12-17T08:23:03.274256+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/"}
+api-1    | <10> 429 /api/v1/edge/v2/a68300d0-7f5a-4b0e-aead-a4ac7dc76f22/batches/ probe=8fb62e074d394f1f92f0ba378a08d4f2
+api-1    | <11> 200 /health/ready/ 
+api-1    | <10> 200 /health/ready/ 
+api-1    | <11> 200 /health/ready/ 
+api-1    | <10> 200 /health/ready/ 
+api-1    | <11> 200 /health/ready/ 
+api-1    | <11> 200 /health/ready/ 
+api-1    | <11> 200 /api/v1/edge/v2/23b70304-2641-479a-aaa8-fc225242212a/batches/ probe=c03257ac17bf4846805b94571a88294a
+api-1    | <9> 200 /api/v1/edge/v2/23b70304-2641-479a-aaa8-fc225242212a/batches/ probe=2d590d7dd1594db7b0f7d85e4edd8e82
+api-1    | <10> 200 /api/v1/edge/v2/23b70304-2641-479a-aaa8-fc225242212a/batches/ probe=0b9172e0b8fe4f47b6ee33ebae0d05a9
+api-1    | <10> 200 /api/v1/edge/v2/23b70304-2641-479a-aaa8-fc225242212a/batches/ probe=252ab73dffa2482485f05f74db7cc9e9
+api-1    | <10> 200 /health/ready/ 
+api-1    | <10> 200 /health/ready/ 
+api-1    | <10> 200 /api/v1/edge/v2/23b70304-2641-479a-aaa8-fc225242212a/batches/ probe=6c2db118455e4cbfb3458352adbacb9d

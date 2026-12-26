@@ -1,0 +1,16 @@
+﻿{
+  "phase": "missing_window",
+  "recorded_at": "2026-12-14T10:34:04.206979+00:00",
+  "window_seconds": 60,
+  "evaluations_inside_window": 3,
+  "incidents_inside_window": 0,
+  "first_trigger_after_creation_seconds": 65.12,
+  "open_wait_seconds": 8.02,
+  "incidents": 1,
+  "triggered_occurrences": 1,
+  "recovery_seconds": 25.08,
+  "occurrence_history": [
+    "TRIGGERED",
+    "RESOLVED"
+  ]
+}

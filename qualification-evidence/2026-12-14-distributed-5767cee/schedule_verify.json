@@ -1,0 +1,8 @@
+﻿{
+  "phase": "schedule_verify",
+  "recorded_at": "2026-12-14T10:37:14.521981+00:00",
+  "slot": "2026-12-14 10:35:00+00:00",
+  "runs_for_slot": 1,
+  "dispatch_seconds": 36.1,
+  "status": "SUCCEEDED"
+}

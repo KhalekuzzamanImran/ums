@@ -1,0 +1,8 @@
+﻿Scenario request_rate passed in 29.5s
+Scenario observation_rate passed in 57.1s
+Scenario tenant_quota passed in 60.8s
+Scenario leases_and_commit_boundary passed in 76.5s
+Scenario worker_termination passed in 175.7s
+Scenario redis_outage passed in 71.4s
+Scenario unauthorized passed in 4.4s
+{"passed": true, "processes": {"8": 41, "10": 24, "9": 10, "229": 4}}

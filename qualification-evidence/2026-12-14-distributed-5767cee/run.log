@@ -1,0 +1,479 @@
+Host free memory 4.2 GB of 15.4 GB
+ Network common-ums-distributed_isolated Creating 
+ Network common-ums-distributed_isolated Creating 
+ Network common-ums-distributed_isolated Created 
+ Network common-ums-distributed_isolated Created 
+ Container common-ums-distributed-redis-1 Creating 
+ Container common-ums-distributed-postgres-1 Creating 
+ Container common-ums-distributed-redis-1 Created 
+ Container common-ums-distributed-postgres-1 Created 
+ Container common-ums-distributed-redis-1 Starting 
+ Container common-ums-distributed-postgres-1 Starting 
+ Container common-ums-distributed-redis-1 Started 
+ Container common-ums-distributed-postgres-1 Started 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Network common-ums-distributed_default Creating 
+ Volume common-ums-distributed_venv Creating 
+ Network common-ums-distributed_default Creating 
+ Volume common-ums-distributed_venv Creating 
+ Volume common-ums-distributed_venv Created 
+ Volume common-ums-distributed_venv Created 
+ Network common-ums-distributed_default Created 
+ Network common-ums-distributed_default Created 
+ Container common-ums-distributed-deps-run-2ce9848a6d4e Creating 
+ Container common-ums-distributed-deps-run-2ce9848a6d4e Created 
+Using CPython 3.13.11 interpreter at: /usr/local/bin/python3
+Creating virtual environment at: /venv
+Resolved 67 packages in 1ms
+Downloading pygments (1.2MiB)
+Downloading djangorestframework (1.0MiB)
+Downloading django (7.9MiB)
+Downloading pillow (6.8MiB)
+Downloading botocore (16.1MiB)
+Downloading reportlab (1.9MiB)
+Downloading ruff (10.2MiB)
+Downloading psycopg-binary (3.7MiB)
+Downloading cryptography (4.3MiB)
+ Downloaded djangorestframework
+ Downloaded pygments
+ Downloaded reportlab
+ Downloaded psycopg-binary
+ Downloaded cryptography
+ Downloaded pillow
+ Downloaded django
+ Downloaded ruff
+ Downloaded botocore
+Prepared 64 packages in 35.57s
+warning: Failed to hardlink files; falling back to full copy. This may lead to degraded performance.
+         If the cache and target directories are on different filesystems, hardlinking may not be supported.
+         If this is intentional, set `export UV_LINK_MODE=copy` or use `--link-mode=copy` to suppress this warning.
+Installed 64 packages in 3.50s
+ + amqp==5.4.2
+ + asgiref==3.13.0
+ + attrs==26.1.0
+ + billiard==4.3.2
+ + boto3==1.44.13
+ + botocore==1.44.13
+ + celery==5.7.0
+ + cffi==2.1.1
+ + charset-normalizer==3.5.3
+ + click==8.5.1
+ + click-didyoumean==0.3.1
+ + click-plugins==1.1.1.2
+ + click-repl==0.4.1
+ + coverage==7.17.5
+ + croniter==6.2.4
+ + cryptography==45.0.7
+ + django==5.2.19
+ + django-cors-headers==4.9.0
+ + django-filter==25.2
+ + djangorestframework==3.16.1
+ + djangorestframework-simplejwt==5.5.1
+ + drf-spectacular==0.28.0
+ + et-xmlfile==2.0.0
+ + gunicorn==23.0.0
+ + inflection==0.5.1
+ + iniconfig==2.3.1
+ + jmespath==1.1.0
+ + jsonschema==4.26.0
+ + jsonschema-specifications==2025.9.1
+ + kombu==5.7.0
+ + openpyxl==3.1.5
+ + packaging==26.4
+ + paho-mqtt==2.2.0
+ + pillow==13.0.0
+ + pluggy==1.7.0
+ + prometheus-client==0.26.0
+ + prompt-toolkit==3.0.53
+ + psycopg==3.3.9
+ + psycopg-binary==3.3.9
+ + pyasn1==0.6.5
+ + pycparser==3.12
+ + pygments==2.21.0
+ + pyjwt==2.15.1
+ + pymodbus==3.16.2
+ + pysnmp==7.1.34
+ + pytest==9.2.0
+ + pytest-cov==7.1.0
+ + pytest-django==4.14.0
+ + python-dateutil==2.9.0.post0
+ + pyyaml==6.0.4
+ + redis==6.4.0
+ + referencing==0.37.0
+ + reportlab==4.5.1
+ + rpds-py==2026.9.1
+ + ruff==0.17.6
+ + s3transfer==0.19.3
+ + six==1.17.0
+ + sqlparse==0.6.1
+ + typing-extensions==4.16.0
+ + tzlocal==5.4.5
+ + uritemplate==4.2.0
+ + urllib3==2.8.0
+ + vine==5.1.0
+ + wcwidth==0.9.5
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Volume common-ums-distributed_reports Creating 
+ Volume common-ums-distributed_exchange Creating 
+ Volume common-ums-distributed_reports Creating 
+ Volume common-ums-distributed_exchange Creating 
+ Volume common-ums-distributed_reports Created 
+ Volume common-ums-distributed_reports Created 
+ Volume common-ums-distributed_exchange Created 
+ Volume common-ums-distributed_exchange Created 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-c8efe1c881f9 Creating 
+ Container common-ums-distributed-driver-run-c8efe1c881f9 Created 
+{"phase": "verify", "recorded_at": "2026-12-14T10:25:57.726724+00:00", "database": "common_ums_distributed", "database_host": "postgres", "broker_host": "redis", "redis_version": "7.4.12", "redis_run_id": "943155ce139a31c30f383eef8de9ad7cfe9ce9e1", "always_eager": false, "acks_late": true, "reject_on_worker_lost": true, "prefetch_multiplier": 1, "visibility_timeout": "kombu default (3600 s)"}
+Phase verify completed in 8.6s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-driver-run-1de7e1f8925b Creating 
+ Container common-ums-distributed-driver-run-1de7e1f8925b Created 
+{"phase": "seed", "recorded_at": "2026-12-14T10:26:39.868574+00:00", "organization": "8ef8f605-0df0-452e-82c7-028ed1755c11", "status": {"collectors": [], "active_alert_rules": 3, "active_maintenance_plans": 1, "active_collection_schedules": 0, "active_schedules": 1}}
+Phase seed completed in 42.3s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-28759c2c0373 Creating 
+ Container common-ums-distributed-driver-run-28759c2c0373 Created 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-worker-b-1 Creating 
+ Container common-ums-distributed-modbus-sim-1 Creating 
+ Container common-ums-distributed-modbus-worker-1 Creating 
+ Container common-ums-distributed-worker-a-1 Creating 
+ Container common-ums-distributed-beat-1 Creating 
+ Container common-ums-distributed-beat-1 Created 
+ Container common-ums-distributed-worker-b-1 Created 
+ Container common-ums-distributed-modbus-worker-1 Created 
+ Container common-ums-distributed-modbus-sim-1 Created 
+ Container common-ums-distributed-worker-a-1 Created 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-beat-1 Starting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-worker-b-1 Starting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-modbus-sim-1 Starting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-modbus-worker-1 Starting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-worker-a-1 Starting 
+ Container common-ums-distributed-beat-1 Started 
+ Container common-ums-distributed-worker-b-1 Started 
+ Container common-ums-distributed-modbus-sim-1 Started 
+ Container common-ums-distributed-modbus-worker-1 Started 
+ Container common-ums-distributed-worker-a-1 Started 
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-driver-run-e2ff0d62a730 Creating 
+ Container common-ums-distributed-driver-run-e2ff0d62a730 Created 
+{"phase": "registration", "recorded_at": "2026-12-14T10:27:22.977929+00:00", "workers": ["worker-a@27acda4d990d", "worker-b@000cad27bd1a"], "collector_workers": ["modbus@94173eeb8feb"], "queues": ["scheduler", "operations", "notifications", "business", "reports", "telemetry"], "collector_queues": ["collector.modbus"], "checked_tasks": ["apps.alerts.tasks.evaluate_numeric_rule", "apps.maintenance.tasks.dispatch_due_maintenance", "apps.notifications.tasks.dispatch_pending", "apps.notifications.tasks.route_recent_occurrences", "apps.reports.tasks.dispatch_due_reports", "apps.reports.tasks.generate_report"]}
+Phase registration completed in 20.3s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-2c3740eec0be Creating 
+ Container common-ums-distributed-driver-run-2c3740eec0be Created 
+{"phase": "observability_baseline", "recorded_at": "2026-12-14T10:28:01.748608+00:00", "queue_depths": {"scheduler": 0, "operations": 0, "notifications": 0, "business": 0, "reports": 0, "telemetry": 0}, "workers": {"worker-b@000cad27bd1a": {"pool": 1, "total": {"apps.scheduler.tasks.dispatch_due_schedules": 9, "apps.notifications.tasks.dispatch_pending": 1, "apps.notifications.tasks.route_recent_occurrences": 3, "apps.alerts.tasks.dispatch_measurement_monitors": 1}, "uptime": 38}, "worker-a@27acda4d990d": {"pool": 1, "total": {"apps.notifications.tasks.route_recent_occurrences": 2, "apps.scheduler.tasks.dispatch_due_schedules": 18, "apps.notifications.tasks.dispatch_pending": 4, "apps.alerts.tasks.dispatch_derived_indicator_alerts": 1}, "uptime": 36}, "modbus@94173eeb8feb": {"pool": 1, "total": {}, "uptime": 36}}, "reserved": {"worker-b@000cad27bd1a": 0, "modbus@94173eeb8feb": 0, "worker-a@27acda4d990d": 0}, "active": {"worker-a@27acda4d990d": 0, "worker-b@000cad27bd1a": 0, "modbus@94173eeb8feb": 0}, "active_queues": {"worker-a@27acda4d990d": ["business", "notifications", "operations", "reports", "scheduler", "telemetry"], "worker-b@000cad27bd1a": ["business", "notifications", "operations", "reports", "scheduler", "telemetry"], "modbus@94173eeb8feb": ["collector.modbus"]}, "registered_tasks": {"worker-b@000cad27bd1a": 17, "worker-a@27acda4d990d": 17, "modbus@94173eeb8feb": 17}, "workers_responding": ["modbus@94173eeb8feb", "worker-a@27acda4d990d", "worker-b@000cad27bd1a"]}
+Phase observability_baseline completed in 38.8s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-37489f86f79c Creating 
+ Container common-ums-distributed-driver-run-37489f86f79c Created 
+{"phase": "alerts", "recorded_at": "2026-12-14T10:28:19.602011+00:00", "concurrent_evaluations": 10, "evaluation_seconds": 1.01, "incidents": 1, "triggered_occurrences": 1, "delivery_seconds": 7.03, "sent_deliveries": 1, "pending_escalations": 1, "escalation_scheduled_for": ["2026-12-14 10:43:11.630677+00:00"]}
+Phase alerts completed in 17.9s
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container ums-dist-crash Creating 
+ Container ums-dist-crash Created 
+Killing worker-a (worker-a@27acda4d990d) during report generation
+ Container common-ums-distributed-worker-a-1 Killing 
+ Container common-ums-distributed-worker-a-1 Killed 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-driver-run-7623460f5d17 Creating 
+ Container common-ums-distributed-driver-run-7623460f5d17 Created 
+{"phase": "observability_degraded", "recorded_at": "2026-12-14T10:29:15.691713+00:00", "queue_depths": {"scheduler": 0, "operations": 0, "notifications": 0, "business": 0, "reports": 0, "telemetry": 0}, "workers": {"modbus@94173eeb8feb": {"pool": 1, "total": {}, "uptime": 110}, "worker-b@000cad27bd1a": {"pool": 1, "total": {"apps.scheduler.tasks.dispatch_due_schedules": 64, "apps.notifications.tasks.dispatch_pending": 11, "apps.notifications.tasks.route_recent_occurrences": 11, "apps.alerts.tasks.dispatch_measurement_monitors": 2, "apps.alerts.tasks.dispatch_derived_indicator_alerts": 4, "apps.maintenance.tasks.dispatch_due_maintenance": 1, "apps.alerts.tasks.evaluate_numeric_rule": 5}, "uptime": 112}}, "reserved": {"worker-b@000cad27bd1a": 0, "modbus@94173eeb8feb": 0}, "active": {"modbus@94173eeb8feb": 0, "worker-b@000cad27bd1a": 0}, "active_queues": {"worker-b@000cad27bd1a": ["business", "notifications", "operations", "reports", "scheduler", "telemetry"], "modbus@94173eeb8feb": ["collector.modbus"]}, "registered_tasks": {"worker-b@000cad27bd1a": 17, "modbus@94173eeb8feb": 17}, "workers_responding": ["modbus@94173eeb8feb", "worker-b@000cad27bd1a"]}
+Phase observability_degraded completed in 39.9s
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-worker-a-1 Starting 
+ Container common-ums-distributed-worker-a-1 Started 
+{"phase": "report_crash", "recorded_at": "2026-12-14T10:29:19.640334+00:00", "killed_worker": "worker-a@27acda4d990d", "recovery_seconds_after_release": 2.01, "run_status": "SUCCEEDED", "runs_for_slot": 1, "artifacts": 1, "recovery_mechanism": "dispatcher re-offers QUEUED runs; killed transaction rolled back", "released_monotonic": 12031.895766899}
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container ums-dist-revoke Creating 
+ Container ums-dist-revoke Created 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-driver-run-ee05585cd7e9 Creating 
+ Container common-ums-distributed-driver-run-ee05585cd7e9 Created 
+{"phase": "revoke_analyst_source", "recorded_at": "2026-12-14T10:29:44.397000+00:00", "role": "ANALYST"}
+Phase revoke_analyst_source completed in 7.6s
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-4b6cba026b53 Creating 
+ Container common-ums-distributed-driver-run-4b6cba026b53 Created 
+{"phase": "report_revocation", "recorded_at": "2026-12-14T10:29:56.410468+00:00", "run_status": "FAILED", "error_code": "REPORT_SCOPE_OR_PARAMETERS", "artifacts": 0}
+Phase report_revocation_check completed in 9.1s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-8c47b691e8a6 Creating 
+ Container common-ums-distributed-driver-run-8c47b691e8a6 Created 
+{"phase": "restore_analyst_source", "recorded_at": "2026-12-14T10:30:05.659762+00:00"}
+Phase restore_analyst_source completed in 9.0s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-f9a119fce7d2 Creating 
+ Container common-ums-distributed-driver-run-f9a119fce7d2 Created 
+{"phase": "maintenance", "recorded_at": "2026-12-14T10:31:06.298236+00:00", "beat_created_seconds": 48.05, "concurrent_dispatches": 6, "dispatch_seconds": 1.01, "dispatch_results": [0, 0, 0, 0, 0, 0], "work_orders": 1}
+Phase maintenance completed in 60.8s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-0992a87e2fab Creating 
+ Container common-ums-distributed-driver-run-0992a87e2fab Created 
+{"phase": "monitors", "recorded_at": "2026-12-14T10:31:49.267065+00:00", "conditions": ["MISSING", "STALE"], "incidents": 2, "triggered_occurrences": 2, "open_seconds": 0.04}
+Phase monitors completed in 43.0s
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-c77647b39e57 Creating 
+ Container common-ums-distributed-driver-run-c77647b39e57 Created 
+{"phase": "missing_window", "recorded_at": "2026-12-14T10:34:04.206979+00:00", "window_seconds": 60, "evaluations_inside_window": 3, "incidents_inside_window": 0, "first_trigger_after_creation_seconds": 65.12, "open_wait_seconds": 8.02, "incidents": 1, "triggered_occurrences": 1, "recovery_seconds": 25.08, "occurrence_history": ["TRIGGERED", "RESOLVED"]}
+Phase missing_window completed in 135.1s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-driver-run-e00f0b437a70 Creating 
+ Container common-ums-distributed-driver-run-e00f0b437a70 Created 
+{"phase": "calculations", "recorded_at": "2026-12-14T10:34:18.122393+00:00", "concurrent_indicator_tasks": 4, "concurrent_emission_tasks": 4, "seconds": 4.01, "indicator_values": 1, "indicator_value": "8.000000000000", "distinct_indicator_results": 1, "emission_results": 1, "distinct_emission_results": 1, "revoked_task_failed": true, "revoked_task_error": "PermissionDenied", "values_after_revocation": 1}
+Phase calculations completed in 13.8s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-driver-run-c20762d99d92 Creating 
+ Container common-ums-distributed-driver-run-c20762d99d92 Created 
+{"phase": "collection_late", "recorded_at": "2026-12-14T10:35:00.612428+00:00", "activation_status": 1, "blocked_attempt_seconds": 1.02, "watchdog_expired_runs": 1, "late_run_status": "FAILED", "late_run_error": "STALE_RUN", "late_attempt_status": "FAILED", "rows_from_late_result": 0, "late_batches": 0, "next_success_seconds": 22.04, "next_poll_batches": [[2, 2, 0]], "next_poll_values": [7.0, 55.0], "rows_from_next_poll": 2, "ownership_matches": true, "collection_after_deactivation": 0}
+Phase collection_late completed in 42.4s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-4545f199624f Creating 
+ Container common-ums-distributed-driver-run-4545f199624f Created 
+{"phase": "schedule_due", "recorded_at": "2026-12-14T10:35:08.790499+00:00", "slot": "2026-12-14 10:35:00+00:00"}
+Phase schedule_due completed in 8.1s
+ Container common-ums-distributed-beat-1 Restarting 
+ Container common-ums-distributed-beat-1 Started 
+ Container common-ums-distributed-beat-1 Restarting 
+ Container common-ums-distributed-beat-1 Started 
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-9c8fddf89808 Creating 
+ Container common-ums-distributed-driver-run-9c8fddf89808 Created 
+{"phase": "schedule_verify", "recorded_at": "2026-12-14T10:37:14.521981+00:00", "slot": "2026-12-14 10:35:00+00:00", "runs_for_slot": 1, "dispatch_seconds": 36.1, "status": "SUCCEEDED"}
+Phase schedule_verify completed in 115.1s
+ Container common-ums-distributed-redis-1 Stopping 
+ Container common-ums-distributed-redis-1 Stopped 
+ Container common-ums-distributed-driver-run-225552d4f183 Creating 
+ Container common-ums-distributed-driver-run-225552d4f183 Created 
+{"timestamp": "2026-12-14T10:37:23.046941+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (0/20) now."}
+{"timestamp": "2026-12-14T10:37:23.047756+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (1/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:24.050412+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (2/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:25.050220+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (3/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:26.052192+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (4/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:27.054623+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (5/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:28.057197+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (6/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:29.059209+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (7/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:30.062236+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (8/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:31.064827+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (9/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:32.067056+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (10/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:33.069613+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (11/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:34.071516+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (12/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:35.073623+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (13/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:36.075978+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (14/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:37.077967+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (15/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:38.079600+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (16/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:39.081555+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (17/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:40.084316+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (18/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:41.086257+00:00", "level": "ERROR", "logger": "celery.backends.redis", "message": "Connection to Redis lost: Retry (19/20) in 1.00 second."}
+{"timestamp": "2026-12-14T10:37:42.088705+00:00", "level": "CRITICAL", "logger": "celery.backends.asynchronous", "message": "\nRetry limit exceeded while trying to reconnect to the Celery result store\nbackend. The Celery application must be restarted.\n"}
+{"phase": "broker_outage", "recorded_at": "2026-12-14T10:37:42.722004+00:00", "publish_outcome": "PUBLISH_FAILED:RuntimeError", "publish_seconds": 19.42, "durable_run": 4}
+Phase broker_outage completed in 27.4s
+ Container common-ums-distributed-redis-1 Starting 
+ Container common-ums-distributed-redis-1 Started 
+Redis outage window 29.2s from stop to start
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-b68a451bff9b Creating 
+ Container common-ums-distributed-driver-run-b68a451bff9b Created 
+{"phase": "broker_recovery", "recorded_at": "2026-12-14T10:38:05.499058+00:00", "reconnected_workers": ["modbus@94173eeb8feb", "worker-a@27acda4d990d", "worker-b@000cad27bd1a"], "reconnect_seconds": 5.46, "durable_run_recovery_seconds": 8.04}
+Phase broker_recovery completed in 21.8s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-7ac069495eea Creating 
+ Container common-ums-distributed-driver-run-7ac069495eea Created 
+{"phase": "observability", "recorded_at": "2026-12-14T10:38:44.104715+00:00", "queue_depths": {"scheduler": 0, "operations": 0, "notifications": 0, "business": 0, "reports": 0, "telemetry": 0}, "workers": {"worker-b@000cad27bd1a": {"pool": 1, "total": {"apps.scheduler.tasks.dispatch_due_schedules": 324, "apps.notifications.tasks.dispatch_pending": 71, "apps.notifications.tasks.route_recent_occurrences": 55, "apps.alerts.tasks.dispatch_measurement_monitors": 24, "apps.alerts.tasks.dispatch_derived_indicator_alerts": 20, "apps.maintenance.tasks.dispatch_due_maintenance": 9, "apps.alerts.tasks.evaluate_numeric_rule": 5, "apps.reports.tasks.dispatch_due_reports": 6, "apps.scheduler.tasks.recover_stale_runs": 8, "apps.reports.tasks.generate_report": 4, "apps.business.tasks.calculate_indicator": 2, "apps.business.tasks.calculate_emissions": 2}, "uptime": 680}, "modbus@94173eeb8feb": {"pool": 1, "total": {"collectors.modbus.execute_poll_run": 2}, "uptime": 679}, "worker-a@27acda4d990d": {"pool": 1, "total": {"apps.scheduler.tasks.dispatch_due_schedules": 258, "apps.alerts.tasks.dispatch_derived_indicator_alerts": 19, "apps.notifications.tasks.dispatch_pending": 44, "apps.alerts.tasks.dispatch_measurement_monitors": 13, "apps.notifications.tasks.route_recent_occurrences": 60, "apps.reports.tasks.dispatch_due_reports": 4, "apps.maintenance.tasks.dispatch_due_maintenance": 8, "apps.scheduler.tasks.recover_stale_runs": 2, "apps.business.tasks.calculate_indicator": 3, "apps.business.tasks.calculate_emissions": 2}, "uptime": 531}}, "reserved": {"worker-b@000cad27bd1a": 0, "worker-a@27acda4d990d": 0, "modbus@94173eeb8feb": 0}, "active": {"worker-b@000cad27bd1a": 0, "worker-a@27acda4d990d": 0, "modbus@94173eeb8feb": 0}, "active_queues": {"modbus@94173eeb8feb": ["collector.modbus"], "worker-b@000cad27bd1a": ["business", "notifications", "operations", "reports", "scheduler", "telemetry"], "worker-a@27acda4d990d": ["business", "notifications", "operations", "reports", "scheduler", "telemetry"]}, "registered_tasks": {"worker-a@27acda4d990d": 17, "modbus@94173eeb8feb": 17, "worker-b@000cad27bd1a": 17}, "workers_responding": ["modbus@94173eeb8feb", "worker-a@27acda4d990d", "worker-b@000cad27bd1a"]}
+Phase observability completed in 38.6s
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-5a77d8e8d984 Creating 
+ Container common-ums-distributed-driver-run-5a77d8e8d984 Created 
+{"phase": "throughput", "recorded_at": "2026-12-14T10:39:23.201464+00:00", "bursts": {"alert_evaluations": {"queue": "operations", "tasks": 200, "publish_seconds": 0.52, "completion_seconds": 12.69, "tasks_per_second": 15.76, "peak_queue_depth": 194, "failures": 0}, "calculations": {"queue": "business", "tasks": 40, "publish_seconds": 0.1, "completion_seconds": 12.65, "tasks_per_second": 3.16, "peak_queue_depth": 38, "failures": 0}, "maintenance_dispatch": {"queue": "operations", "tasks": 20, "publish_seconds": 0.03, "completion_seconds": 0.54, "tasks_per_second": 37.22, "peak_queue_depth": 18, "failures": 0}, "report_generation": {"queue": "reports", "tasks": 10, "publish_seconds": 0.02, "completion_seconds": 2.53, "tasks_per_second": 3.96, "peak_queue_depth": 8, "failures": 0}}, "integrity": {"alert_incidents_unchanged": true, "single_indicator_value": true, "single_emission_result": true, "work_orders_unchanged": true, "one_artifact_per_report": true}, "queue_depths_after": {"scheduler": 0, "operations": 0, "notifications": 0, "business": 0, "reports": 0, "telemetry": 0}, "settle_seconds": 0.0, "workers": "two general workers, concurrency 1 each (qualification sizing)"}
+Phase throughput completed in 39.2s
+ Container common-ums-distributed-postgres-1 Running 
+ Container common-ums-distributed-redis-1 Running 
+ Container common-ums-distributed-postgres-1 Waiting 
+ Container common-ums-distributed-redis-1 Waiting 
+ Container common-ums-distributed-postgres-1 Healthy 
+ Container common-ums-distributed-redis-1 Healthy 
+ Container common-ums-distributed-driver-run-d676c43c23d8 Creating 
+ Container common-ums-distributed-driver-run-d676c43c23d8 Created 
+{"phase": "observability_after_burst", "recorded_at": "2026-12-14T10:40:03.326291+00:00", "queue_depths": {"scheduler": 0, "operations": 0, "notifications": 0, "business": 0, "reports": 0, "telemetry": 0}, "workers": {"modbus@94173eeb8feb": {"pool": 1, "total": {"collectors.modbus.execute_poll_run": 2}, "uptime": 758}, "worker-a@27acda4d990d": {"pool": 1, "total": {"apps.scheduler.tasks.dispatch_due_schedules": 304, "apps.alerts.tasks.dispatch_derived_indicator_alerts": 22, "apps.notifications.tasks.dispatch_pending": 51, "apps.alerts.tasks.dispatch_measurement_monitors": 15, "apps.notifications.tasks.route_recent_occurrences": 68, "apps.reports.tasks.dispatch_due_reports": 5, "apps.maintenance.tasks.dispatch_due_maintenance": 19, "apps.scheduler.tasks.recover_stale_runs": 2, "apps.business.tasks.calculate_indicator": 11, "apps.business.tasks.calculate_emissions": 13, "apps.alerts.tasks.evaluate_numeric_rule": 95, "apps.reports.tasks.generate_report": 5}, "uptime": 611}, "worker-b@000cad27bd1a": {"pool": 1, "total": {"apps.scheduler.tasks.dispatch_due_schedules": 357, "apps.notifications.tasks.dispatch_pending": 80, "apps.notifications.tasks.route_recent_occurrences": 63, "apps.alerts.tasks.dispatch_measurement_monitors": 27, "apps.alerts.tasks.dispatch_derived_indicator_alerts": 23, "apps.maintenance.tasks.dispatch_due_maintenance": 19, "apps.alerts.tasks.evaluate_numeric_rule": 110, "apps.reports.tasks.dispatch_due_reports": 6, "apps.scheduler.tasks.recover_stale_runs": 9, "apps.reports.tasks.generate_report": 9, "apps.business.tasks.calculate_indicator": 14, "apps.business.tasks.calculate_emissions": 11}, "uptime": 759}}, "reserved": {"worker-b@000cad27bd1a": 0, "modbus@94173eeb8feb": 0, "worker-a@27acda4d990d": 0}, "active": {"worker-a@27acda4d990d": 0, "worker-b@000cad27bd1a": 0, "modbus@94173eeb8feb": 0}, "active_queues": {"worker-b@000cad27bd1a": ["business", "notifications", "operations", "reports", "scheduler", "telemetry"], "modbus@94173eeb8feb": ["collector.modbus"], "worker-a@27acda4d990d": ["business", "notifications", "operations", "reports", "scheduler", "telemetry"]}, "registered_tasks": {"worker-a@27acda4d990d": 17, "modbus@94173eeb8feb": 17, "worker-b@000cad27bd1a": 17}, "workers_responding": ["modbus@94173eeb8feb", "worker-a@27acda4d990d", "worker-b@000cad27bd1a"]}
+Phase observability_after_burst completed in 40.0s
+Evidence directory: C:\Users\MdKhalekuzzamanImran\AppData\Local\Temp\claude\s\544421831060\scratchpad\distributed-evidence2
+Distributed qualification passed in 913.6s
+ Container common-ums-distributed-beat-1 Stopping 
+ Container common-ums-distributed-worker-b-1 Stopping 
+ Container common-ums-distributed-modbus-sim-1 Stopping 
+ Container common-ums-distributed-worker-a-1 Stopping 
+ Container common-ums-distributed-modbus-worker-1 Stopping 
+ Container common-ums-distributed-beat-1 Stopped 
+ Container common-ums-distributed-beat-1 Removing 
+ Container common-ums-distributed-beat-1 Removed 
+ Container common-ums-distributed-modbus-worker-1 Stopped 
+ Container common-ums-distributed-modbus-worker-1 Removing 
+ Container common-ums-distributed-worker-a-1 Stopped 
+ Container common-ums-distributed-worker-a-1 Removing 
+ Container common-ums-distributed-modbus-worker-1 Removed 
+ Container common-ums-distributed-worker-b-1 Stopped 
+ Container common-ums-distributed-worker-b-1 Removing 
+ Container common-ums-distributed-worker-a-1 Removed 
+ Container common-ums-distributed-worker-b-1 Removed 
+ Container common-ums-distributed-modbus-sim-1 Stopped 
+ Container common-ums-distributed-modbus-sim-1 Removing 
+ Container common-ums-distributed-modbus-sim-1 Removed 
+ Container common-ums-distributed-postgres-1 Stopping 
+ Container common-ums-distributed-redis-1 Stopping 
+ Container common-ums-distributed-redis-1 Stopped 
+ Container common-ums-distributed-redis-1 Removing 
+ Container common-ums-distributed-redis-1 Removed 
+ Container common-ums-distributed-postgres-1 Stopped 
+ Container common-ums-distributed-postgres-1 Removing 
+ Container common-ums-distributed-postgres-1 Removed 
+ Volume common-ums-distributed_exchange Removing 
+ Volume common-ums-distributed_venv Removing 
+ Network common-ums-distributed_isolated Removing 
+ Volume common-ums-distributed_reports Removing 
+ Network common-ums-distributed_default Removing 
+ Network common-ums-distributed_isolated Removed 
+ Network common-ums-distributed_default Removed 
+ Volume common-ums-distributed_venv Removed 
+ Volume common-ums-distributed_exchange Removed 
+ Volume common-ums-distributed_reports Removed 
+Teardown exit code: 0
+DISTRIBUTED EXIT OK
+
+[exited with code 0]

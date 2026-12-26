@@ -1,0 +1,2 @@
+Tested: candidate image common-ums:qual-cd845e6 (ID 22361782c2da), built from cd845e6 with the harness changes committed as ecb5ee8 (identical content). Working tree also carried the owner's empty-diff test.py and the uncommitted Track E browser harness edits (tests only).
+Attempt 1 (gthread queueing) and attempt 2 (holds inside the API container, killed under host memory pressure) are kept under failed-attempts.

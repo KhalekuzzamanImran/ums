@@ -1,0 +1,3 @@
+2026-12-17 18:09-18:17. PERF-01 preflight: 5.98 GiB free (7-8 required); not started.
+Recovery rerun (constraint/index catalog check) preflight: free fell to 4.69 GiB (about 5.3 required); not started.
+Harness smoke (-MultiController -BenchmarkDevices 50 -BenchmarkSweeps 3, uncommitted launcher changes on 892bba3): started at 5.05 GiB; the launcher's own guard stopped it before load because available memory fell below 3 GiB once the stack started. Teardown exit 0. Not performance evidence.

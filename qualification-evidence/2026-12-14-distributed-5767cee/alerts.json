@@ -1,0 +1,14 @@
+﻿{
+  "phase": "alerts",
+  "recorded_at": "2026-12-14T10:28:19.602011+00:00",
+  "concurrent_evaluations": 10,
+  "evaluation_seconds": 1.01,
+  "incidents": 1,
+  "triggered_occurrences": 1,
+  "delivery_seconds": 7.03,
+  "sent_deliveries": 1,
+  "pending_escalations": 1,
+  "escalation_scheduled_for": [
+    "2026-12-14 10:43:11.630677+00:00"
+  ]
+}

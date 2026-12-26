@@ -1,0 +1,15 @@
+﻿{
+  "phase": "calculations",
+  "recorded_at": "2026-12-14T10:34:18.122393+00:00",
+  "concurrent_indicator_tasks": 4,
+  "concurrent_emission_tasks": 4,
+  "seconds": 4.01,
+  "indicator_values": 1,
+  "indicator_value": "8.000000000000",
+  "distinct_indicator_results": 1,
+  "emission_results": 1,
+  "distinct_emission_results": 1,
+  "revoked_task_failed": true,
+  "revoked_task_error": "PermissionDenied",
+  "values_after_revocation": 1
+}

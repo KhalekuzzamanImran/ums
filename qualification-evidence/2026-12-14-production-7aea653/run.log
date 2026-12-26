@@ -1,0 +1,483 @@
+4.08 GiB free
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.production
+#1 transferring dockerfile: 1.31kB 0.0s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for ghcr.io/astral-sh/uv@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 205B 0.0s done
+#3 DONE 0.1s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [builder 1/4] FROM ghcr.io/astral-sh/uv@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca
+#5 resolve ghcr.io/astral-sh/uv@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca 0.0s done
+#5 DONE 0.1s
+
+#4 [internal] load build context
+#4 transferring context: 6.46MB 2.2s done
+#4 DONE 2.2s
+
+#6 [builder 3/4] COPY pyproject.toml uv.lock ./
+#6 CACHED
+
+#7 [builder 4/4] RUN uv sync --locked --no-dev --no-install-project
+#7 CACHED
+
+#8 [runtime 2/6] RUN groupadd --system --gid 10001 ums && useradd --system --uid 10001 --gid ums --home /app ums
+#8 CACHED
+
+#9 [builder 2/4] WORKDIR /build
+#9 CACHED
+
+#10 [runtime 3/6] COPY --from=builder /opt/venv /opt/venv
+#10 CACHED
+
+#11 [runtime 4/6] COPY backend /app/backend
+#11 DONE 0.4s
+
+#12 [runtime 5/6] WORKDIR /app/backend
+#12 DONE 0.1s
+
+#13 [runtime 6/6] RUN DJANGO_SETTINGS_MODULE=config.settings.base python manage.py collectstatic --noinput     && mkdir -p /var/lib/ums/reports && chown -R ums:ums /var/lib/ums
+#13 2.836 
+#13 2.836 163 static files copied to '/app/backend/staticfiles'.
+#13 DONE 3.1s
+
+#14 exporting to image
+#14 exporting layers
+#14 exporting layers 0.7s done
+#14 exporting manifest sha256:d2008928a85910ae6f767c8972234e529128f4616336258357a97ef859941125 0.0s done
+#14 exporting config sha256:15c6cf93db16ff86559f4d6e0e13023df97af0c192489240251b6e23e05adc05 0.0s done
+#14 exporting attestation manifest sha256:fa05304b20e6c8eaa09109cb4f09abfba80d66f8e5b3a8bea73eeb20448b1aca 0.0s done
+#14 exporting manifest list sha256:0c73dd644185adb9e51bb3260080d0c919d1316df95104a56f6e1220f04becec
+#14 exporting manifest list sha256:0c73dd644185adb9e51bb3260080d0c919d1316df95104a56f6e1220f04becec 0.0s done
+#14 naming to docker.io/library/common-ums:qual-7aea653 done
+#14 unpacking to docker.io/library/common-ums:qual-7aea653
+#14 unpacking to docker.io/library/common-ums:qual-7aea653 0.7s done
+#14 DONE 1.6s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/jxsb8b75poxodtmj76doehoy6
+ Network common-ums-production-qual_data Creating 
+ Volume common-ums-production-qual_redis_data Creating 
+ Volume common-ums-production-qual_redis_data Creating 
+ Network common-ums-production-qual_data Creating 
+ Volume common-ums-production-qual_db_data Creating 
+ Volume common-ums-production-qual_db_data Creating 
+ Volume common-ums-production-qual_db_data Created 
+ Volume common-ums-production-qual_db_data Created 
+ Volume common-ums-production-qual_redis_data Created 
+ Volume common-ums-production-qual_redis_data Created 
+ Network common-ums-production-qual_data Created 
+ Network common-ums-production-qual_data Created 
+ Container common-ums-production-qual-redis-1 Creating 
+ Container common-ums-production-qual-db-1 Creating 
+ Container common-ums-production-qual-redis-1 Created 
+ Container common-ums-production-qual-db-1 Created 
+ Container common-ums-production-qual-db-1 Starting 
+ Container common-ums-production-qual-redis-1 Starting 
+ Container common-ums-production-qual-db-1 Started 
+ Container common-ums-production-qual-redis-1 Started 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-redis-1 Running 
+ Network common-ums-production-qual_edge Creating 
+ Container common-ums-production-qual-schema-check-1 Creating 
+ Network common-ums-production-qual_edge Creating 
+ Volume common-ums-production-qual_reports Creating 
+ Volume common-ums-production-qual_reports Creating 
+ Volume common-ums-production-qual_reports Created 
+ Volume common-ums-production-qual_reports Created 
+ Network common-ums-production-qual_edge Created 
+ Network common-ums-production-qual_edge Created 
+ Container common-ums-production-qual-schema-check-1 Created 
+ Container common-ums-production-qual-api-1 Creating 
+ Container common-ums-production-qual-api-1 Created 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Started 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Error service "schema-check" didn't complete successfully: exit 1
+service "schema-check" didn't complete successfully: exit 1
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-migrate-run-16bc3af4e8ac Creating 
+ Container common-ums-production-qual-migrate-run-16bc3af4e8ac Created 
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-migrate-run-206ff7cb84d2 Creating 
+ Container common-ums-production-qual-migrate-run-206ff7cb84d2 Created 
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-migrate-run-3fd259bc5d14 Creating 
+ Container common-ums-production-qual-migrate-run-3fd259bc5d14 Created 
+ Image nginx:1.27-alpine Pulling 
+ Image nginx:1.27-alpine Pulled 
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-redis-1 Running 
+ Container common-ums-production-qual-telemetry-worker-1 Creating 
+ Network common-ums-production-qual_egress Creating 
+ Network common-ums-production-qual_egress Creating 
+ Container common-ums-production-qual-beat-1 Creating 
+ Container common-ums-production-qual-scheduler-worker-1 Creating 
+ Volume common-ums-production-qual_static Creating 
+ Volume common-ums-production-qual_static Creating 
+ Volume common-ums-production-qual_static Created 
+ Volume common-ums-production-qual_static Created 
+ Container common-ums-production-qual-proxy-1 Creating 
+ Container common-ums-production-qual-static-1 Creating 
+ Network common-ums-production-qual_egress Created 
+ Network common-ums-production-qual_egress Created 
+ Container common-ums-production-qual-collector-worker-1 Creating 
+ Container common-ums-production-qual-operations-worker-1 Creating 
+ Container common-ums-production-qual-scheduler-worker-1 Created 
+ Container common-ums-production-qual-telemetry-worker-1 Created 
+ Container common-ums-production-qual-static-1 Created 
+ Container common-ums-production-qual-beat-1 Created 
+ Container common-ums-production-qual-proxy-1 Created 
+ Container common-ums-production-qual-operations-worker-1 Created 
+ Container common-ums-production-qual-collector-worker-1 Created 
+ Container common-ums-production-qual-static-1 Starting 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Starting 
+ Container common-ums-production-qual-static-1 Started 
+ Container common-ums-production-qual-schema-check-1 Started 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Exited 
+ Container common-ums-production-qual-collector-worker-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Exited 
+ Container common-ums-production-qual-beat-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Exited 
+ Container common-ums-production-qual-scheduler-worker-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Exited 
+ Container common-ums-production-qual-api-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Exited 
+ Container common-ums-production-qual-telemetry-worker-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Exited 
+ Container common-ums-production-qual-operations-worker-1 Starting 
+ Container common-ums-production-qual-collector-worker-1 Started 
+ Container common-ums-production-qual-beat-1 Started 
+ Container common-ums-production-qual-scheduler-worker-1 Started 
+ Container common-ums-production-qual-api-1 Started 
+ Container common-ums-production-qual-api-1 Waiting 
+ Container common-ums-production-qual-operations-worker-1 Started 
+ Container common-ums-production-qual-telemetry-worker-1 Started 
+ Container common-ums-production-qual-api-1 Healthy 
+ Container common-ums-production-qual-proxy-1 Starting 
+ Container common-ums-production-qual-proxy-1 Started 
+ Container common-ums-production-qual-backup-run-00df57c62f69 Creating 
+ Container common-ums-production-qual-backup-run-00df57c62f69 Created 
+pg_dump: warning: there are circular foreign-key constraints on this table:
+pg_dump: detail: continuous_agg
+pg_dump: hint: You might not be able to restore the dump without using --disable-triggers or temporarily dropping the constraints.
+pg_dump: hint: Consider using a full dump instead of a --data-only dump to avoid this problem.
+ Container common-ums-production-qual-db-1 Restarting 
+ Container common-ums-production-qual-db-1 Started 
+ Container common-ums-production-qual-operations-worker-1 Stopping 
+ Container common-ums-production-qual-operations-worker-1 Stopped 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Started 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Exited 
+ Container common-ums-production-qual-operations-worker-1 Starting 
+ Container common-ums-production-qual-operations-worker-1 Started 
+ Container common-ums-production-qual-api-1 Stopping 
+ Container common-ums-production-qual-api-1 Stopped 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Started 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Exited 
+ Container common-ums-production-qual-api-1 Starting 
+ Container common-ums-production-qual-api-1 Started 
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-migrate-run-1929773febbb Creating 
+ Container common-ums-production-qual-migrate-run-1929773febbb Created 
+ Container common-ums-production-qual-proxy-1 Stopping 
+ Container common-ums-production-qual-proxy-1 Stopped 
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-redis-1 Running 
+ Container common-ums-production-qual-schema-check-1 Recreate 
+ Container common-ums-production-qual-schema-check-1 Recreated 
+ Container common-ums-production-qual-api-1 Recreate 
+ Container common-ums-production-qual-api-1 Recreated 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Started 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Exited 
+ Container common-ums-production-qual-api-1 Starting 
+ Container common-ums-production-qual-api-1 Started 
+ Container common-ums-production-qual-api-1 Waiting 
+ Container common-ums-production-qual-api-1 Healthy 
+ Container common-ums-production-qual-proxy-1 Starting 
+ Container common-ums-production-qual-proxy-1 Started 
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-migrate-run-debd398f1d12 Creating 
+ Container common-ums-production-qual-migrate-run-debd398f1d12 Created 
+ Container common-ums-production-qual-proxy-1 Stopping 
+ Container common-ums-production-qual-proxy-1 Stopped 
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-redis-1 Running 
+ Container common-ums-production-qual-schema-check-1 Recreate 
+ Container common-ums-production-qual-schema-check-1 Recreated 
+ Container common-ums-production-qual-api-1 Recreate 
+ Container common-ums-production-qual-api-1 Recreated 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Started 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Exited 
+ Container common-ums-production-qual-api-1 Starting 
+ Container common-ums-production-qual-api-1 Started 
+ Container common-ums-production-qual-api-1 Waiting 
+ Container common-ums-production-qual-api-1 Healthy 
+ Container common-ums-production-qual-proxy-1 Starting 
+ Container common-ums-production-qual-proxy-1 Started 
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-migrate-run-7cac83040037 Creating 
+ Container common-ums-production-qual-migrate-run-7cac83040037 Created 
+ Container common-ums-production-qual-redis-1 Running 
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-api-1 Recreate 
+ Container common-ums-production-qual-api-1 Recreated 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Started 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Error service "schema-check" didn't complete successfully: exit 1
+service "schema-check" didn't complete successfully: exit 1
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-migrate-run-6ba147eb7edd Creating 
+ Container common-ums-production-qual-migrate-run-6ba147eb7edd Created 
+ Container common-ums-production-qual-proxy-1 Running 
+ Container common-ums-production-qual-redis-1 Running 
+ Container common-ums-production-qual-db-1 Running 
+ Container common-ums-production-qual-db-1 Waiting 
+ Container common-ums-production-qual-db-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Starting 
+ Container common-ums-production-qual-schema-check-1 Started 
+ Container common-ums-production-qual-redis-1 Waiting 
+ Container common-ums-production-qual-schema-check-1 Waiting 
+ Container common-ums-production-qual-redis-1 Healthy 
+ Container common-ums-production-qual-schema-check-1 Exited 
+ Container common-ums-production-qual-api-1 Starting 
+ Container common-ums-production-qual-api-1 Started 
+ Container common-ums-production-qual-api-1 Waiting 
+ Container common-ums-production-qual-api-1 Healthy 
+{
+    "commit":  "7aea653",
+    "working_tree_modified":  true,
+    "build_seconds":  9.4,
+    "image_size_mb":  514.3,
+    "image_user":  "ums",
+    "image_cmd":  "[\"gunicorn\",\"config.wsgi:application\",\"--config\",\"config/gunicorn.py\"]",
+    "schema_gate_empty_database":  {
+                                       "schema_check":  "exited exit=1",
+                                       "api":  "created exit=0"
+                                   },
+    "migration_plan_lines":  487,
+    "migrate_seconds":  33,
+    "stack_start_seconds":  32.3,
+    "ready":  {
+                  "body":  "{\"status\": \"ready\", \"checks\": {\"database\": true, \"cache\": true}}",
+                  "status":  200
+              },
+    "version":  "{\"version\": \"qualification\", \"commit\": \"7aea653\"}",
+    "http_redirect":  "301 https://127.0.0.1/health/live/",
+    "tls_1_1_refused":  true,
+    "tls_1_3":  "200",
+    "hsts":  true,
+    "static_served":  200,
+    "reports_not_served":  404,
+    "api":  {
+                "unauthenticated_me":  401,
+                "onboarding_reapply":  200,
+                "me":  200,
+                "login":  200,
+                "onboarding_apply":  201,
+                "sites_returned":  1,
+                "sites_read":  200
+            },
+    "api_uid":  "10001",
+    "api_pid1":  "/opt/venv/bin/python /opt/venv/bin/gunicorn config.wsgi:application --config config/gunicorn.py ",
+    "workers_responding":  4,
+    "collector_registers_modbus":  true,
+    "collector_registers_snmp":  true,
+    "beat_dispatching":  true,
+    "scheduler_tasks_succeeded":  37,
+    "published_ports":  {
+                            "db":  "{\"5432/tcp\":null}",
+                            "redis":  "{\"6379/tcp\":null}",
+                            "api":  "{\"8000/tcp\":null}",
+                            "proxy":  "{\"443/tcp\":[{\"HostIp\":\"127.0.0.1\",\"HostPort\":\"58443\"}],\"80/tcp\":[{\"HostIp\":\"127.0.0.1\",\"HostPort\":\"58080\"}]}"
+                        },
+    "data_network_internal":  "true",
+    "limits":  {
+                   "api":  "805306368 cpus=2000000000",
+                   "beat":  "268435456 cpus=0",
+                   "db":  "1073741824 cpus=0",
+                   "operations-worker":  "536870912 cpus=0",
+                   "collector-worker":  "536870912 cpus=0",
+                   "redis":  "536870912 cpus=0"
+               },
+    "api_json_log_lines":  2,
+    "reports_volume_owner":  "10001:10001 755",
+    "secrets_absent_from_image":  true,
+    "backup_files":  [
+                         "ums-20261214T105341Z.dump 639861"
+                     ],
+    "tenants_before_after_db_restart":  "1/1",
+    "stop_operations-worker":  "2.5s exited exit=0",
+    "stop_api":  "2.2s exited exit=0",
+    "workers_after_restart":  4,
+    "application_rollback":  [
+                                 {
+                                     "id":  "sha256:5bc7a323c2be2ac3848561f33269da857dc0ab46784afb7955e3e367228f394f",
+                                     "ready":  200,
+                                     "image":  "common-ums:release-d34f240"
+                                 },
+                                 {
+                                     "id":  "sha256:0c73dd644185adb9e51bb3260080d0c919d1316df95104a56f6e1220f04becec",
+                                     "ready":  200,
+                                     "image":  "common-ums:qual-7aea653"
+                                 }
+                             ],
+    "schema_gate_reversed_migration":  {
+                                           "schema_check":  "exited exit=1",
+                                           "api":  "created exit=0"
+                                       },
+    "ready_after_remigration":  200,
+    "stats":  [
+                  "common-ums-production-qual-api-1 0.04% 151MiB / 768MiB",
+                  "common-ums-production-qual-collector-worker-1 0.15% 470.8MiB / 512MiB",
+                  "common-ums-production-qual-operations-worker-1 0.24% 289.5MiB / 512MiB",
+                  "common-ums-production-qual-proxy-1 0.00% 8.723MiB / 7.449GiB",
+                  "common-ums-production-qual-telemetry-worker-1 0.16% 266.4MiB / 512MiB",
+                  "common-ums-production-qual-beat-1 0.20% 86.55MiB / 256MiB",
+                  "common-ums-production-qual-scheduler-worker-1 2.46% 178.3MiB / 512MiB",
+                  "common-ums-production-qual-db-1 4.86% 41.18MiB / 1GiB",
+                  "common-ums-production-qual-redis-1 0.71% 6.672MiB / 512MiB"
+              ],
+    "total_seconds":  306.7
+}
+Evidence directory: C:\Users\MdKhalekuzzamanImran\AppData\Local\Temp\claude\s\544421831060\scratchpad\production-evidence
+Production stack qualification passed
+ Container common-ums-production-qual-collector-worker-1 Stopping 
+ Container common-ums-production-qual-operations-worker-1 Stopping 
+ Container common-ums-production-qual-telemetry-worker-1 Stopping 
+ Container common-ums-production-qual-scheduler-worker-1 Stopping 
+ Container common-ums-production-qual-static-1 Stopping 
+ Container common-ums-production-qual-beat-1 Stopping 
+ Container common-ums-production-qual-proxy-1 Stopping 
+ Container common-ums-production-qual-static-1 Stopped 
+ Container common-ums-production-qual-static-1 Removing 
+ Container common-ums-production-qual-static-1 Removed 
+ Container common-ums-production-qual-proxy-1 Stopped 
+ Container common-ums-production-qual-proxy-1 Removing 
+ Container common-ums-production-qual-proxy-1 Removed 
+ Container common-ums-production-qual-api-1 Stopping 
+ Container common-ums-production-qual-beat-1 Stopped 
+ Container common-ums-production-qual-beat-1 Removing 
+ Container common-ums-production-qual-beat-1 Removed 
+ Container common-ums-production-qual-api-1 Stopped 
+ Container common-ums-production-qual-api-1 Removing 
+ Container common-ums-production-qual-scheduler-worker-1 Stopped 
+ Container common-ums-production-qual-scheduler-worker-1 Removing 
+ Container common-ums-production-qual-api-1 Removed 
+ Container common-ums-production-qual-telemetry-worker-1 Stopped 
+ Container common-ums-production-qual-telemetry-worker-1 Removing 
+ Container common-ums-production-qual-scheduler-worker-1 Removed 
+ Container common-ums-production-qual-telemetry-worker-1 Removed 
+ Container common-ums-production-qual-operations-worker-1 Stopped 
+ Container common-ums-production-qual-operations-worker-1 Removing 
+ Container common-ums-production-qual-collector-worker-1 Stopped 
+ Container common-ums-production-qual-collector-worker-1 Removing 
+ Container common-ums-production-qual-operations-worker-1 Removed 
+ Container common-ums-production-qual-collector-worker-1 Removed 
+ Container common-ums-production-qual-schema-check-1 Stopping 
+ Container common-ums-production-qual-redis-1 Stopping 
+ Container common-ums-production-qual-schema-check-1 Stopped 
+ Container common-ums-production-qual-schema-check-1 Removing 
+ Container common-ums-production-qual-schema-check-1 Removed 
+ Container common-ums-production-qual-db-1 Stopping 
+ Container common-ums-production-qual-redis-1 Stopped 
+ Container common-ums-production-qual-redis-1 Removing 
+ Container common-ums-production-qual-redis-1 Removed 
+ Container common-ums-production-qual-db-1 Stopped 
+ Container common-ums-production-qual-db-1 Removing 
+ Container common-ums-production-qual-db-1 Removed 
+ Network common-ums-production-qual_data Removing 
+ Volume common-ums-production-qual_redis_data Removing 
+ Volume common-ums-production-qual_static Removing 
+ Volume common-ums-production-qual_db_data Removing 
+ Volume common-ums-production-qual_reports Removing 
+ Network common-ums-production-qual_edge Removing 
+ Network common-ums-production-qual_egress Removing 
+ Volume common-ums-production-qual_redis_data Removed 
+ Volume common-ums-production-qual_static Removed 
+ Volume common-ums-production-qual_reports Removed 
+ Network common-ums-production-qual_data Removed 
+ Volume common-ums-production-qual_db_data Removed 
+ Network common-ums-production-qual_edge Removed 
+ Network common-ums-production-qual_egress Removed 
+Teardown exit code: 0
+PRODUCTION EXIT OK
+
+[exited with code 0]

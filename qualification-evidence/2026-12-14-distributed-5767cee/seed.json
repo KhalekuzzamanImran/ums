@@ -1,0 +1,12 @@
+﻿{
+  "phase": "seed",
+  "recorded_at": "2026-12-14T10:26:39.868574+00:00",
+  "organization": "8ef8f605-0df0-452e-82c7-028ed1755c11",
+  "status": {
+    "collectors": [],
+    "active_alert_rules": 3,
+    "active_maintenance_plans": 1,
+    "active_collection_schedules": 0,
+    "active_schedules": 1
+  }
+}

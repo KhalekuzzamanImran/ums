@@ -1,0 +1,1 @@
+Run log: the launcher reports progress through Write-Host, which Tee-Object does not capture; production.json is the complete evidence of this run.

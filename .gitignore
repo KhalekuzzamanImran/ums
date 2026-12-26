@@ -1,0 +1,65 @@
+# Common UMS workspace (combined repository)
+#
+# The four applications are imported with their full histories as subtrees.
+# Each application's own .gitignore still applies inside its folder. Each
+# folder also keeps its original standalone .git, which Git never tracks.
+
+# ----------------------------------------------------- databases and customer data
+# Native PostgreSQL data directory (includes a restored customer database).
+/.qualification-postgres/
+*.dump
+*.sql.gz
+*.backup
+pgdata/
+
+# ------------------------------------------------------------- secrets and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*.keystore
+
+# ------------------------------------------------- reproducible transfer artifacts
+# Git bundles are regenerated from the repositories; their SHA-256 values are
+# recorded in each package's MANIFEST.md and SHA256SUMS.
+*.bundle
+*.tar.gz
+*.tgz
+*.zip
+
+# ----------------------------------------------------------- caches and tooling
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage/
+htmlcov/
+dist/
+build/
+.cache/
+playwright-report/
+test-results/
+
+# ------------------------------------------------------------- runtime and logs
+*.running
+*.pid
+*.tmp
+*.stop
+
+# ------------------------------------------------------------------- editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

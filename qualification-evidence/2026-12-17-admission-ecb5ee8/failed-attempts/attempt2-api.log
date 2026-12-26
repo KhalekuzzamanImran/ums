@@ -1,0 +1,119 @@
+[2026-12-17 08:39:15 +0000] [1] [INFO] Starting gunicorn 23.0.0
+[2026-12-17 08:39:15 +0000] [1] [INFO] Listening at: http://0.0.0.0:8000 (1)
+[2026-12-17 08:39:15 +0000] [1] [INFO] Using worker: gthread
+[2026-12-17 08:39:15 +0000] [8] [INFO] Booting worker with pid: 8
+[2026-12-17 08:39:15 +0000] [9] [INFO] Booting worker with pid: 9
+[2026-12-17 08:39:15 +0000] [10] [INFO] Booting worker with pid: 10
+[2026-12-17 08:39:15 +0000] [11] [INFO] Booting worker with pid: 11
+<10> 200 /health/ready/ 
+<10> 200 /health/live/ 
+<10> 200 /health/ready/ 
+<11> 200 /health/version/ 
+<8> 200 /health/live/ 
+<10> 200 /health/live/ 
+{"timestamp": "2026-12-17T08:39:24.790789+00:00", "level": "WARNING", "logger": "django.request", "message": "Not Found: /var/lib/ums/reports/"}
+<8> 404 /var/lib/ums/reports/ 
+{"timestamp": "2026-12-17T08:39:28.774424+00:00", "level": "WARNING", "logger": "django.request", "message": "Unauthorized: /api/v1/auth/me/"}
+<10> 401 /api/v1/auth/me/ 
+<10> 200 /api/v1/auth/login/ 
+<10> 200 /api/v1/auth/me/ 
+<10> 201 /api/v1/onboarding/apply/ 
+<10> 200 /api/v1/sites/ 
+<10> 200 /api/v1/onboarding/apply/ 
+<10> 200 /health/ready/ 
+<10> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/assignments/ec089394-8a5a-433d-800d-6b67b094fc5a/configuration/ probe=fe4aa006f0744145b53b4c001a43e5c0
+<10> 204 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/assignments/ec089394-8a5a-433d-800d-6b67b094fc5a/acknowledgment/ probe=07429d99f7944251ba0678da24889635
+<10> 200 /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/assignments/14b37f58-2fee-4841-aa29-96cc31d645ec/configuration/ probe=84a3173100424e34ad5783fc488058c7
+<11> 204 /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/assignments/14b37f58-2fee-4841-aa29-96cc31d645ec/acknowledgment/ probe=3918a70ea95e43029d674086b7d19fba
+<10> 200 /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/assignments/c8de63c6-eb8f-461e-afd1-13a286acd4a5/configuration/ probe=7524975269c74ba1bd9e370c26d8a02e
+<10> 204 /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/assignments/c8de63c6-eb8f-461e-afd1-13a286acd4a5/acknowledgment/ probe=db9066beae3f4a62bf5012779a5ba451
+<10> 200 /api/v1/edge/v2/2b1fd375-6d8e-48ee-a0ec-39c5cbef8131/assignments/ce67d939-1d22-4e09-b16f-dda978d46e76/configuration/ probe=b86be485f70645c591e4511eeaade51f
+<10> 204 /api/v1/edge/v2/2b1fd375-6d8e-48ee-a0ec-39c5cbef8131/assignments/ce67d939-1d22-4e09-b16f-dda978d46e76/acknowledgment/ probe=19bab65cc5c24427b1810a2b6989059e
+<11> 200 /api/v1/edge/v2/2b1fd375-6d8e-48ee-a0ec-39c5cbef8131/assignments/382a0ac5-6fdb-4e2b-9621-854571975400/configuration/ probe=f0decf6ae86744e2832d90a053713a3b
+<10> 204 /api/v1/edge/v2/2b1fd375-6d8e-48ee-a0ec-39c5cbef8131/assignments/382a0ac5-6fdb-4e2b-9621-854571975400/acknowledgment/ probe=5bd8b545b816441dbff066203d478345
+<11> 200 /api/v1/edge/v2/bc485286-1cf7-4754-9031-700324d9e9a0/assignments/0925feb0-336e-4727-83bd-1898171b1039/configuration/ probe=40668a6c850f4c6989404d85ea8506e7
+<10> 204 /api/v1/edge/v2/bc485286-1cf7-4754-9031-700324d9e9a0/assignments/0925feb0-336e-4727-83bd-1898171b1039/acknowledgment/ probe=c07bf7a6504345978d3b1160e32e1bfb
+<10> 200 /api/v1/edge/v2/bc485286-1cf7-4754-9031-700324d9e9a0/assignments/c5824d48-eb68-4f8c-a7da-3be121a2943d/configuration/ probe=fb02392896cf40c694f7a46ac6cd3870
+<10> 204 /api/v1/edge/v2/bc485286-1cf7-4754-9031-700324d9e9a0/assignments/c5824d48-eb68-4f8c-a7da-3be121a2943d/acknowledgment/ probe=58f7260e2a8a41e58e846a2d4e826093
+<11> 200 /api/v1/edge/v2/62665a50-9050-4270-b7fd-92536eedcba6/assignments/eaafd21a-8cab-4516-b2df-bbb6223730c8/configuration/ probe=b3af9e4049e54552aa2a8d8ded768e5c
+<11> 204 /api/v1/edge/v2/62665a50-9050-4270-b7fd-92536eedcba6/assignments/eaafd21a-8cab-4516-b2df-bbb6223730c8/acknowledgment/ probe=a8dccdddca624e18934a24ac4310e15b
+<10> 200 /health/ready/ 
+<10> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=7ebbca78b6fd4573863553195a7d959c
+<11> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=4245ec278d8c44ea845ac965014cef19
+<8> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=57f9e9e2040e43758347a2dd2d69fe0c
+<10> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=1e8b1a8cc51c4de3a23f18d5b735373a
+<11> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=295124a08e3a4a2eb45033158c5366ea
+<11> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=acdd1347a253406bb67fc5a2563b20df
+<10> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=ded31ec11f334bc0a95f145d4d3f84a0
+<11> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=4907badf4e3d4897bb90a02ee53c28ee
+<9> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=1fbe5e31e7ab4a35a10edf842659ecc0
+{"timestamp": "2026-12-17T08:40:02.075523+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<10> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=3bcd1383e38243b28bd678cc36496c4b
+{"timestamp": "2026-12-17T08:40:02.091206+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<10> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=a8a49fde871349b293f130ffc22c5ba9
+<8> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=d4d2f1a23a114364bd6234f7cc75e0d7
+{"timestamp": "2026-12-17T08:40:02.110582+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<8> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=fe2c428484cb47f088564a88447b7ffe
+{"timestamp": "2026-12-17T08:40:02.122772+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<10> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=83d881a37cad46d09189091c70e704c5
+{"timestamp": "2026-12-17T08:40:02.131062+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<11> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=aaaec305ea9b47fe8f7dddac3b1e2a16
+{"timestamp": "2026-12-17T08:40:02.141959+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<8> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=a39e4db671d842bf82baa8c8aabea21a
+{"timestamp": "2026-12-17T08:40:02.155250+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<10> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=f1df542fa2d340fcaa3a05b25a3e4dbc
+{"timestamp": "2026-12-17T08:40:02.156953+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<11> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=64e818bd920f452387322f81cf9b94a1
+{"timestamp": "2026-12-17T08:40:02.174316+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<11> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=9e94b9948bef4378ab88834309ddc572
+{"timestamp": "2026-12-17T08:40:02.179390+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<10> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=7a92aea0ee81405c8d4dec7c671afb2c
+<10> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=ac175937f8e0456e805a4a39bb8cc30b
+{"timestamp": "2026-12-17T08:40:02.205297+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<10> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=b928c931532b455b8eb7f3e9449e74c3
+{"timestamp": "2026-12-17T08:40:02.218307+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<11> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=4de3291f0ecc4465976854b99b0e611b
+{"timestamp": "2026-12-17T08:40:02.224973+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<10> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=814d315b8c5c4210bf6f242ce370d8d7
+{"timestamp": "2026-12-17T08:40:02.230323+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<8> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=4e55cb3381d84b53bafbc5ccc633cf49
+{"timestamp": "2026-12-17T08:40:02.245616+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<11> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=cfbd90c3431247c6901539f3fdecc26d
+{"timestamp": "2026-12-17T08:40:02.270509+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<11> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=075c12d7c51c405f81e16b47516cd661
+{"timestamp": "2026-12-17T08:40:02.281670+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<10> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=fae375b9c624447e8d4bb8486bc3db9d
+{"timestamp": "2026-12-17T08:40:02.288800+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/"}
+<11> 429 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=9a5279fc7f0147d68d0457c834b58074
+<10> 200 /api/v1/edge/v2/b630f23c-bcf4-4b9a-8591-b20d4c82dd09/batches/ probe=e11b03e6aa5e474da94b4a06542c026b
+<10> 200 /health/ready/ 
+<10> 200 /health/ready/ 
+<10> 200 /health/ready/ 
+<10> 200 /health/ready/ 
+<10> 200 /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/batches/ probe=e7155a3c2be84756a8d7150fde87f21e
+<10> 200 /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/batches/ probe=048d5fda0cf94d679f9ace60ba5d1b8b
+<11> 200 /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/batches/ probe=103fba7d520f4e3f9fb5a1cf6e380c22
+<10> 200 /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/batches/ probe=4bf323e98f8748c4b7e25af42b8f8326
+{"timestamp": "2026-12-17T08:41:02.824081+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/batches/"}
+<10> 429 /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/batches/ probe=cef4e157f65646ac8cfce16666950e3f
+{"timestamp": "2026-12-17T08:41:02.838058+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/batches/"}
+<10> 429 /api/v1/edge/v2/e01b20ca-673a-4ed1-8391-15d21cf0f120/batches/ probe=927efda0ffb0413e86b56e560787e03d
+<8> 200 /health/ready/ 
+<11> 200 /health/ready/ 
+<10> 200 /health/ready/ 
+<10> 200 /health/ready/ 
+<10> 200 /api/v1/edge/v2/2b1fd375-6d8e-48ee-a0ec-39c5cbef8131/batches/ probe=61d385a00b364629ae5bbc33deeb6391
+<10> 200 /api/v1/edge/v2/2b1fd375-6d8e-48ee-a0ec-39c5cbef8131/batches/ probe=440a54a184764c27b64b96b955e08b3e
+<11> 200 /api/v1/edge/v2/2b1fd375-6d8e-48ee-a0ec-39c5cbef8131/batches/ probe=4f86da5cd83f4efaaba6a0023774dffc
+<10> 200 /api/v1/edge/v2/2b1fd375-6d8e-48ee-a0ec-39c5cbef8131/batches/ probe=c35bfb5f86c941e983d8e37fc05cc04a
+<11> 200 /api/v1/edge/v2/bc485286-1cf7-4754-9031-700324d9e9a0/batches/ probe=d8e24695d9a841ff91aab604f2f66db3
+<10> 200 /api/v1/edge/v2/bc485286-1cf7-4754-9031-700324d9e9a0/batches/ probe=ebb7f5cc9e494571911bad9991ec0580
+{"timestamp": "2026-12-17T08:42:02.585235+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/bc485286-1cf7-4754-9031-700324d9e9a0/batches/"}
+<11> 429 /api/v1/edge/v2/bc485286-1cf7-4754-9031-700324d9e9a0/batches/ probe=b4a00ae31e61491baa6c47f0d7fdc0f7
+<10> 200 /api/v1/edge/v2/bc485286-1cf7-4754-9031-700324d9e9a0/batches/ probe=ecc70ab5d09e42b3a278b37c4d27ff49
+{"timestamp": "2026-12-17T08:42:02.784849+00:00", "level": "WARNING", "logger": "django.request", "message": "Too Many Requests: /api/v1/edge/v2/bc485286-1cf7-4754-9031-700324d9e9a0/batches/"}
+<10> 429 /api/v1/edge/v2/bc485286-1cf7-4754-9031-700324d9e9a0/batches/ probe=922c78993774453c93aae1ff2e81e6cc
+<10> 200 /health/ready/ 
+<10> 200 /health/ready/ 
+<10> 200 /health/ready/ 
+<11> 200 /health/ready/ 

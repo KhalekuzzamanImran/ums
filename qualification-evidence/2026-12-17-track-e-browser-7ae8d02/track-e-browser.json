@@ -1,0 +1,66 @@
+{
+  "started_at": "2026-12-17T17:18:04+0600",
+  "applications": {
+    "common-ums": {
+      "revision": "ecb5ee8d53936366bd947dd0ea0681a52691be4f",
+      "modified": [
+        "backend/config/settings/test.py",
+        "backend/tests/test_track_e_browser.py"
+      ]
+    },
+    "ums-license-server": {
+      "revision": "55283ef9eb28cfa6a8ff4832aebd5df626002ad6",
+      "modified": []
+    },
+    "ums-edge-collector": {
+      "revision": "9fda14d0d15aa9136575645108f100766e06c2cc",
+      "modified": []
+    },
+    "ums-platform-frontend": {
+      "revision": "8b7ce507b1eddcf7323f105a6d8bb2d712ad4141",
+      "modified": [
+        "e2e/track-e.spec.ts"
+      ]
+    }
+  },
+  "free_memory_bytes": {
+    "start": 5634502656,
+    "browser_live": 6228779008,
+    "end": 5869834240
+  },
+  "frontend_build": "reused existing .next build (UMS_TRACK_E_FRONTEND_BUILD=0)",
+  "frontend_build_id": "AhSA-RTNR7HNbHOWtNkEY",
+  "license": {
+    "request": "982a2143-55ff-4f88-a2b9-8612afdc6fe3",
+    "sequence": 1,
+    "features": [
+      "alerts.monitoring",
+      "bms.edge",
+      "bms.telemetry"
+    ]
+  },
+  "delivery_hour_alignment": {
+    "seconds_before_hour": 300
+  },
+  "browser_live_passed": [
+    "\u2713  5 [desktop] \u203a e2e\\track-e.spec.ts:135:3 \u203a live \u203a a member without telemetry or alert access sees neither @live (4.5s)",
+    "\u2713  6 [desktop] \u203a e2e\\track-e.spec.ts:147:3 \u203a live \u203a a member of another tenant cannot reach this tenant's data @live (1.8s)",
+    "6 passed (29.8s)"
+  ],
+  "replay": {
+    "batch": "4b4ce061-ae34-4e32-b656-61fbc7b1a342",
+    "inserted": 2,
+    "stored": 10
+  },
+  "revocation": {
+    "pending_retained": 3,
+    "stored": 10
+  },
+  "browser_withdrawn_passed": [
+    "Running 1 test using 1 worker",
+    "\u2713  1 [desktop] \u203a e2e\\track-e.spec.ts:163:3 \u203a withdrawn \u203a after the tenant withdraws BMS features the readings are unavailable @withdrawn (6.2s)",
+    "1 passed (9.1s)"
+  ],
+  "telemetry_rows": 10,
+  "passed": true
+}

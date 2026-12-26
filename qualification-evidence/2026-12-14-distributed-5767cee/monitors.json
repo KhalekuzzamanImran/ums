@@ -1,0 +1,11 @@
+﻿{
+  "phase": "monitors",
+  "recorded_at": "2026-12-14T10:31:49.267065+00:00",
+  "conditions": [
+    "MISSING",
+    "STALE"
+  ],
+  "incidents": 2,
+  "triggered_occurrences": 2,
+  "open_seconds": 0.04
+}

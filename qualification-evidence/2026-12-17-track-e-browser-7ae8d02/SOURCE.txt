@@ -1,0 +1,2 @@
+Backend 7ae8d02 (harness content identical to the run), frontend cffe9af, build AhSA-RTNR7HNbHOWtNkEY from 8b7ce50 application code (unchanged; e2e specs are not compiled into the build). Vendor 55283ef, collector 9fda14d.
+Collector-originated telemetry only (BACnet loopback simulator through the collector process). No direct database inserts.

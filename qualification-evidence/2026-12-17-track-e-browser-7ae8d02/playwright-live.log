@@ -1,0 +1,11 @@
+
+Running 6 tests using 1 worker
+
+  ✓  1 [desktop] › e2e\track-e.spec.ts:68:3 › live › operator sees the imported license: BACnet active, Modbus not licensed @live (9.4s)
+  ✓  2 [desktop] › e2e\track-e.spec.ts:78:3 › live › operator reads the collector-delivered values, trend and alarm on the dashboard @live (4.1s)
+  ✓  3 [desktop] › e2e\track-e.spec.ts:102:3 › live › operator acknowledges the alert raised from collector telemetry @live (2.8s)
+  ✓  4 [desktop] › e2e\track-e.spec.ts:117:3 › live › operator runs the history report and downloads the private artifact @live (5.7s)
+  ✓  5 [desktop] › e2e\track-e.spec.ts:135:3 › live › a member without telemetry or alert access sees neither @live (4.5s)
+  ✓  6 [desktop] › e2e\track-e.spec.ts:147:3 › live › a member of another tenant cannot reach this tenant's data @live (1.8s)
+
+  6 passed (29.8s)

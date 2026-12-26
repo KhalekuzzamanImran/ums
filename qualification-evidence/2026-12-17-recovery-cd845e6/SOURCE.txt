@@ -1,0 +1,1 @@
+Tested source: driver as committed in cd845e6 (run executed on the identical working-tree content immediately before the commit); backend otherwise at 7be1c6c plus uncommitted Track E harness edits not used by recovery; test.py owner change preserved.
