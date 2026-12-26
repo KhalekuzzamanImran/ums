@@ -5,7 +5,17 @@ owner's commit includes the qualified Timescale history, utility period APIs,
 private report progress and the integration documentation. The Git index in
 this execution environment is read-only.
 
-## Current checkpoint (2026-12-20)
+## Current checkpoint (2026-12-26)
+
+Stage D criteria are approved. The backpressure attribution and
+infrastructure-failure gate is implemented and unit-tested: only
+quota-attributed 429s count as backpressure, any 503 in Stage D is
+unexpected, and container, worker, database, Redis or proxy failures (or
+missing evidence) fail the run. Transfer package v3 is frozen as the
+qualification candidate; packages `41785f0` and `dc963d3` are preserved.
+Waiting for the dedicated Linux host. PERF-01 and Milestone B remain open.
+
+## Checkpoint (2026-12-20)
 
 The PERF-01 harness is complete for Linux execution (`3fcfd4b`):
 - a 30-minute continuous sustained run, and runs of up to 2880 sweeps;

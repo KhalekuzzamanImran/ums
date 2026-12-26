@@ -283,9 +283,17 @@ Prepared for the dedicated host (`3fcfd4b`; RUNBOOK in the transfer package):
 
 Stage D criteria:
 - The normal phase keeps the existing mandatory criteria.
-- Proposed criteria, awaiting owner approval: backpressure observed,
-  backlog drained, zero pending, exact reconciliation (receipts, offered,
-  database rows), and wrong-token refusal.
+- The overload and recovery criteria were approved by the owner on
+  2026-12-20. They are mandatory:
+  - backpressure observed, and attributable to the admission quota;
+  - zero unexpected errors in overload and recovery;
+  - backlog drained within recovery plus 10 minutes; zero pending;
+  - exact reconciliation (receipts, offered, database rows) with no
+    duplicate records;
+  - wrong-token refusal without persistence.
+- An infrastructure failure (crash, OOM, restart, worker exit, database,
+  Redis or proxy failure) or missing infrastructure evidence fails the run.
+  A 503 never counts as backpressure. The rules are in HANDOFF (2026-12-26).
 - The client buffers in memory. It does not qualify the collector's
   durable buffer (EDGE-C07, separate). A 24-hour soak is supported but not
   authorized.
@@ -396,8 +404,8 @@ warnings. They were not changed.
 - The constraint, index and sequence comparison is implemented but not
   executed.
 - Linux execution of the launchers is not qualified.
-- The Stage D overload and recovery criteria beyond the existing PERF-01
-  criteria await owner approval.
+- The Stage D criteria are approved (2026-12-20). The attribution and
+  infrastructure gate (2026-12-26) is unit-tested only.
 - Image identities used by the 2026-12-14 runs were not recorded. Those of
   2026-12-17 are locked in `infrastructure/qualification/image-lock.json`.
 - Recovery evidence is small-scale; production-sized restore rate has not

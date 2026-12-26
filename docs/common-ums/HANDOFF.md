@@ -10,6 +10,81 @@ durable qualified commit is `05f9e55`. Apply the
 [master phase execution protocol](IMPLEMENTATION_ROADMAP.md) to subsequent
 phase prompts.
 
+## Checkpoint 2026-12-26: Stage D criteria approved; backpressure attribution fix
+
+The owner approved the Stage D scenarios and criteria on 2026-12-20, together
+with one narrowly scoped harness correction: infrastructure failures must not
+be classifiable as successful backpressure. The correction is committed on
+top of `dc963d3` and packaged as transfer package v3; packages `41785f0` and
+`dc963d3` are preserved. The candidate is frozen; no further harness changes
+are made without runtime evidence or an approved requirement. The production
+default stays 4 workers × 2 threads; the configuration decision awaits the
+measured Linux results of Stages B and C.
+
+Approved by the owner on 2026-12-20 as mandatory engineering criteria for
+Stage D:
+- The existing normal-load PERF-01 thresholds are unchanged.
+- The full 500-device workload executes, and overload offers twice the
+  normal observation rate.
+- Expected backpressure occurs, and it is attributable to the intended
+  admission mechanism (see the attribution rules below).
+- Overload and recovery have zero unexpected errors.
+- No authorized, eligible observation is permanently rejected; there is no
+  silent loss and there are no duplicate database records.
+- Batch identifiers stay stable and receipts stay consistent.
+- Every eligible pending observation drains within recovery plus the
+  10-minute drain window; nothing is pending at completion.
+- Database rows reconcile exactly with insertion receipts. A replayed receipt
+  is not an insertion, and duplicate submissions are recorded separately
+  (`duplicate_submissions_observations`).
+- The wrong-token batch is refused without persistence. Tenant isolation,
+  licensing and authorization stay intact; the 3 GiB memory floor stays
+  enforced.
+- A 503 from an application crash, container OOM, database failure or other
+  infrastructure failure is never successful backpressure.
+
+**Attribution rules** (harness, `qualify_production.ps1` and
+`perf01_infrastructure.py`):
+- The batch endpoint's 429 (DRF `Throttled`) and 503
+  (`EdgeAdmissionUnavailable`) share the API error envelope. The DRF handler
+  does not serialize the error code, so the envelope, the exact detail text and
+  `Retry-After` are the structured markers. Response bodies are not stored.
+- A 429 counts as backpressure (`admission_quota`) only when its Retry-After
+  points at the end of the admission minute in which it was decided, and an
+  upper bound of what that minute had already admitted, plus the batch,
+  exceeds a configured limit. The same body comes from the anonymous-source
+  throttle, so a 429 that fails either test is `throttle_unattributed`
+  (unexpected). A Retry-After 1 refusal following an attempt abandoned within
+  the 120 s lease is `admission_concurrency` (expected, but not counted as
+  backpressure).
+- Stage D has no approved 503 scenario. `EdgeAdmissionUnavailable` also covers
+  Redis errors, database `OperationalError`, statement-budget cancellation and
+  lease expiry, so any 503 there is unexpected: `admission_unavailable_unapproved`,
+  `proxy_or_unknown_503` for HTML, malformed or non-admission bodies, or
+  `unattributed_*` when response evidence is missing.
+- Every multi-controller run also records, before cleanup:
+  - container inspection before and after the load;
+  - a live `docker events` stream (oom, die, kill, stop, start, restart,
+    health), proven by start and end canary containers;
+  - sanitized api, db, redis and proxy logs;
+  - the sampler's Gunicorn worker PIDs;
+  - readiness after the load.
+
+  Any lifecycle change, OOM kill, restart, health loss, worker exit or
+  replacement, database, Redis or proxy failure signature, or failed
+  readiness fails the run. Missing evidence fails it closed. Stage E's
+  deliberately induced faults run in admission mode and are not subject to
+  this gate.
+
+Validation, lightweight only:
+- 75 tests pass (the 16 existing and 59 new focused attribution and
+  infrastructure cases);
+- ruff is clean, and the launcher parses;
+- synthetic evidence and quoting checks pass;
+- the sanitized output does not trip the evidence packager.
+
+Nothing has executed on a stack. PERF-01 and Milestone B remain open.
+
 ## Checkpoint 2026-12-20: PERF-01 harness complete for Linux; transfer package v2
 
 Backend `3fcfd4b` (harness) plus a docs commit. Frontend `cffe9af`, vendor
@@ -54,8 +129,8 @@ Theoretical estimate, assuming the server keeps up:
   criterion (≤ 30 s per sweep; zero 429, 503 or other errors; no
   `backlog_limit`). Replay returns identical receipts and duplicate-only
   fresh copies. The private report succeeds; teardown 0.
-- **Proposed, for owner approval** (the harness already enforces them as
-  failures):
+- **Approved 2026-12-20; superseded in detail by the 2026-12-26 checkpoint**
+  (only quota-attributed 429s count as backpressure):
   - the overload phase produces at least one 429 or 503;
   - overload and recovery have no unexpected status and no refused batch;
   - the backlog clears within the recovery phase plus the drain limit;

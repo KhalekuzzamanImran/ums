@@ -27,6 +27,16 @@ garbage collection. Workers now close their own connections unconditionally.
 The batch promotes paginator, resource and unraisable warnings to errors.
 The latest 73-test owner run confirmed both warning fixes.
 
+## 2026-12-26 attribution-fix validation (no stack started)
+
+| Check | Result |
+| --- | --- |
+| `tests/test_perf01_harness.py` + `tests/test_perf01_attribution.py` | 75 passed (16 existing, 59 new): quota-attributed 429 (collector and tenant), unattributed 429 (below quota; wrong Retry-After), concurrency 429, malformed 429, missing response evidence, an admission 503 counted only in an explicitly expected scenario, proxy, unknown and malformed 503, criteria that infrastructure responses cannot satisfy, flaky-proxy retry with reconciliation, store-failure 503, legitimate backpressure with exact reconciliation, container OOM, restart, stop, health loss, replacement and disappearance, transient failures visible only in docker events, Gunicorn timeout, kill, exit, boot and PID replacement, database, Redis and proxy failure signatures, readiness failure, ten missing-evidence cases, sanitization and the CLI exit codes 0/1/3 |
+| Timing stability | Earlier, one intermittent failure was traced to a test-schedule error: 12 overload ticks over 2.75 s can split 6/6 across a 2 s window, exactly at quota. Fixed with 16 ticks; worst-case alignment was checked exhaustively. Then 24 of 25 loop runs of the timing tests passed. The one failure ran 578 s during a Windows Modern Standby (10:41:57–10:49:14): the 20 s drain bound expired, and the test correctly reported 160 pending observations |
+| ruff check and format | Clean |
+| Launcher | Parses with 0 errors; 7 invalid combinations refused. `Start-Process` passes `{{json .}}` to `docker events` as one argument |
+| Synthetic infrastructure evidence (PowerShell 5.1 BOM files) | Healthy window exit 0; injected OOM event exit 1; secrets absent from the sanitized logs, which do not trip the packager's refusal pattern |
+
 ## 2026-12-20 harness validation (no stack started)
 
 | Check | Source | Result |
